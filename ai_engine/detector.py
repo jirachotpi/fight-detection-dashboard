@@ -1,0 +1,205 @@
+"""
+Fight Detection Engine
+รองรับกล้องหลายประเภท: RTSP, HTTP stream, Webcam, Video file
+"""
+import numpy as np
+import cv2
+import json
+import logging
+import os
+from collections import deque
+from datetime import datetime, timezone
+from typing import Optional
+import httpx
+
+logger = logging.getLogger(__name__)
+
+SEQUENCE_LENGTH = int(os.getenv("SEQUENCE_LENGTH", 64))
+NUM_FEATURES = int(os.getenv("NUM_FEATURES", 9))
+
+
+class FightDetectionEngine:
+    """
+    Core engine: YOLO pose estimation + BiGRU fight detection
+    """
+
+    def __init__(
+        self,
+        camera_id: str,
+        model_path: str,
+        yolo_model_path: str,
+        conf_threshold: float = 0.50,
+        api_url: str = "http://localhost:8000",
+        api_key: str = "",
+    ):
+        self.camera_id = camera_id
+        self.conf_threshold = conf_threshold
+        self.api_url = api_url.rstrip("/")
+        self.api_key = api_key
+
+        self.track_history: dict[int, deque] = {}
+        self.fight_cooldown: dict[str, int] = {}  # pair → frames remaining debounce
+
+        logger.info(f"[{camera_id}] Loading YOLO: {yolo_model_path}")
+        from ultralytics import YOLO
+        self.yolo = YOLO(yolo_model_path)
+
+        logger.info(f"[{camera_id}] Loading BiGRU model: {model_path}")
+        import tensorflow as tf
+        self.fight_model = tf.keras.models.load_model(model_path)
+        self.model_name = os.path.basename(model_path)
+        logger.info(f"[{camera_id}] ✅ Engine ready")
+
+    def reload_model(self, new_model_path: str):
+        """Hot-swap โมเดล โดยไม่ต้องรีสตาร์ท"""
+        import tensorflow as tf
+        import gc
+        logger.info(f"[{self.camera_id}] Reloading model: {new_model_path}")
+        del self.fight_model
+        gc.collect()
+        self.fight_model = tf.keras.models.load_model(new_model_path)
+        self.model_name = os.path.basename(new_model_path)
+        logger.info(f"[{self.camera_id}] ✅ Model reloaded")
+
+    def process_frame(self, frame: np.ndarray) -> list[dict]:
+        """
+        ประมวลผล 1 เฟรม
+        Returns: list of fight events (empty if no fight detected)
+        """
+        results = self.yolo.track(frame, persist=True, verbose=False)[0]
+
+        if results.boxes is None or results.boxes.id is None:
+            return []
+
+        boxes = results.boxes.xyxy.cpu().numpy()
+        track_ids = results.boxes.id.int().cpu().numpy()
+        keypoints_data = results.keypoints.data.cpu().numpy()  # (N, 17, 3)
+
+        # อัปเดต track history
+        for box, tid, kp in zip(boxes, track_ids, keypoints_data):
+            centroid = self._get_centroid(kp[:, :2])
+            if tid not in self.track_history:
+                self.track_history[tid] = deque(maxlen=SEQUENCE_LENGTH)
+            self.track_history[tid].append(centroid)
+
+        # ลด cooldown
+        for key in list(self.fight_cooldown.keys()):
+            self.fight_cooldown[key] -= 1
+            if self.fight_cooldown[key] <= 0:
+                del self.fight_cooldown[key]
+
+        # Pairwise fight detection
+        fight_events = []
+        active_ids = [tid for tid in track_ids if len(self.track_history.get(tid, [])) == SEQUENCE_LENGTH]
+
+        for i in range(len(active_ids)):
+            for j in range(i + 1, len(active_ids)):
+                id1, id2 = int(active_ids[i]), int(active_ids[j])
+                pair_key = f"{min(id1, id2)}-{max(id1, id2)}"
+
+                # Skip if in cooldown
+                if pair_key in self.fight_cooldown:
+                    continue
+
+                seq1 = np.array(self.track_history[id1])
+                seq2 = np.array(self.track_history[id2])
+                tensor = self._compute_features(seq1, seq2)
+                prob = float(self.fight_model.predict(tensor, verbose=0)[0][0])
+
+                if prob > self.conf_threshold:
+                    fight_events.append({
+                        "track_ids": [id1, id2],
+                        "confidence": round(prob, 4),
+                        "model_used": self.model_name
+                    })
+                    self.fight_cooldown[pair_key] = 30  # 30 frame cooldown
+
+        return fight_events
+
+    def annotate_frame(self, frame: np.ndarray, fight_events: list[dict]) -> np.ndarray:
+        """วาด bounding box และ status บนเฟรม"""
+        results = self.yolo.track(frame, persist=True, verbose=False)[0]
+        annotated = results.plot()
+
+        fight_ids = set()
+        for ev in fight_events:
+            fight_ids.update(ev["track_ids"])
+
+        h, w = frame.shape[:2]
+
+        # Status bar
+        cv2.rectangle(annotated, (0, 0), (w, 45), (0, 0, 0), -1)
+        fight_count = len(fight_events)
+        color = (0, 0, 255) if fight_count > 0 else (0, 255, 0)
+        status = f"FIGHT: {fight_count} | Model: {self.model_name[:30]}"
+        cv2.putText(annotated, status, (10, 30), cv2.FONT_HERSHEY_SIMPLEX, 0.7, color, 2)
+
+        # Fight pair lines
+        if results.boxes.id is not None:
+            boxes = results.boxes.xyxy.cpu().numpy()
+            track_ids = results.boxes.id.int().cpu().numpy()
+            centers = {}
+            for box, tid in zip(boxes, track_ids):
+                cx = int((box[0] + box[2]) / 2)
+                cy = int((box[1] + box[3]) / 2)
+                centers[int(tid)] = (cx, cy)
+
+            for ev in fight_events:
+                id1, id2 = ev["track_ids"]
+                if id1 in centers and id2 in centers:
+                    p1, p2 = centers[id1], centers[id2]
+                    cv2.line(annotated, p1, p2, (0, 0, 255), 3)
+                    mid = ((p1[0]+p2[0])//2, (p1[1]+p2[1])//2 - 15)
+                    cv2.putText(annotated, f"FIGHT! {ev['confidence']:.0%}",
+                                mid, cv2.FONT_HERSHEY_SIMPLEX, 0.8, (0, 0, 255), 2)
+
+        return annotated
+
+    def _get_centroid(self, pts: np.ndarray) -> np.ndarray:
+        target = [5, 6, 11, 12]  # ไหล่ + สะโพก
+        valid = [pts[i] for i in target if i < len(pts) and not np.all(pts[i] == 0)]
+        if valid:
+            return np.mean(valid, axis=0)
+        valid_all = pts[~np.all(pts == 0, axis=1)]
+        return np.mean(valid_all, axis=0) if len(valid_all) > 0 else np.array([0.0, 0.0])
+
+    def _compute_features(self, ca: np.ndarray, cb: np.ndarray) -> np.ndarray:
+        """คำนวณ 9 physics features → (1, 64, 9)"""
+        def physics(c):
+            diff = np.vstack([[0, 0], np.diff(c, axis=0)])
+            vel = np.linalg.norm(diff, axis=1)
+            acc = np.concatenate([[0], np.diff(vel)])
+            direction = np.arctan2(diff[:, 1], diff[:, 0])
+            return vel, acc, direction
+
+        va, aa, da = physics(ca)
+        vb, ab, db = physics(cb)
+        dist = np.linalg.norm(ca - cb, axis=1)
+        dc = np.concatenate([[0], np.diff(dist)])
+        feat = np.stack([va, aa, da, vb, ab, db, dist, dc, -dc], axis=1)
+        return np.expand_dims(feat, 0)  # (1, 64, 9)
+
+    def report_event(self, fight_events: list[dict], thumbnail: np.ndarray = None):
+        """ส่ง fight event ไปยัง Backend API"""
+        if not fight_events or not self.api_url:
+            return
+        try:
+            timestamp = datetime.now(timezone.utc).isoformat()
+            files = {}
+            if thumbnail is not None:
+                _, img_encoded = cv2.imencode(".jpg", thumbnail, [cv2.IMWRITE_JPEG_QUALITY, 80])
+                files["thumbnail"] = ("thumbnail.jpg", img_encoded.tobytes(), "image/jpeg")
+
+            with httpx.Client(timeout=10.0) as client:
+                client.post(
+                    f"{self.api_url}/api/events/fight",
+                    headers={"x-api-key": self.api_key},
+                    data={
+                        "camera_id": self.camera_id,
+                        "events": json.dumps(fight_events),
+                        "timestamp": timestamp
+                    },
+                    files=files if files else None
+                )
+        except Exception as e:
+            logger.warning(f"[{self.camera_id}] Failed to report: {e}")

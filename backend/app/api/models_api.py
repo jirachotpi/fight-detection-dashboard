@@ -1,0 +1,132 @@
+from fastapi import APIRouter, HTTPException, Depends, UploadFile, File, Form, Request
+from app.core.database import get_db
+from app.api.auth import get_current_user, require_admin
+from app.schemas.schemas import AIModelCreate, AIModelOut
+from app.core.config import settings
+from app.core.redis import get_redis
+from datetime import datetime, timezone
+from bson import ObjectId
+import os, aiofiles, uuid, json
+
+router = APIRouter()
+
+MODELS_DIR = "./models"
+
+
+def doc_to_model_out(doc: dict) -> AIModelOut:
+    return AIModelOut(
+        id=str(doc["_id"]),
+        filename=doc["filename"],
+        display_name=doc["display_name"],
+        architecture=doc.get("architecture", "BiGRU"),
+        metrics=doc.get("metrics", {}),
+        is_active=doc.get("is_active", False),
+        sequence_length=doc.get("sequence_length", 64),
+        num_features=doc.get("num_features", 9),
+        file_size_mb=doc.get("file_size_mb", 0.0),
+        uploaded_at=doc.get("uploaded_at", datetime.now(timezone.utc)),
+        uploaded_by=doc.get("uploaded_by", "system")
+    )
+
+
+@router.get("", response_model=list[AIModelOut])
+async def list_models(current_user: dict = Depends(get_current_user)):
+    db = get_db()
+    models = await db.ai_models.find({}).sort("uploaded_at", -1).to_list(50)
+    return [doc_to_model_out(m) for m in models]
+
+
+@router.get("/active", response_model=AIModelOut)
+async def get_active_model(current_user: dict = Depends(get_current_user)):
+    db = get_db()
+    model = await db.ai_models.find_one({"is_active": True})
+    if not model:
+        raise HTTPException(status_code=404, detail="No active model found")
+    return doc_to_model_out(model)
+
+
+@router.post("/upload", response_model=AIModelOut)
+async def upload_model(
+    file: UploadFile = File(...),
+    display_name: str = Form(...),
+    architecture: str = Form(default="BiGRU"),
+    accuracy: float = Form(default=None),
+    f1_fight: float = Form(default=None),
+    auc_roc: float = Form(default=None),
+    recall_fight: float = Form(default=None),
+    admin: dict = Depends(require_admin)
+):
+    if not file.filename.endswith(".keras"):
+        raise HTTPException(status_code=400, detail="Only .keras files are supported")
+
+    os.makedirs(MODELS_DIR, exist_ok=True)
+    safe_filename = f"model_{uuid.uuid4().hex[:8]}_{file.filename}"
+    model_path = os.path.join(MODELS_DIR, safe_filename)
+
+    content = await file.read()
+    async with aiofiles.open(model_path, "wb") as f:
+        await f.write(content)
+
+    file_size_mb = round(len(content) / (1024 * 1024), 2)
+    db = get_db()
+    doc = {
+        "filename": safe_filename,
+        "display_name": display_name,
+        "architecture": architecture,
+        "metrics": {
+            "accuracy": accuracy,
+            "f1_fight": f1_fight,
+            "auc_roc": auc_roc,
+            "recall_fight": recall_fight
+        },
+        "is_active": False,
+        "sequence_length": 64,
+        "num_features": 9,
+        "file_size_mb": file_size_mb,
+        "uploaded_at": datetime.now(timezone.utc),
+        "uploaded_by": admin["username"]
+    }
+    result = await db.ai_models.insert_one(doc)
+    doc["_id"] = result.inserted_id
+    return doc_to_model_out(doc)
+
+
+@router.post("/{model_id}/activate", response_model=AIModelOut)
+async def activate_model(model_id: str, admin: dict = Depends(require_admin)):
+    db = get_db()
+    model = await db.ai_models.find_one({"_id": ObjectId(model_id)})
+    if not model:
+        raise HTTPException(status_code=404, detail="Model not found")
+
+    # Deactivate all → activate selected
+    await db.ai_models.update_many({}, {"$set": {"is_active": False}})
+    result = await db.ai_models.find_one_and_update(
+        {"_id": ObjectId(model_id)},
+        {"$set": {"is_active": True}},
+        return_document=True
+    )
+
+    # Signal AI workers to reload model via Redis
+    redis = get_redis()
+    if redis:
+        await redis.publish("model_reload", json.dumps({
+            "model_path": os.path.join(MODELS_DIR, model["filename"]),
+            "model_id": model_id
+        }))
+
+    return doc_to_model_out(result)
+
+
+@router.delete("/{model_id}", status_code=204)
+async def delete_model(model_id: str, admin: dict = Depends(require_admin)):
+    db = get_db()
+    model = await db.ai_models.find_one({"_id": ObjectId(model_id)})
+    if not model:
+        raise HTTPException(status_code=404, detail="Model not found")
+    if model.get("is_active"):
+        raise HTTPException(status_code=400, detail="Cannot delete active model")
+
+    model_path = os.path.join(MODELS_DIR, model["filename"])
+    if os.path.exists(model_path):
+        os.remove(model_path)
+    await db.ai_models.delete_one({"_id": ObjectId(model_id)})

@@ -1,0 +1,173 @@
+# Fight Detection Dashboard — README
+
+## 🛡️ ระบบ AI เฝ้าระวังการทะเลาะวิวาทจากกล้อง CCTV
+
+ระบบ Real-time ตรวจจับการทะเลาะวิวาทจากกล้อง CCTV หลายตัว โดยใช้ AI (YOLO + BiGRU) พร้อม Web Dashboard
+
+### ✨ Features
+- 📷 รองรับกล้อง RTSP, HTTP Stream, Webcam, Video file
+- 🤖 AI inference: YOLO Pose + BiGRU (Accuracy 95.96%, AUC 0.9923)
+- 📊 Live Dashboard แบบ Real-time (WebSocket)
+- 🔔 แจ้งเตือนทันที: Email + Banner บนเว็บ
+- 📋 ประวัติเหตุการณ์พร้อม thumbnail + video clip
+- 🎬 ทดสอบกับวิดีโอที่อัปโหลดได้
+- 🔐 ระบบ Login เจ้าหน้าที่ (admin/viewer roles)
+- 🔄 อัปเกรดโมเดล AI ได้โดยไม่ต้อง restart
+
+---
+
+## 🏗️ สถาปัตยกรรม
+
+```
+[CCTV/กล้อง] → [AI Engine (Local)] → [Backend API] → [Frontend Dashboard]
+    RTSP/HTTP           Python                FastAPI          Next.js
+    Webcam/File      YOLO + BiGRU           MongoDB           Vercel
+```
+
+---
+
+## 🚀 Quick Start (Local Development)
+
+### ข้อกำหนด
+- Python 3.10+
+- Node.js 18+
+- MongoDB (local หรือ [Atlas](https://cloud.mongodb.com) ฟรี)
+- Git
+
+### 1. Clone repository
+```bash
+git clone https://github.com/YOUR_ORG/fight-detection-dashboard.git
+cd fight-detection-dashboard
+```
+
+### 2. Setup Backend
+```bash
+cd backend
+python -m venv venv
+venv\Scripts\activate         # Windows
+pip install -r requirements.txt
+
+# Copy และแก้ไข .env
+copy ..\\.env.example .env
+# แก้ MONGODB_URL, JWT_SECRET, SMTP_* ให้ถูกต้อง
+
+# รัน server
+uvicorn app.main:app --reload --port 8000
+```
+เปิด http://localhost:8000/docs เพื่อดู API
+
+**Default admin account:** `admin` / `admin1234` (**เปลี่ยนทันที!**)
+
+### 3. Setup Frontend
+```bash
+cd frontend
+npm install
+
+# Copy .env.local
+copy .env.local.example .env.local
+# แก้ NEXT_PUBLIC_API_URL ถ้าจำเป็น
+
+npm run dev
+```
+เปิด http://localhost:3000
+
+### 4. Setup AI Engine
+```bash
+cd ai_engine
+python -m venv venv
+venv\Scripts\activate         # Windows
+pip install -r requirements.txt
+
+# วางไฟล์โมเดลใน ai_engine/models/ (ดูวิธีดาวน์โหลดที่ ai_engine/MODELS.md)
+
+# Copy .env
+copy ..\\.env.example .env
+
+# รัน worker สำหรับกล้อง
+python worker.py \
+  --camera-id "YOUR_CAMERA_ID" \
+  --source-type rtsp \
+  --source-url "rtsp://192.168.1.100:554/stream" \
+  --model "models/fight_detection_final_BiGRU_leatest.keras"
+
+# หรือทดสอบด้วย webcam
+python worker.py \
+  --camera-id "test-cam" \
+  --source-type webcam \
+  --source-url "0"
+
+# หรือทดสอบด้วย video file
+python worker.py \
+  --camera-id "test-file" \
+  --source-type file \
+  --source-url "path/to/video.mp4"
+```
+
+---
+
+## 📥 ดาวน์โหลด AI Model
+
+ดูรายละเอียดที่ [ai_engine/MODELS.md](ai_engine/MODELS.md)
+
+โมเดลที่แนะนำ: **BiGRU Best (Mar 12)** — Accuracy 95.96%, AUC 0.9923
+
+---
+
+## 🌐 Cloud Deployment
+
+### Frontend → Vercel
+1. Push โค้ดขึ้น GitHub
+2. เชื่อมต่อ repo ที่ [vercel.com](https://vercel.com)
+3. ตั้ง Environment Variables ใน Vercel dashboard
+4. Deploy อัตโนมัติ!
+
+### Backend → Render
+1. สร้าง Web Service ที่ [render.com](https://render.com)
+2. เชื่อมต่อ GitHub repo → เลือกโฟลเดอร์ `backend`
+3. Start command: `uvicorn app.main:app --host 0.0.0.0 --port $PORT`
+4. ตั้ง Environment Variables
+
+### Database → MongoDB Atlas (ฟรี)
+1. สร้างบัญชีที่ [cloud.mongodb.com](https://cloud.mongodb.com)
+2. สร้าง Free Cluster (M0)
+3. Copy connection string ใส่ใน `MONGODB_URL`
+
+---
+
+## 👥 การทำงานร่วมกับทีม
+
+1. Fork หรือ Clone repo นี้
+2. สร้าง branch ใหม่: `git checkout -b feature/your-feature`
+3. ทำงาน → commit → push
+4. สร้าง Pull Request
+
+**สิ่งที่ไม่ต้อง push (อยู่ใน .gitignore):**
+- ไฟล์โมเดล `*.keras`, `*.pt`
+- ข้อมูล `data/`, `*.pkl`, `*.npy`
+- Environment files `.env`, `.env.local`
+
+---
+
+## 📁 โครงสร้างโปรเจค
+
+```
+fight-detection-dashboard/
+├── ai_engine/      # AI inference (รัน on-premise ใกล้กล้อง)
+├── backend/        # FastAPI REST API + WebSocket
+├── frontend/       # Next.js Dashboard
+└── .github/        # GitHub Actions CI/CD
+```
+
+---
+
+## 🔧 Tech Stack
+
+| | Technology |
+|---|---|
+| Frontend | Next.js 14, TypeScript, TailwindCSS |
+| Backend | FastAPI, Python 3.10+ |
+| AI | TensorFlow/Keras (BiGRU), Ultralytics YOLO |
+| Database | MongoDB |
+| Cache | Redis |
+| Auth | JWT + bcrypt |
+| Alert | Email (SMTP) |

@@ -1,0 +1,64 @@
+"""
+Inference service สำหรับรัน fight detection บน video file ที่อัปโหลด
+(ใช้สำหรับหน้า Test Video)
+"""
+import asyncio
+import subprocess
+import sys
+import os
+import json
+import logging
+from app.core.database import get_db
+
+logger = logging.getLogger(__name__)
+
+
+async def run_inference_on_file(video_path: str, threshold: float = 0.5) -> dict:
+    """
+    รัน AI inference บน video file (เรียก ai_engine ผ่าน subprocess)
+    Returns: dict with detection results
+    """
+    # หา active model จาก DB
+    db = get_db()
+    active_model = await db.ai_models.find_one({"is_active": True})
+    model_path = "models/fight_detection_final_BiGRU_leatest.keras"  # default
+    if active_model:
+        model_path = os.path.join("models", active_model["filename"])
+
+    ai_engine_script = os.path.join(
+        os.path.dirname(__file__),
+        "..", "..", "..", "ai_engine", "infer_file.py"
+    )
+    ai_engine_script = os.path.abspath(ai_engine_script)
+
+    if not os.path.exists(ai_engine_script):
+        return {
+            "error": "AI engine not available",
+            "message": "กรุณา setup ai_engine ก่อน",
+            "detections": [],
+            "total_fights": 0
+        }
+
+    try:
+        result = await asyncio.wait_for(
+            asyncio.to_thread(
+                subprocess.run,
+                [sys.executable, ai_engine_script,
+                 "--video", video_path,
+                 "--model", model_path,
+                 "--threshold", str(threshold),
+                 "--output-json"],
+                capture_output=True, text=True, timeout=300
+            ),
+            timeout=310
+        )
+        if result.returncode == 0:
+            return json.loads(result.stdout)
+        else:
+            logger.error(f"Inference error: {result.stderr}")
+            return {"error": result.stderr, "detections": [], "total_fights": 0}
+    except asyncio.TimeoutError:
+        return {"error": "Inference timeout (>5 min)", "detections": [], "total_fights": 0}
+    except Exception as e:
+        logger.error(f"Inference exception: {e}")
+        return {"error": str(e), "detections": [], "total_fights": 0}
