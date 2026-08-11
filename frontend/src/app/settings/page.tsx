@@ -23,6 +23,40 @@ export default function SettingsPage() {
   const [uploadError, setUploadError] = useState("");
   const [uploadSuccess, setUploadSuccess] = useState("");
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [activatingId, setActivatingId] = useState<string | null>(null);
+
+  // Form states
+  const [displayName, setDisplayName] = useState("");
+  const [architecture, setArchitecture] = useState<"BiGRU" | "BiLSTM" | "Transformer">("BiGRU");
+  const [accuracy, setAccuracy] = useState("");
+  const [file, setFile] = useState<File | null>(null);
+
+  async function loadModels() {
+    try {
+      const data = await api.models.list();
+      setModels(data);
+    } catch (err) {
+      console.error("Failed to load models:", err);
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  useEffect(() => {
+    loadModels();
+  }, []);
+
+  async function handleActivate(id: string) {
+    setActivatingId(id);
+    try {
+      await api.models.activate(id);
+      await loadModels();
+    } catch (err: unknown) {
+      alert(err instanceof Error ? err.message : "เปิดใช้งานไม่สำเร็จ");
+    } finally {
+      setActivatingId(null);
+    }
+  }
 
   async function handleDelete(id: string, name: string) {
     if (!confirm(`ต้องการลบโมเดล "${name}" ใช่หรือไม่?`)) return;
