@@ -54,17 +54,12 @@ async function request<T>(
 // ─── Auth ──────────────────────────────────────────
 export const api = {
   auth: {
-    login: (username: string, password: string) => {
-      // H-01 Fix: ส่งเป็น form-urlencoded ตามมาตรฐาน OAuth2PasswordBearer
-      const formData = new URLSearchParams();
-      formData.append("username", username);
-      formData.append("password", password);
-      return request<{ access_token: string; user: import("@/types").User }>("/api/auth/login", {
+    login: (username: string, password: string) =>
+      request<{ access_token: string; user: import("@/types").User }>("/api/auth/login", {
         method: "POST",
-        headers: { "Content-Type": "application/x-www-form-urlencoded" },
-        body: formData,
-      });
-    },
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ username, password }),
+      }),
     me: () => request<import("@/types").User>("/api/auth/me"),
   },
 
