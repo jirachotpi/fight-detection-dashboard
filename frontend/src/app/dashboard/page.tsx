@@ -1,0 +1,261 @@
+"use client";
+
+import { useState, useEffect, useCallback } from "react";
+import { api } from "@/lib/api";
+import type { Camera, Incident, Stats, WSEvent } from "@/types";
+import { useWebSocket } from "@/lib/useWebSocket";
+import Link from "next/link";
+import {
+  Video,
+  AlertOctagon,
+  Activity,
+  Clock,
+  Plus,
+  ChevronRight,
+  ShieldAlert,
+  Radio,
+  CheckCircle2,
+  Tv
+} from "lucide-react";
+
+export default function DashboardPage() {
+  const [cameras, setCameras] = useState<Camera[]>([]);
+  const [stats, setStats] = useState<Stats | null>(null);
+  const [recentIncidents, setRecentIncidents] = useState<Incident[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  const loadData = useCallback(async () => {
+    try {
+      setError(null);
+      const results = await Promise.allSettled([
+        api.cameras.list(),
+        api.incidents.stats(),
+        api.incidents.list({ limit: 10 }),
+      ]);
+      
+      if (results[0].status === "fulfilled") setCameras(results[0].value);
+      if (results[1].status === "fulfilled") setStats(results[1].value);
+      if (results[2].status === "fulfilled") setRecentIncidents(results[2].value.items);
+
+      if (results.some(r => r.status === "rejected")) {
+        setError("บางข้อมูลไม่สามารถโหลดได้ (Some data failed to load)");
+      }
+    } catch (err) {
+      console.error("Failed to load dashboard data:", err);
+      setError("เกิดข้อผิดพลาดในการโหลดข้อมูล (Failed to load data)");
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadData();
+  }, []);
+
+  // Poll every 30s
+  useEffect(() => {
+    const t = setInterval(loadData, 30000);
+    return () => clearInterval(t);
+  }, []);
+
+  const handleWsEvent = useCallback((event: WSEvent) => {
+    if (event.type === "fight_detected") {
+      setStats(prev => prev ? { ...prev, today_incidents: prev.today_incidents + 1 } : null);
+      loadData();
+    } else if (event.type === "camera_status") {
+      setCameras(prev => prev.map(c =>
+        c.id === event.camera_id ? { ...c, status: event.status } : c
+      ));
+    }
+  }, [loadData]);
+
+  useWebSocket(handleWsEvent);
+
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center h-64">
+        <div className="flex items-center gap-3 text-slate-400 text-sm font-mono animate-pulse">
+          <Activity className="w-5 h-5 text-red-500 animate-spin" />
+          <span>กำลังเชื่อมต่อฐานข้อมูลศูนย์ปฏิบัติการ...</span>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-6">
+      {error && (
+        <div className="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-xl flex items-center justify-between text-sm shadow-sm">
+          <div className="flex items-center gap-2">
+            <AlertOctagon className="w-4 h-4" />
+            <span>{error}</span>
+          </div>
+          <button onClick={() => loadData()} className="bg-white border border-red-200 hover:bg-red-50 text-red-700 px-3 py-1.5 rounded-lg transition-colors font-medium">
+            ลองใหม่ (Retry)
+          </button>
+        </div>
+      )}
+
+      {/* Title */}
+      <div className="flex items-center justify-between">
+        <div>
+          <h1 className="text-xl font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2">
+            <Radio className="w-5 h-5 text-red-500 animate-pulse" />
+            <span>ศูนย์ควบคุมระบบเฝ้าระวังแบบเรียลไทม์</span>
+          </h1>
+          <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 font-mono">SOC LIVE OPERATIONS & MONITORING</p>
+        </div>
+      </div>
+
+      {/* Metrics Row */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        {[
+          { label: "เหตุการณ์วันนี้", value: stats?.today_incidents ?? 0, icon: AlertOctagon, color: "text-red-700 dark:text-red-400", border: "border-red-200/90 dark:border-red-600/30", bg: "bg-red-50/80 dark:bg-red-950/30" },
+          { label: "รอการตรวจสอบ", value: stats?.unreviewed_incidents ?? 0, icon: Clock, color: "text-amber-700 dark:text-amber-400", border: "border-amber-200/90 dark:border-amber-500/30", bg: "bg-amber-50/80 dark:bg-amber-950/30" },
+          { label: "สถานะกล้องออนไลน์", value: `${stats?.cameras_online ?? 0}/${stats?.cameras_total ?? 0}`, icon: Video, color: "text-emerald-700 dark:text-emerald-400", border: "border-emerald-200/90 dark:border-emerald-500/30", bg: "bg-emerald-50/80 dark:bg-emerald-950/30" },
+          { label: "เหตุการณ์สะสมทั้งหมด", value: stats?.total_incidents ?? 0, icon: ShieldAlert, color: "text-blue-700 dark:text-blue-400", border: "border-blue-200/90 dark:border-blue-500/30", bg: "bg-blue-50/80 dark:bg-blue-950/30" },
+        ].map(s => {
+          const Icon = s.icon;
+          return (
+            <div key={s.label} className={`bg-white dark:bg-zinc-950 border ${s.border} rounded-2xl p-4 shadow-sm shadow-slate-200/50 dark:shadow-none flex items-center justify-between`}>
+              <div>
+                <div className="text-[11px] font-mono text-slate-500 dark:text-zinc-400 uppercase tracking-wider">{s.label}</div>
+                <div className={`text-2xl font-bold font-mono mt-1 ${s.color}`}>{s.value}</div>
+              </div>
+              <div className={`w-11 h-11 rounded-xl ${s.bg} border ${s.border} flex items-center justify-center ${s.color}`}>
+                <Icon className="w-5 h-5" />
+              </div>
+            </div>
+          );
+        })}
+      </div>
+
+      {/* Camera Grid Section */}
+      <div className="space-y-3">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <h2 className="text-sm font-bold text-slate-900 dark:text-white uppercase tracking-wider">กล้อง CCTV ในระบบ</h2>
+            <span className="text-[11px] font-mono text-slate-500 dark:text-zinc-400">({cameras.length} UNITS)</span>
+          </div>
+          <Link href="/cameras" className="text-xs text-red-600 dark:text-red-400 hover:text-red-700 dark:hover:text-red-300 font-medium flex items-center gap-1 transition-colors">
+            <span>จัดการกล้องทั้งหมด</span>
+            <ChevronRight className="w-3.5 h-3.5" />
+          </Link>
+        </div>
+
+        {cameras.length === 0 ? (
+          <div className="bg-white dark:bg-zinc-950 border border-slate-200 dark:border-zinc-800 border-dashed rounded-2xl p-12 text-center space-y-3 shadow-sm">
+            <div className="w-12 h-12 rounded-2xl bg-slate-100 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 text-slate-400 dark:text-zinc-600 mx-auto flex items-center justify-center">
+              <Video className="w-6 h-6" />
+            </div>
+            <p className="text-sm text-slate-600 dark:text-zinc-400">ยังไม่มีการลงทะเบียนกล้อง CCTV ในระบบ</p>
+            <Link href="/cameras" className="inline-flex items-center gap-2 text-xs text-red-700 dark:text-red-400 hover:text-red-800 dark:hover:text-red-300 font-medium border border-red-200 dark:border-red-600/30 bg-red-50 dark:bg-red-950/30 px-4 py-2 rounded-xl">
+              <Plus className="w-4 h-4" />
+              <span>เพิ่มกล้องแรก</span>
+            </Link>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+            {cameras.map(camera => (
+              <div key={camera.id} className="bg-white dark:bg-zinc-950 border border-slate-200/90 dark:border-zinc-800 rounded-2xl p-4 space-y-3 shadow-sm shadow-slate-200/50 dark:shadow-none hover:border-slate-300 dark:hover:border-zinc-700 transition-all">
+                <div className="flex items-start justify-between">
+                  <div>
+                    <h3 className="font-bold text-sm text-slate-900 dark:text-white truncate">{camera.name}</h3>
+                    <p className="text-slate-500 dark:text-zinc-400 text-xs mt-0.5">{camera.location || "ไม่ได้ระบุสถานที่"}</p>
+                  </div>
+                  <span className={`px-2 py-0.5 rounded-full text-[10px] font-mono border ${
+                    camera.status === "online" ? "bg-emerald-50 dark:bg-emerald-950/50 border-emerald-200 dark:border-emerald-600/50 text-emerald-700 dark:text-emerald-400 font-medium" : "bg-slate-100 dark:bg-zinc-900 border-slate-200 dark:border-zinc-800 text-slate-500 dark:text-zinc-400"
+                  }`}>
+                    {camera.status}
+                  </span>
+                </div>
+                <div className="aspect-video bg-black rounded-xl overflow-hidden relative border border-zinc-800 flex items-center justify-center">
+                  <Tv className="w-8 h-8 text-zinc-700" />
+                  <div className="absolute top-2 left-2 bg-black/80 backdrop-blur-md px-2 py-1 rounded text-[10px] font-mono text-zinc-400">
+                    LIVE
+                  </div>
+                </div>
+              </div>
+            ))}
+            <Link
+              href="/cameras"
+              className="border border-dashed border-slate-300 dark:border-zinc-800 hover:border-slate-400 dark:hover:border-zinc-700 bg-white/60 dark:bg-zinc-950 hover:bg-white dark:hover:bg-zinc-900 rounded-2xl p-6 flex flex-col items-center justify-center text-slate-500 dark:text-zinc-500 hover:text-slate-800 dark:hover:text-zinc-300 transition-all group min-h-[180px] shadow-sm shadow-slate-200/30 dark:shadow-none"
+            >
+              <div className="w-10 h-10 rounded-xl bg-slate-100 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 flex items-center justify-center group-hover:border-slate-300 dark:group-hover:border-zinc-700 transition-colors mb-2">
+                <Plus className="w-5 h-5" />
+              </div>
+              <span className="text-xs font-medium">เพิ่มกล้องใหม่</span>
+            </Link>
+          </div>
+        )}
+      </div>
+
+      {/* Incidents Table Section */}
+      <div className="space-y-3">
+        <div className="flex items-center justify-between">
+          <h2 className="text-sm font-bold text-slate-900 dark:text-white uppercase tracking-wider">บันทึกการตรวจพบเหตุการณ์ล่าสุด</h2>
+          <Link href="/incidents" className="text-xs text-red-600 dark:text-red-400 hover:text-red-700 dark:hover:text-red-300 font-medium flex items-center gap-1 transition-colors">
+            <span>ดูประวัติทั้งหมด</span>
+            <ChevronRight className="w-3.5 h-3.5" />
+          </Link>
+        </div>
+
+        {recentIncidents.length === 0 ? (
+          <div className="bg-white dark:bg-zinc-950 border border-slate-200 dark:border-zinc-800 rounded-2xl p-8 text-center text-xs text-slate-500 dark:text-zinc-400 font-mono shadow-sm">
+            ไม่พบเหตุการณ์ทะเลาะวิวาทในช่วงเวลานี้
+          </div>
+        ) : (
+          <div className="bg-white dark:bg-zinc-950 border border-slate-200/90 dark:border-zinc-800 rounded-2xl overflow-hidden shadow-sm shadow-slate-200/50 dark:shadow-none">
+            <div className="overflow-x-auto">
+              <table className="w-full text-xs text-left">
+                <thead className="bg-slate-100/90 dark:bg-zinc-900 border-b border-slate-200/90 dark:border-zinc-800 text-slate-600 dark:text-zinc-400 font-mono uppercase text-[10px]">
+                  <tr>
+                    <th className="px-4 py-3">วันและเวลา</th>
+                    <th className="px-4 py-3">กล้องและสถานที่</th>
+                    <th className="px-4 py-3 text-center">ค่าความมั่นใจ (Confidence)</th>
+                    <th className="px-4 py-3 text-center">สถานะการตรวจสอบ</th>
+                    <th className="px-4 py-3 text-right">ดำเนินการ</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-200/80 dark:divide-zinc-800/80">
+                  {recentIncidents.map((inc, i) => (
+                    <tr key={inc.id} className={`hover:bg-slate-50/80 dark:hover:bg-zinc-900/60 transition-colors ${i === 0 ? "bg-red-50/60 dark:bg-red-950/20" : ""}`}>
+                      <td className="px-4 py-3 text-slate-700 dark:text-zinc-300 font-mono whitespace-nowrap">
+                        {new Date(inc.timestamp).toLocaleString("th-TH")}
+                      </td>
+                      <td className="px-4 py-3">
+                        <div className="text-slate-900 dark:text-white font-medium">{inc.camera_name}</div>
+                        <div className="text-slate-500 dark:text-zinc-400 text-[11px]">{inc.location}</div>
+                      </td>
+                      <td className="px-4 py-3 text-center">
+                        <span className={`font-mono font-bold ${inc.confidence > 0.8 ? "text-red-700 dark:text-red-400" : "text-amber-700 dark:text-amber-400"}`}>
+                          {(inc.confidence * 100).toFixed(1)}%
+                        </span>
+                      </td>
+                      <td className="px-4 py-3 text-center">
+                        <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-medium ${
+                          inc.reviewed
+                            ? "bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-600/40 font-medium"
+                            : "bg-amber-50 dark:bg-amber-950/50 text-amber-700 dark:text-amber-400 border border-amber-200 dark:border-amber-600/40 font-medium"
+                        }`}>
+                          {inc.reviewed ? <CheckCircle2 className="w-3 h-3" /> : <Clock className="w-3 h-3" />}
+                          <span>{inc.reviewed ? "ตรวจสอบแล้ว" : "รอการตรวจสอบ"}</span>
+                        </span>
+                      </td>
+                      <td className="px-4 py-3 text-right font-mono">
+                        <Link href={`/incidents/${inc.id}`} className="text-red-600 dark:text-red-400 hover:text-red-700 dark:hover:text-red-300 font-medium">
+                          ดูรายละเอียด
+                        </Link>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

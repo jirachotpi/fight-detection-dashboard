@@ -17,6 +17,15 @@ logger = logging.getLogger(__name__)
 SEQUENCE_LENGTH = int(os.getenv("SEQUENCE_LENGTH", 64))
 NUM_FEATURES = int(os.getenv("NUM_FEATURES", 9))
 
+import tensorflow as tf
+gpus = tf.config.list_physical_devices('GPU')
+if gpus:
+    try:
+        for gpu in gpus:
+            tf.config.experimental.set_memory_growth(gpu, True)
+    except RuntimeError:
+        pass
+
 
 class FightDetectionEngine:
     """
@@ -55,8 +64,10 @@ class FightDetectionEngine:
         import tensorflow as tf
         import gc
         logger.info(f"[{self.camera_id}] Reloading model: {new_model_path}")
+        # H-08 Fix: ล้าง GPU VRAM ของโมเดลเก่าอย่างสมบูรณ์
         del self.fight_model
         gc.collect()
+        tf.keras.backend.clear_session()
         self.fight_model = tf.keras.models.load_model(new_model_path)
         self.model_name = os.path.basename(new_model_path)
         logger.info(f"[{self.camera_id}] ✅ Model reloaded")
@@ -66,7 +77,8 @@ class FightDetectionEngine:
         ประมวลผล 1 เฟรม
         Returns: list of fight events (empty if no fight detected)
         """
-        results = self.yolo.track(frame, persist=True, verbose=False)[0]
+        h, w = frame.shape[:2]
+        results = self.yolo.track(frame, tracker="bytetrack.yaml", persist=True, verbose=False)[0]
 
         if results.boxes is None or results.boxes.id is None:
             return []
@@ -75,12 +87,19 @@ class FightDetectionEngine:
         track_ids = results.boxes.id.int().cpu().numpy()
         keypoints_data = results.keypoints.data.cpu().numpy()  # (N, 17, 3)
 
-        # อัปเดต track history
+        # อัปเดต track history (Normalized coordinates)
+        norm_factor = np.array([w, h], dtype=np.float32)
         for box, tid, kp in zip(boxes, track_ids, keypoints_data):
-            centroid = self._get_centroid(kp[:, :2])
+            centroid = self._get_centroid(kp[:, :2]) / norm_factor
             if tid not in self.track_history:
                 self.track_history[tid] = deque(maxlen=SEQUENCE_LENGTH)
             self.track_history[tid].append(centroid)
+
+        # C-03 Fix: ลบ stale track IDs ที่ไม่อยู่ในเฟรมปัจจุบัน เพื่อป้องกัน Memory Leak
+        current_ids = set(track_ids)
+        stale_ids = [tid for tid in self.track_history if tid not in current_ids]
+        for tid in stale_ids:
+            del self.track_history[tid]
 
         # ลด cooldown
         for key in list(self.fight_cooldown.keys()):
@@ -90,7 +109,7 @@ class FightDetectionEngine:
 
         # Pairwise fight detection
         fight_events = []
-        active_ids = [tid for tid in track_ids if len(self.track_history.get(tid, [])) == SEQUENCE_LENGTH]
+        active_ids = [tid for tid in track_ids if len(self.track_history.get(tid, [])) >= 16]
 
         for i in range(len(active_ids)):
             for j in range(i + 1, len(active_ids)):
@@ -101,8 +120,8 @@ class FightDetectionEngine:
                 if pair_key in self.fight_cooldown:
                     continue
 
-                seq1 = np.array(self.track_history[id1])
-                seq2 = np.array(self.track_history[id2])
+                seq1 = self._pad_sequence(np.array(self.track_history[id1]))
+                seq2 = self._pad_sequence(np.array(self.track_history[id2]))
                 tensor = self._compute_features(seq1, seq2)
                 prob = float(self.fight_model.predict(tensor, verbose=0)[0][0])
 
@@ -154,6 +173,14 @@ class FightDetectionEngine:
                                 mid, cv2.FONT_HERSHEY_SIMPLEX, 0.8, (0, 0, 255), 2)
 
         return annotated
+
+    def _pad_sequence(self, seq: np.ndarray, target_length: int = 64) -> np.ndarray:
+        if len(seq) >= target_length:
+            return seq[-target_length:]
+        pad_size = target_length - len(seq)
+        first_elem = seq[0:1]
+        padded = np.vstack([np.repeat(first_elem, pad_size, axis=0), seq])
+        return padded
 
     def _get_centroid(self, pts: np.ndarray) -> np.ndarray:
         target = [5, 6, 11, 12]  # ไหล่ + สะโพก

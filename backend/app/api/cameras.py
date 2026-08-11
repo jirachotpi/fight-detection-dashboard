@@ -4,9 +4,16 @@ from app.api.auth import get_current_user, require_admin
 from app.schemas.schemas import CameraCreate, CameraUpdate, CameraOut
 from datetime import datetime, timezone
 from bson import ObjectId
+from bson.errors import InvalidId
 import httpx, os
 
 router = APIRouter()
+
+def validate_object_id(id_str: str) -> ObjectId:
+    try:
+        return ObjectId(id_str)
+    except InvalidId:
+        raise HTTPException(status_code=400, detail="Invalid ID format")
 
 
 def doc_to_camera_out(doc: dict) -> CameraOut:
@@ -34,7 +41,7 @@ async def list_cameras(current_user: dict = Depends(get_current_user)):
 @router.get("/{camera_id}", response_model=CameraOut)
 async def get_camera(camera_id: str, current_user: dict = Depends(get_current_user)):
     db = get_db()
-    camera = await db.cameras.find_one({"_id": ObjectId(camera_id)})
+    camera = await db.cameras.find_one({"_id": validate_object_id(camera_id)})
     if not camera:
         raise HTTPException(status_code=404, detail="Camera not found")
     return doc_to_camera_out(camera)
@@ -61,7 +68,7 @@ async def update_camera(camera_id: str, data: CameraUpdate, admin: dict = Depend
     if not update_data:
         raise HTTPException(status_code=400, detail="No data to update")
     result = await db.cameras.find_one_and_update(
-        {"_id": ObjectId(camera_id)},
+        {"_id": validate_object_id(camera_id)},
         {"$set": update_data},
         return_document=True
     )
@@ -73,7 +80,7 @@ async def update_camera(camera_id: str, data: CameraUpdate, admin: dict = Depend
 @router.delete("/{camera_id}", status_code=204)
 async def delete_camera(camera_id: str, admin: dict = Depends(require_admin)):
     db = get_db()
-    result = await db.cameras.delete_one({"_id": ObjectId(camera_id)})
+    result = await db.cameras.delete_one({"_id": validate_object_id(camera_id)})
     if result.deleted_count == 0:
         raise HTTPException(status_code=404, detail="Camera not found")
 
@@ -87,7 +94,7 @@ async def update_camera_status(
     """AI engine ส่งสถานะกล้องมา update"""
     db = get_db()
     await db.cameras.update_one(
-        {"_id": ObjectId(camera_id)},
+        {"_id": validate_object_id(camera_id)},
         {"$set": {
             "status": body.get("status", "online"),
             "last_seen": datetime.now(timezone.utc)

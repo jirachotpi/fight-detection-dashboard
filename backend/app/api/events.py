@@ -7,10 +7,17 @@ from app.services.alert_service import send_fight_alert_email
 from app.schemas.schemas import FightEventIn
 from datetime import datetime, timezone
 from bson import ObjectId
+from bson.errors import InvalidId
 import os, aiofiles, uuid, json, logging, asyncio
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
+
+def validate_object_id(id_str: str) -> ObjectId:
+    try:
+        return ObjectId(id_str)
+    except InvalidId:
+        raise HTTPException(status_code=400, detail="Invalid ID format")
 
 
 async def verify_api_key(x_api_key: str = Header(...)):
@@ -45,13 +52,13 @@ async def receive_fight_event(
             await f.write(thumbnail_bytes)
 
     # Get camera info
-    camera = await db.cameras.find_one({"_id": ObjectId(camera_id)})
+    camera = await db.cameras.find_one({"_id": validate_object_id(camera_id)})
     if not camera:
         raise HTTPException(status_code=404, detail="Camera not found")
 
     # Update camera status
     await db.cameras.update_one(
-        {"_id": ObjectId(camera_id)},
+        {"_id": validate_object_id(camera_id)},
         {"$set": {"status": "online", "last_seen": datetime.now(timezone.utc)}}
     )
 
@@ -59,7 +66,7 @@ async def receive_fight_event(
     incident_ids = []
     for event in events_list:
         doc = {
-            "camera_id": ObjectId(camera_id),
+            "camera_id": validate_object_id(camera_id),
             "camera_name": camera["name"],
             "location": camera.get("location", ""),
             "confidence": float(event.get("confidence", 0)),
@@ -137,7 +144,7 @@ async def update_camera_status(
         raise HTTPException(status_code=403, detail="Invalid API key")
     db = get_db()
     await db.cameras.update_one(
-        {"_id": ObjectId(camera_id)},
+        {"_id": validate_object_id(camera_id)},
         {"$set": {"status": status, "last_seen": datetime.now(timezone.utc)}}
     )
 

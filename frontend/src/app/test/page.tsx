@@ -1,0 +1,476 @@
+"use client";
+
+import { useState, useEffect } from "react";
+import { api } from "@/lib/api";
+import type { AIModel } from "@/types";
+import {
+  FlaskConical,
+  UploadCloud,
+  FileVideo,
+  Play,
+  CheckCircle2,
+  AlertOctagon,
+  Activity,
+  Clock,
+  Loader2,
+  Sliders,
+  Tv,
+  Radio,
+  RefreshCw,
+  Eye
+} from "lucide-react";
+
+interface Detection {
+  frame: number;
+  time_seconds: number;
+  time_label: string;
+  track_ids: number[];
+  confidence: number;
+  model_used: string;
+}
+
+interface TestResult {
+  total_fights: number;
+  detections: Detection[];
+  duration_seconds: number;
+  total_frames: number;
+  error?: string;
+}
+
+declare global {
+  interface Window {
+    __ACTIVE_TEST_TASK?: {
+      promise: Promise<any>;
+      fileName: string;
+      mode: "stream" | "report";
+      threshold: number;
+    };
+  }
+}
+
+export default function TestPage() {
+  const [file, setFile] = useState<File | null>(null);
+  const [fileName, setFileName] = useState<string>("");
+  const [threshold, setThreshold] = useState(0.5);
+  const [mode, setMode] = useState<"stream" | "report">("stream");
+  const [streamUrl, setStreamUrl] = useState<string | null>(null);
+  const [result, setResult] = useState<TestResult | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+  const [dragOver, setDragOver] = useState(false);
+  const [activeModel, setActiveModel] = useState<AIModel | null>(null);
+
+  useEffect(() => {
+    api.models.active().then(setActiveModel).catch(() => {});
+  }, []);
+
+  // Restore session & attach to background task on mount
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    try {
+      const savedUrl = sessionStorage.getItem("test_stream_url");
+      const savedResult = sessionStorage.getItem("test_result");
+      const savedMode = sessionStorage.getItem("test_mode") as "stream" | "report" | null;
+      const savedFileName = sessionStorage.getItem("test_file_name");
+      const isStillLoading = sessionStorage.getItem("test_loading") === "true";
+
+      if (savedUrl) setStreamUrl(savedUrl);
+      if (savedResult) setResult(JSON.parse(savedResult));
+      if (savedMode) setMode(savedMode);
+      if (savedFileName) setFileName(savedFileName);
+
+      // Re-attach to background task if still running
+      if (window.__ACTIVE_TEST_TASK) {
+        setLoading(true);
+        setFileName(window.__ACTIVE_TEST_TASK.fileName);
+        setMode(window.__ACTIVE_TEST_TASK.mode);
+        window.__ACTIVE_TEST_TASK.promise
+          .then((res) => {
+            if (window.__ACTIVE_TEST_TASK?.mode === "stream") {
+              setStreamUrl(res);
+            } else {
+              setResult(res);
+            }
+          })
+          .catch((err) => {
+            setError(err instanceof Error ? err.message : "เกิดข้อผิดพลาดในการประมวลผลเบื้องหลัง");
+          })
+          .finally(() => {
+            setLoading(false);
+            sessionStorage.removeItem("test_loading");
+          });
+      } else if (isStillLoading) {
+        sessionStorage.removeItem("test_loading");
+        setLoading(false);
+      }
+    } catch {}
+  }, []);
+
+  function clearSession() {
+    delete window.__ACTIVE_TEST_TASK;
+    sessionStorage.removeItem("test_stream_url");
+    sessionStorage.removeItem("test_result");
+    sessionStorage.removeItem("test_mode");
+    sessionStorage.removeItem("test_file_name");
+    sessionStorage.removeItem("test_loading");
+    setStreamUrl(null);
+    setResult(null);
+    setFile(null);
+    setFileName("");
+    setError("");
+    setLoading(false);
+  }
+
+  async function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!file) return;
+    setLoading(true);
+    setError("");
+    setFileName(file.name);
+
+    sessionStorage.setItem("test_file_name", file.name);
+    sessionStorage.setItem("test_mode", mode);
+    sessionStorage.setItem("test_loading", "true");
+
+    if (mode === "stream") {
+      const taskPromise = (async () => {
+        const formData = new FormData();
+        formData.append("file", file);
+        // H-05 Fix: ใช้ API_URL จาก environment variable แทน hardcoded localhost
+        const apiUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
+        const res = await fetch(`${apiUrl}/api/stream/upload`, {
+          method: "POST",
+          body: formData
+        });
+        if (!res.ok) throw new Error("ไม่สามารถอัปโหลดวิดีโอเพื่อเล่นสดได้");
+        const data = await res.json();
+        const url = `${apiUrl}/api/stream/video?video_path=${encodeURIComponent(data.video_path)}&threshold=${threshold}&t=${Date.now()}`;
+        sessionStorage.setItem("test_stream_url", url);
+        sessionStorage.removeItem("test_loading");
+        return url;
+      })();
+
+      window.__ACTIVE_TEST_TASK = {
+        promise: taskPromise,
+        fileName: file.name,
+        mode: "stream",
+        threshold
+      };
+
+      try {
+        const url = await taskPromise;
+        setStreamUrl(url);
+      } catch (err: unknown) {
+        setError(err instanceof Error ? err.message : "เกิดข้อผิดพลาดในการโหลดวิดีโอสด");
+      } finally {
+        setLoading(false);
+        sessionStorage.removeItem("test_loading");
+      }
+    } else {
+      const taskPromise = (async () => {
+        const res = await api.incidents.testVideo(file, undefined, threshold);
+        sessionStorage.setItem("test_result", JSON.stringify(res));
+        sessionStorage.removeItem("test_loading");
+        return res as TestResult;
+      })();
+
+      window.__ACTIVE_TEST_TASK = {
+        promise: taskPromise,
+        fileName: file.name,
+        mode: "report",
+        threshold
+      };
+
+      try {
+        const res = await taskPromise;
+        setResult(res);
+      } catch (err: unknown) {
+        setError(err instanceof Error ? err.message : "เกิดข้อผิดพลาดในการประมวลผล");
+      } finally {
+        setLoading(false);
+        sessionStorage.removeItem("test_loading");
+      }
+    }
+  }
+
+  function handleDrop(e: React.DragEvent) {
+    e.preventDefault();
+    setDragOver(false);
+    const dropped = e.dataTransfer.files[0];
+    if (dropped && dropped.type.startsWith("video/")) {
+      setFile(dropped);
+      setStreamUrl(null);
+      setResult(null);
+    }
+  }
+
+  return (
+    <div className="w-full space-y-6">
+      {/* Title */}
+      <div className="flex items-center justify-between">
+        <div>
+          <h1 className="text-xl font-bold text-slate-900 dark:text-white flex items-center gap-2">
+            <FlaskConical className="w-5 h-5 text-red-500" />
+            <span>ห้องทดสอบวิเคราะห์วิดีโอ (Video Test Laboratory)</span>
+          </h1>
+          <p className="text-xs text-slate-500 dark:text-zinc-400 mt-1 font-mono">REAL-TIME VIDEO STREAMING & AI INFERENCE</p>
+        </div>
+
+        {(streamUrl || result) && (
+          <button
+            type="button"
+            onClick={clearSession}
+            className="px-3.5 py-2 bg-white dark:bg-zinc-950 border border-slate-200 dark:border-zinc-800 hover:border-red-500/50 text-slate-600 dark:text-zinc-400 hover:text-red-500 dark:hover:text-red-400 rounded-xl text-xs font-medium transition-all flex items-center gap-1.5 shadow-sm shadow-slate-200/50 dark:shadow-none"
+          >
+            <RefreshCw className="w-3.5 h-3.5" />
+            <span>เริ่มทดสอบใหม่</span>
+          </button>
+        )}
+      </div>
+
+      <form onSubmit={handleSubmit} className="space-y-5">
+        {/* Mode Selector */}
+        <div className="grid grid-cols-2 gap-3 bg-slate-100 dark:bg-zinc-950 p-1.5 rounded-2xl border border-slate-200 dark:border-zinc-800">
+          <button
+            type="button"
+            onClick={() => setMode("stream")}
+            className={`py-3 px-4 rounded-xl text-xs font-semibold flex items-center justify-center gap-2 transition-all ${
+              mode === "stream"
+                ? "bg-gradient-to-r from-red-600 to-red-700 text-white shadow-md shadow-red-500/20"
+                : "text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-white hover:bg-white dark:hover:bg-zinc-900"
+            }`}
+          >
+            <Radio className={`w-4 h-4 ${mode === "stream" ? "animate-pulse text-white" : ""}`} />
+            <span>เล่นวิดีโอสดแบบ Real-Time (Live Detection)</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setMode("report")}
+            className={`py-3 px-4 rounded-xl text-xs font-semibold flex items-center justify-center gap-2 transition-all ${
+              mode === "report"
+                ? "bg-gradient-to-r from-red-600 to-red-700 text-white shadow-md shadow-red-500/20"
+                : "text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-white hover:bg-white dark:hover:bg-zinc-900"
+            }`}
+          >
+            <Activity className="w-4 h-4" />
+            <span>สรุปรายงานย้อนหลังทั้งไฟล์ (Full Summary)</span>
+          </button>
+        </div>
+
+        {/* Drop Zone */}
+        <div
+          onDragOver={e => { e.preventDefault(); setDragOver(true); }}
+          onDragLeave={() => setDragOver(false)}
+          onDrop={handleDrop}
+          onClick={() => document.getElementById("video-upload")?.click()}
+          className={`border-2 border-dashed rounded-2xl p-8 text-center cursor-pointer transition-all ${
+            dragOver ? "border-red-500 bg-red-50 dark:bg-red-950/20 shadow-xl" :
+            file ? "border-emerald-500/60 bg-emerald-50 dark:bg-emerald-950/20" :
+            "border-slate-300 dark:border-zinc-800 hover:border-slate-400 dark:hover:border-zinc-700 bg-white dark:bg-zinc-950 hover:bg-slate-50 dark:hover:bg-zinc-900 shadow-sm shadow-slate-200/50 dark:shadow-none"
+          }`}
+        >
+          <input
+            id="video-upload"
+            type="file"
+            accept="video/*"
+            className="hidden"
+            onChange={e => { setFile(e.target.files?.[0] || null); setStreamUrl(null); setResult(null); }}
+          />
+
+          <div className="w-14 h-14 rounded-2xl bg-slate-100 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 flex items-center justify-center mx-auto mb-3">
+            {file ? (
+              <FileVideo className="w-7 h-7 text-emerald-600 dark:text-emerald-400" />
+            ) : (
+              <UploadCloud className="w-7 h-7 text-slate-400 dark:text-zinc-500" />
+            )}
+          </div>
+
+          {file ? (
+            <div className="space-y-1">
+              <p className="text-emerald-600 dark:text-emerald-400 font-medium text-sm">{file.name}</p>
+              <p className="text-slate-500 dark:text-zinc-400 text-xs font-mono">{(file.size / 1024 / 1024).toFixed(2)} MB</p>
+            </div>
+          ) : (
+            <div className="space-y-1">
+              <p className="text-slate-800 dark:text-zinc-200 font-medium text-sm">ลากไฟล์วิดีโอมาวางที่นี่เพื่อเริ่มต้น</p>
+              <p className="text-slate-500 dark:text-zinc-400 text-xs">หรือคลิกเพื่อเลือกไฟล์วิดีโอจากเครื่อง</p>
+              <p className="text-slate-400 dark:text-zinc-600 text-[10px] font-mono pt-1">SUPPORTED FORMATS: .MP4, .AVI, .MOV, .MKV</p>
+            </div>
+          )}
+        </div>
+
+        {/* Options */}
+        <div className="bg-white dark:bg-zinc-950 border border-slate-200/90 dark:border-zinc-800 rounded-2xl p-4 space-y-3 shadow-sm shadow-slate-200/50 dark:shadow-none">
+          {activeModel && (
+            <div className="flex items-center justify-between bg-slate-50 dark:bg-zinc-900 px-3 py-2 rounded-xl mb-2">
+              <span className="text-xs text-slate-600 dark:text-zinc-400">AI Model กำลังทำงาน:</span>
+              <span className="text-xs font-mono font-bold text-slate-900 dark:text-white bg-white dark:bg-zinc-800 px-2 py-1 rounded-md border border-slate-200 dark:border-zinc-700">
+                {activeModel.display_name} ({activeModel.architecture})
+              </span>
+            </div>
+          )}
+          <div className="flex items-center justify-between">
+            <label className="text-xs font-medium text-slate-700 dark:text-zinc-300 flex items-center gap-2">
+              <Sliders className="w-4 h-4 text-slate-500 dark:text-zinc-400" />
+              <span>กำหนดเกณฑ์ตัดสิน (Confidence Threshold):</span>
+            </label>
+            <span className="font-mono text-red-600 dark:text-red-400 font-bold text-sm">{(threshold * 100).toFixed(0)}%</span>
+          </div>
+
+          <input
+            type="range"
+            min={0.1}
+            max={0.95}
+            step={0.05}
+            value={threshold}
+            onChange={e => setThreshold(parseFloat(e.target.value))}
+            className="w-full accent-red-500"
+          />
+
+          <div className="flex justify-between text-[10px] font-mono text-slate-500 dark:text-zinc-400">
+            <span>10% (ความไวสูง)</span>
+            <span>95% (ความเข้มงวดสูง)</span>
+          </div>
+        </div>
+
+        {error && (
+          <div className="bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800/50 text-red-600 dark:text-red-400 px-4 py-3 rounded-2xl text-xs">
+            {error}
+          </div>
+        )}
+
+        <button
+          type="submit"
+          disabled={!file || loading}
+          className="w-full py-3.5 bg-gradient-to-r from-red-600 to-red-700 hover:from-red-500 hover:to-red-600 text-white font-semibold text-xs rounded-xl transition-all disabled:opacity-40 disabled:cursor-not-allowed shadow-md flex items-center justify-center gap-2"
+        >
+          {loading ? (
+            <>
+              <Loader2 className="w-4 h-4 animate-spin" />
+              <span>กำลังเตรียมความพร้อมของ AI Engine...</span>
+            </>
+          ) : (
+            <>
+              <Play className="w-4 h-4" />
+              <span>{mode === "stream" ? "เริ่มเล่นวิดีโอและตรวจจับแบบ Real-Time" : "เริ่มวิเคราะห์สรุปผลทั้งวิดีโอ"}</span>
+            </>
+          )}
+        </button>
+      </form>
+
+      {/* Real-time Stream Video Player */}
+      {mode === "stream" && streamUrl && (
+        <div className="bg-white dark:bg-zinc-950 border border-slate-200/90 dark:border-zinc-800 rounded-2xl p-5 space-y-4 shadow-sm shadow-slate-200/50 dark:shadow-none">
+          <div className="flex items-center justify-between border-b border-slate-200 dark:border-zinc-800 pb-3">
+            <h2 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
+              <Radio className="w-4 h-4 text-red-500 animate-pulse" />
+              <span>เครื่องเล่นวิดีโอสด Real-time พร้อม AI Detection Overlay</span>
+            </h2>
+            <button
+              onClick={() => setStreamUrl(`${streamUrl.split("&t=")[0]}&t=${Date.now()}`)}
+              className="text-xs text-slate-500 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-white flex items-center gap-1 font-mono"
+            >
+              <RefreshCw className="w-3.5 h-3.5" /> RESTART STREAM
+            </button>
+          </div>
+
+          <div className="relative aspect-video bg-black rounded-xl overflow-hidden border border-zinc-800 shadow-2xl flex items-center justify-center">
+            {/* Live MJPEG Stream Element */}
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={streamUrl}
+              alt="Real-Time Detection Stream"
+              className="w-full h-full object-contain"
+              onError={() => setError("เกิดข้อผิดพลาดในการโหลด Live Stream")}
+            />
+
+            {/* HUD Status Badge */}
+            <div className="absolute top-3 left-3 bg-black/80 backdrop-blur-md px-3 py-1.5 rounded-lg border border-red-500/40 text-[11px] font-mono text-red-400 flex items-center gap-2">
+              <span className="h-2 w-2 rounded-full bg-red-500 animate-ping" />
+              <span>LIVE INFERENCE (YOLO + BiGRU)</span>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Offline Report Section */}
+      {mode === "report" && result && (
+        <div className="bg-white dark:bg-zinc-950 border border-slate-200/90 dark:border-zinc-800 rounded-2xl p-6 space-y-5 shadow-sm shadow-slate-200/50 dark:shadow-none">
+          <h2 className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2 border-b border-slate-200 dark:border-zinc-800 pb-3">
+            <Activity className="w-4 h-4 text-red-500" />
+            <span>รายงานผลการวิเคราะห์ (Inference Summary)</span>
+          </h2>
+
+          {result.error ? (
+            <div className="text-red-500 dark:text-red-400 text-xs">{result.error}</div>
+          ) : (
+            <>
+              {/* Summary Cards */}
+              <div className="grid grid-cols-3 gap-3">
+                <div className="bg-slate-50 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 rounded-xl p-3 text-center shadow-sm">
+                  <div className={`text-xl font-bold font-mono ${result.total_fights > 0 ? "text-red-700 dark:text-red-400" : "text-emerald-700 dark:text-emerald-400"}`}>
+                    {result.total_fights}
+                  </div>
+                  <div className="text-[10px] font-mono text-slate-600 dark:text-zinc-400 mt-1">จำนวนการพบเหตุ</div>
+                </div>
+
+                <div className="bg-slate-50 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 rounded-xl p-3 text-center shadow-sm">
+                  <div className="text-xl font-bold font-mono text-slate-900 dark:text-white">
+                    {result.duration_seconds?.toFixed(1)}s
+                  </div>
+                  <div className="text-[10px] font-mono text-slate-600 dark:text-zinc-400 mt-1">ความยาววิดีโอ</div>
+                </div>
+
+                <div className="bg-slate-50 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 rounded-xl p-3 text-center shadow-sm">
+                  <div className="text-xl font-bold font-mono text-slate-900 dark:text-white">
+                    {result.total_frames}
+                  </div>
+                  <div className="text-[10px] font-mono text-slate-600 dark:text-zinc-400 mt-1">จำนวนเฟรมทั้งหมด</div>
+                </div>
+              </div>
+
+              {/* Status Box */}
+              <div className={`rounded-xl p-4 text-center border ${
+                result.total_fights > 0
+                  ? "bg-red-50 dark:bg-red-950/30 border-red-200 dark:border-red-600/40 text-red-700 dark:text-red-400"
+                  : "bg-emerald-50 dark:bg-emerald-950/30 border-emerald-200 dark:border-emerald-600/40 text-emerald-700 dark:text-emerald-400"
+              }`}>
+                <div className="flex items-center justify-center gap-2 font-bold text-sm">
+                  {result.total_fights > 0 ? <AlertOctagon className="w-5 h-5 text-red-600 dark:text-red-500" /> : <CheckCircle2 className="w-5 h-5 text-emerald-600 dark:text-emerald-400" />}
+                  <span>
+                    {result.total_fights > 0
+                      ? `ตรวจพบพฤติกรรมทะเลาะวิวาท ${result.total_fights} ครั้ง`
+                      : "ไม่พบพฤติกรรมทะเลาะวิวาทในวิดีโอนี้"}
+                  </span>
+                </div>
+              </div>
+
+              {/* Timeline List */}
+              {result.detections && result.detections.length > 0 && (
+                <div className="space-y-2">
+                  <h3 className="text-xs font-mono uppercase text-slate-600 dark:text-zinc-400 font-medium">ลำดับช่วงเวลาที่พบการทะเลาะ:</h3>
+                  <div className="space-y-1.5 max-h-60 overflow-y-auto pr-1">
+                    {result.detections.map((d, i) => (
+                      <div key={i} className="bg-slate-50 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 rounded-xl px-4 py-2.5 flex items-center justify-between text-xs shadow-sm">
+                        <div className="flex items-center gap-2">
+                          <Clock className="w-3.5 h-3.5 text-red-600 dark:text-red-500" />
+                          <span className="font-mono text-slate-900 dark:text-white font-bold">{d.time_label}</span>
+                          <span className="text-slate-600 dark:text-zinc-400 text-[11px] font-mono">(Frame {d.frame})</span>
+                        </div>
+                        <div className="font-mono font-bold text-red-700 dark:text-red-400">
+                          {(d.confidence * 100).toFixed(1)}%
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+

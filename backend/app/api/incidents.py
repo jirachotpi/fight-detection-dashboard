@@ -7,10 +7,17 @@ from app.services.alert_service import send_fight_alert_email
 from app.services.inference_service import run_inference_on_file
 from datetime import datetime, timezone
 from bson import ObjectId
+from bson.errors import InvalidId
 from typing import Optional
 import os, aiofiles, uuid
 
 router = APIRouter()
+
+def validate_object_id(id_str: str) -> ObjectId:
+    try:
+        return ObjectId(id_str)
+    except InvalidId:
+        raise HTTPException(status_code=400, detail="Invalid ID format")
 
 
 def doc_to_incident_out(doc: dict) -> IncidentOut:
@@ -46,7 +53,7 @@ async def list_incidents(
     db = get_db()
     query = {}
     if camera_id:
-        query["camera_id"] = ObjectId(camera_id)
+        query["camera_id"] = validate_object_id(camera_id)
     if reviewed is not None:
         query["reviewed"] = reviewed
     if start_date or end_date:
@@ -94,7 +101,7 @@ async def get_stats(current_user: dict = Depends(get_current_user)):
 @router.get("/{incident_id}", response_model=IncidentOut)
 async def get_incident(incident_id: str, current_user: dict = Depends(get_current_user)):
     db = get_db()
-    doc = await db.incidents.find_one({"_id": ObjectId(incident_id)})
+    doc = await db.incidents.find_one({"_id": validate_object_id(incident_id)})
     if not doc:
         raise HTTPException(status_code=404, detail="Incident not found")
     return doc_to_incident_out(doc)
@@ -108,7 +115,7 @@ async def review_incident(
 ):
     db = get_db()
     result = await db.incidents.find_one_and_update(
-        {"_id": ObjectId(incident_id)},
+        {"_id": validate_object_id(incident_id)},
         {"$set": {
             "reviewed": data.reviewed,
             "reviewed_by": current_user["username"],

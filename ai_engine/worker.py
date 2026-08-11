@@ -4,6 +4,12 @@ Camera Worker Process
 """
 import os
 import sys
+
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding="utf-8")
+if hasattr(sys.stderr, "reconfigure"):
+    sys.stderr.reconfigure(encoding="utf-8")
+
 import time
 import json
 import logging
@@ -115,7 +121,6 @@ class CameraWorker:
         self._update_camera_status("online")
 
         frame_count = 0
-        fight_report_cooldown = 0  # frames before reporting again
         last_thumbnail = None
 
         try:
@@ -136,14 +141,10 @@ class CameraWorker:
                 if frame_count % 10 == 0:
                     last_thumbnail = frame.copy()
 
-                # Report fight event (with cooldown)
-                if fight_events and fight_report_cooldown <= 0:
+                # Report fight event
+                if fight_events:
                     self.engine.report_event(fight_events, thumbnail=last_thumbnail)
-                    fight_report_cooldown = 90  # ~3 sec at 30fps
                     logger.warning(f"[{self.camera_id}] 🚨 FIGHT detected! {fight_events}")
-
-                if fight_report_cooldown > 0:
-                    fight_report_cooldown -= 1
 
         except Exception as e:
             logger.error(f"[{self.camera_id}] Worker error: {e}", exc_info=True)

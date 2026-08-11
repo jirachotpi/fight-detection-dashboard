@@ -10,6 +10,10 @@ export function useWebSocket(onEvent?: (event: WSEvent) => void) {
   const reconnectTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
   const connect = useCallback(() => {
+    if (reconnectTimer.current) {
+      clearTimeout(reconnectTimer.current);
+      reconnectTimer.current = undefined;
+    }
     const token = localStorage.getItem("token");
     if (!token) return;
 
@@ -17,7 +21,7 @@ export function useWebSocket(onEvent?: (event: WSEvent) => void) {
     wsRef.current = ws;
 
     ws.onopen = () => {
-      console.log("✅ WebSocket connected");
+      console.log("WebSocket connected");
     };
 
     ws.onmessage = (event) => {

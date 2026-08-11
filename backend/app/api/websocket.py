@@ -35,6 +35,14 @@ class ConnectionManager:
         for ws in dead:
             self.disconnect(ws)
 
+    async def send_personal(self, websocket: WebSocket, message: dict):
+        """ส่ง message ไปยัง client เฉพาะตัว"""
+        data = json.dumps(message, ensure_ascii=False, default=str)
+        try:
+            await websocket.send_text(data)
+        except Exception:
+            self.disconnect(websocket)
+
 
 manager = ConnectionManager()
 
@@ -58,13 +66,15 @@ async def websocket_endpoint(websocket: WebSocket, token: str = Query(...)):
             await pubsub.subscribe("fight_events", "camera_status")
 
             async def redis_listener():
+                """C-01 Fix: ส่งข้อความเฉพาะ client ของตัวเอง ไม่ใช่ broadcast ทุกคน"""
                 async for message in pubsub.listen():
                     if message["type"] == "message":
                         try:
                             data = json.loads(message["data"])
-                            await manager.broadcast(data)
+                            # แก้ไข: ส่งเฉพาะ client นี้ แทนที่จะ broadcast ทั้งหมด
+                            await manager.send_personal(websocket, data)
                         except Exception as e:
-                            logger.error(f"WS broadcast error: {e}")
+                            logger.error(f"WS send error: {e}")
 
             listener_task = asyncio.create_task(redis_listener())
 

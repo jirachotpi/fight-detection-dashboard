@@ -7,8 +7,9 @@ from app.core.redis import connect_redis, disconnect_redis
 from app.core.config import settings
 from app.core.security import hash_password
 from app.core.database import get_db
-from app.api import auth, cameras, incidents, models_api, events, websocket
+from app.api import auth, cameras, incidents, models_api, events, websocket, stream
 import logging, os
+from datetime import datetime, timezone
 
 logging.basicConfig(
     level=logging.INFO,
@@ -20,7 +21,7 @@ logger = logging.getLogger(__name__)
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     # Startup
-    logger.info("🚀 Starting Fight Detection API...")
+    logger.info("Starting Fight Detection API...")
     await connect_db()
     await connect_redis()
 
@@ -38,20 +39,20 @@ async def lifespan(app: FastAPI):
             "password_hash": hash_password("admin1234"),
             "role": "admin",
             "is_active": True,
-            "created_at": __import__("datetime").datetime.now(__import__("datetime").timezone.utc)
+            "created_at": datetime.now(timezone.utc)
         })
-        logger.info("✅ Default admin user created (admin / admin1234) — CHANGE PASSWORD IMMEDIATELY!")
+        logger.info("Default admin user created (admin / admin1234) — CHANGE PASSWORD IMMEDIATELY!")
 
     yield
 
     # Shutdown
     await disconnect_redis()
     await disconnect_db()
-    logger.info("👋 API shutdown complete")
+    logger.info("API shutdown complete")
 
 
 app = FastAPI(
-    title="🛡️ Fight Detection Dashboard API",
+    title="Fight Detection Dashboard API",
     description="Real-time fight detection system for CCTV cameras",
     version="1.0.0",
     lifespan=lifespan
@@ -76,6 +77,7 @@ app.include_router(cameras.router,     prefix="/api/cameras",   tags=["Cameras"]
 app.include_router(incidents.router,   prefix="/api/incidents", tags=["Incidents"])
 app.include_router(models_api.router,  prefix="/api/models",    tags=["AI Models"])
 app.include_router(events.router,      prefix="/api/events",    tags=["Events"])
+app.include_router(stream.router,      prefix="/api/stream",    tags=["Live Stream"])
 app.include_router(websocket.router)
 
 

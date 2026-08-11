@@ -47,18 +47,24 @@ async def run_inference_on_file(video_path: str, threshold: float = 0.5) -> dict
                  "--video", video_path,
                  "--model", model_path,
                  "--threshold", str(threshold),
+                 "--frame-stride", "2",
                  "--output-json"],
-                capture_output=True, text=True, timeout=300
+                capture_output=True, text=True, timeout=600
             ),
-            timeout=310
+            timeout=610
         )
         if result.returncode == 0:
-            return json.loads(result.stdout)
+            stdout = result.stdout.strip()
+            start_idx = stdout.find("{")
+            end_idx = stdout.rfind("}")
+            if start_idx != -1 and end_idx != -1:
+                return json.loads(stdout[start_idx:end_idx+1])
+            return json.loads(stdout)
         else:
             logger.error(f"Inference error: {result.stderr}")
             return {"error": result.stderr, "detections": [], "total_fights": 0}
     except asyncio.TimeoutError:
-        return {"error": "Inference timeout (>5 min)", "detections": [], "total_fights": 0}
+        return {"error": "Inference timeout (>10 min)", "detections": [], "total_fights": 0}
     except Exception as e:
         logger.error(f"Inference exception: {e}")
         return {"error": str(e), "detections": [], "total_fights": 0}

@@ -1,0 +1,267 @@
+"use client";
+
+import { useState, useEffect } from "react";
+import { useRouter } from "next/navigation";
+import Link from "next/link";
+import { api, setToken } from "@/lib/api";
+import { useTheme } from "@/components/ThemeProvider";
+import {
+  ShieldAlert,
+  Lock,
+  User,
+  FlaskConical,
+  Activity,
+  Radio,
+  Sliders,
+  ChevronRight,
+  Cpu,
+  Zap,
+  Bell,
+  ArrowRight,
+  CheckCircle2,
+  Tv,
+  LayoutDashboard,
+  Sun,
+  Moon
+} from "lucide-react";
+
+export default function WelcomePage() {
+  const router = useRouter();
+  const [isLoggedIn, setIsLoggedIn] = useState(false);
+  const [userRole, setUserRole] = useState("");
+
+  const { theme, toggleTheme } = useTheme();
+
+  useEffect(() => {
+    if (typeof window !== "undefined") {
+      const storedUser = localStorage.getItem("user");
+      const token = localStorage.getItem("token");
+      if (storedUser && token) {
+        setIsLoggedIn(true);
+        try {
+          setUserRole(JSON.parse(storedUser).role);
+        } catch {}
+      }
+    }
+  }, []);
+
+  return (
+    <div className="min-h-screen bg-slate-50 dark:bg-black text-slate-900 dark:text-zinc-100 font-sans selection:bg-red-500 selection:text-white relative overflow-x-hidden transition-colors duration-200">
+      {/* Background Radial Glow */}
+      <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[1000px] h-[500px] bg-[radial-gradient(ellipse_50%_50%_at_50%_0%,rgba(220,38,38,0.08),rgba(255,255,255,0))] dark:bg-[radial-gradient(ellipse_50%_50%_at_50%_0%,rgba(220,38,38,0.1),rgba(0,0,0,0))] pointer-events-none z-0" />
+
+      {/* Navigation Header */}
+      <header className="relative z-10 border-b border-slate-200 dark:border-zinc-800 bg-white/80 dark:bg-black/80 backdrop-blur-xl">
+        <div className="w-full px-6 md:px-12 lg:px-16 h-16 flex items-center justify-between">
+          <Link href={isLoggedIn ? "/dashboard" : "/"} className="flex items-center gap-3 group cursor-pointer">
+            <div className="w-10 h-10 rounded-xl bg-slate-100 dark:bg-zinc-900 border border-red-500/40 group-hover:border-red-500 flex items-center justify-center text-red-500 shadow-md shadow-red-500/10 dark:shadow-none transition-all">
+              <ShieldAlert className="w-5 h-5 group-hover:scale-110 transition-transform" />
+            </div>
+            <div>
+              <div className="font-bold text-sm text-slate-900 dark:text-white group-hover:text-red-500 transition-colors tracking-wide">FIGHT DETECTION PLATFORM</div>
+              <div className="text-[10px] text-red-500 font-mono tracking-wider uppercase flex items-center gap-1">
+                <Activity className="w-3 h-3 animate-pulse" /> AI SURVEILLANCE SYSTEM
+              </div>
+            </div>
+          </Link>
+
+          <div className="flex items-center gap-3">
+            {/* Theme Toggle Button */}
+            <button
+              onClick={toggleTheme}
+              className="p-2 rounded-xl bg-slate-100 dark:bg-zinc-900 border border-slate-300 dark:border-zinc-800 text-slate-600 dark:text-zinc-400 hover:text-amber-500 dark:hover:text-amber-400 transition-all shadow-sm"
+              title={theme === "dark" ? "เปลี่ยนเป็นโหมดสว่าง (Light Mode)" : "เปลี่ยนเป็นโหมดมืด (Dark Mode)"}
+            >
+              {theme === "dark" ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+            </button>
+            {isLoggedIn ? (
+              <>
+                <Link
+                  href="/test"
+                  className="px-4 py-2 bg-slate-900 dark:bg-zinc-900 hover:bg-slate-800 border border-slate-800 dark:border-zinc-800 text-slate-300 rounded-xl text-xs font-medium transition-all flex items-center gap-2"
+                >
+                  <FlaskConical className="w-4 h-4 text-red-400" />
+                  <span>ห้องทดสอบวิดีโอ</span>
+                </Link>
+                <Link
+                  href="/dashboard"
+                  className="px-4 py-2 bg-gradient-to-r from-red-600 to-red-700 hover:from-red-500 hover:to-red-600 text-white rounded-xl text-xs font-semibold transition-all flex items-center gap-2 shadow-md"
+                >
+                  <LayoutDashboard className="w-4 h-4" />
+                  <span>ศูนย์ควบคุม (Dashboard)</span>
+                </Link>
+              </>
+            ) : (
+              <Link
+                href="/login"
+                className="px-4 py-2 bg-gradient-to-r from-red-600 to-red-700 hover:from-red-500 hover:to-red-600 text-white rounded-xl text-xs font-semibold transition-all flex items-center gap-2 shadow-md"
+              >
+                <Lock className="w-4 h-4" />
+                <span>เข้าสู่ระบบ</span>
+              </Link>
+            )}
+          </div>
+        </div>
+      </header>
+
+      {/* Main Hero & Content */}
+      <main className="relative z-10 w-full px-6 md:px-12 lg:px-16 pt-12 pb-20 space-y-16">
+        {/* Hero Section */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 items-center">
+          {/* Left Column: Title & Information */}
+          <div className="lg:col-span-7 space-y-6">
+            <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-red-950/40 border border-red-500/30 text-red-400 text-xs font-mono">
+              <span className="w-2 h-2 rounded-full bg-red-500 animate-ping" />
+              <span>REAL-TIME AI VIDEO ANALYTICS PLATFORM</span>
+            </div>
+
+            <h1 className="text-3xl sm:text-4xl lg:text-5xl font-black text-slate-900 dark:text-white leading-tight tracking-tight">
+              ระบบเฝ้าระวังและตรวจจับการทะเลาะวิวาท <br />
+              <span className="bg-gradient-to-r from-red-600 via-red-500 to-amber-500 bg-clip-text text-transparent">
+                ผ่านกล้องวงจรปิดแบบเรียลไทม์
+              </span>
+            </h1>
+
+            <p className="text-slate-600 dark:text-zinc-400 text-sm sm:text-base leading-relaxed max-w-2xl">
+              นวัตกรรมระบบรักษาความปลอดภัยอัจฉริยะ วิเคราะห์พฤติกรรมและความรุนแรงในกล้อง CCTV อัตโนมัติด้วยโครงข่ายประสาทเทียมแบบอนุกรมเวลา (YOLO11 Pose Keypoints + BiGRU Model) ความแม่นยำสูง 95.96% เพื่อการแจ้งเตือนระงับเหตุได้อย่างทันท่วงที
+            </p>
+
+            {/* Quick Metrics (Note: These are hardcoded showcase values for marketing purposes) */}
+            <div className="grid grid-cols-3 gap-4 pt-2">
+              <div className="bg-white dark:bg-zinc-950 border border-slate-200/90 dark:border-zinc-800 rounded-2xl p-4 text-center shadow-sm shadow-slate-200/50 dark:shadow-none">
+                <div className="text-2xl font-bold font-mono text-red-600 dark:text-red-400">95.96%</div>
+                <div className="text-[11px] font-mono text-slate-500 dark:text-zinc-400 mt-1 uppercase">Model Accuracy</div>
+              </div>
+              <div className="bg-white dark:bg-zinc-950 border border-slate-200/90 dark:border-zinc-800 rounded-2xl p-4 text-center shadow-sm shadow-slate-200/50 dark:shadow-none">
+                <div className="text-2xl font-bold font-mono text-emerald-600 dark:text-emerald-400">0.9923</div>
+                <div className="text-[11px] font-mono text-slate-500 dark:text-zinc-400 mt-1 uppercase">AUC Score</div>
+              </div>
+              <div className="bg-white dark:bg-zinc-950 border border-slate-200/90 dark:border-zinc-800 rounded-2xl p-4 text-center shadow-sm shadow-slate-200/50 dark:shadow-none">
+                <div className="text-2xl font-bold font-mono text-amber-600 dark:text-amber-400">&lt; 24ms</div>
+                <div className="text-[11px] font-mono text-slate-500 dark:text-zinc-400 mt-1 uppercase">Inference Latency</div>
+              </div>
+            </div>
+
+            {/* Hero CTA Actions */}
+            <div className="flex flex-wrap items-center gap-4 pt-4">
+              <Link
+                href={isLoggedIn ? "/dashboard" : "/login"}
+                className="px-6 py-3.5 bg-gradient-to-r from-red-600 to-red-700 hover:from-red-500 hover:to-red-600 text-white font-semibold text-sm rounded-xl transition-all shadow-md flex items-center gap-2"
+              >
+                <span>{isLoggedIn ? "เข้าสู่ศูนย์ควบคุมการเฝ้าระวัง" : "เริ่มต้นใช้งานระบบ"}</span>
+                <ArrowRight className="w-4 h-4" />
+              </Link>
+            </div>
+          </div>
+
+          {/* Right Column: Live System Status Showcase Panel */}
+          <div className="lg:col-span-5">
+            <div className="bg-white/90 dark:bg-zinc-950 border border-slate-200/90 dark:border-zinc-800 rounded-3xl p-6 shadow-xl shadow-slate-200/50 dark:shadow-none space-y-5 relative overflow-hidden">
+              <div className="flex items-center justify-between border-b border-slate-200 dark:border-zinc-800 pb-3">
+                <div className="text-xs font-mono text-red-600 dark:text-red-400 uppercase tracking-widest flex items-center gap-1.5 font-bold">
+                  <Activity className="w-3.5 h-3.5 animate-pulse" /> SYSTEM OVERVIEW & MONITORING
+                </div>
+                <span className="px-2.5 py-0.5 rounded-full text-[10px] font-mono bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-300 dark:border-emerald-600/40 text-emerald-600 dark:text-emerald-400 font-bold">
+                  ONLINE
+                </span>
+              </div>
+
+              {/* Active CCTV Showcase (Note: Showcase value) */}
+              <div className="space-y-3">
+                <div className="bg-slate-50 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 rounded-2xl p-4 flex items-center justify-between shadow-sm">
+                  <div className="flex items-center gap-3">
+                    <div className="w-10 h-10 rounded-xl bg-white dark:bg-zinc-950 border border-red-500/30 text-red-500 dark:text-red-400 flex items-center justify-center">
+                      <Cpu className="w-5 h-5" />
+                    </div>
+                    <div>
+                      <div className="text-xs font-bold text-slate-800 dark:text-white">AI Neural Engine</div>
+                      <div className="text-[10px] font-mono text-slate-500 dark:text-zinc-400">BiGRU v2.1 (Active)</div>
+                    </div>
+                  </div>
+                  <div className="text-right">
+                    <div className="text-xs font-mono font-bold text-emerald-600 dark:text-emerald-400">READY</div>
+                    <div className="text-[10px] font-mono text-slate-500 dark:text-zinc-400">64 Frames Window</div>
+                  </div>
+                </div>
+
+                <div className="bg-slate-50 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 rounded-2xl p-4 flex items-center justify-between shadow-sm">
+                  <div className="flex items-center gap-3">
+                    <div className="w-10 h-10 rounded-xl bg-white dark:bg-zinc-950 border border-emerald-500/30 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
+                      <Tv className="w-5 h-5" />
+                    </div>
+                    <div>
+                      <div className="text-xs font-bold text-slate-800 dark:text-white">Active CCTV Cameras</div>
+                      <div className="text-[10px] font-mono text-slate-500 dark:text-zinc-400">6 Registered Nodes</div>
+                    </div>
+                  </div>
+                  <div className="text-right">
+                    <div className="text-xs font-mono font-bold text-slate-800 dark:text-white">6 / 6</div>
+                    <div className="text-[10px] font-mono text-slate-500 dark:text-zinc-400">30.0 FPS Live</div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Feature Cards Grid */}
+        <div className="space-y-6 pt-8">
+          <div className="text-center space-y-2 max-w-2xl mx-auto">
+            <h2 className="text-2xl font-bold text-slate-900 dark:text-white uppercase tracking-wider">
+              สถาปัตยกรรมและเทคโนโลยีหลักของระบบ
+            </h2>
+            <p className="text-xs text-slate-500 dark:text-zinc-400 font-mono">SYSTEM ARCHITECTURE & CORE AI ENGINES</p>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+            <div className="bg-white dark:bg-zinc-950 border border-slate-200/90 dark:border-zinc-800 rounded-2xl p-6 space-y-3 shadow-sm shadow-slate-200/50 dark:shadow-none">
+              <div className="w-12 h-12 rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-600/30 text-red-500 dark:text-red-400 flex items-center justify-center">
+                <Cpu className="w-6 h-6" />
+              </div>
+              <h3 className="font-bold text-sm text-slate-900 dark:text-white">YOLO11 Pose Extractor</h3>
+              <p className="text-xs text-slate-600 dark:text-zinc-400 leading-relaxed">
+                สกัดตำแหน่งข้อต่อร่างกาย 17 จุด (Keypoints) ของตัวบุคคลในวิดีโอแบบเรียลไทม์ พร้อมติดตามพิกัดด้วยอัลกอริทึม ByteTrack
+              </p>
+            </div>
+
+            <div className="bg-white dark:bg-zinc-950 border border-slate-200/90 dark:border-zinc-800 rounded-2xl p-6 space-y-3 shadow-sm shadow-slate-200/50 dark:shadow-none">
+              <div className="w-12 h-12 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-600/30 text-amber-600 dark:text-amber-400 flex items-center justify-center">
+                <Zap className="w-6 h-6" />
+              </div>
+              <h3 className="font-bold text-sm text-slate-900 dark:text-white">Normalized Physics Kinematics</h3>
+              <p className="text-xs text-slate-600 dark:text-zinc-400 leading-relaxed">
+                คำนวณฟีเจอร์ทางกายภาพ ฟิสิกส์การเคลื่อนที่ ได้แก่ ความเร็ว ความเร่ง ทิศทาง และระยะห่างสัมพัทธ์ระหว่างคู่กรณี
+              </p>
+            </div>
+
+            <div className="bg-white dark:bg-zinc-950 border border-slate-200/90 dark:border-zinc-800 rounded-2xl p-6 space-y-3 shadow-sm shadow-slate-200/50 dark:shadow-none">
+              <div className="w-12 h-12 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-600/30 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
+                <Activity className="w-6 h-6" />
+              </div>
+              <h3 className="font-bold text-sm text-slate-900 dark:text-white">BiGRU Temporal Model</h3>
+              <p className="text-xs text-slate-600 dark:text-zinc-400 leading-relaxed">
+                โมเดลโครงข่ายประสาทเทียมแบบสองทิศทาง วิเคราะห์ลำดับอนุกรมเวลา 64 เฟรม ความแม่นยำ 95.96% AUC 0.9923
+              </p>
+            </div>
+
+            <div className="bg-white dark:bg-zinc-950 border border-slate-200/90 dark:border-zinc-800 rounded-2xl p-6 space-y-3 shadow-sm shadow-slate-200/50 dark:shadow-none">
+              <div className="w-12 h-12 rounded-xl bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-600/30 text-blue-600 dark:text-blue-400 flex items-center justify-center">
+                <Bell className="w-6 h-6" />
+              </div>
+              <h3 className="font-bold text-sm text-slate-900 dark:text-white">Multi-Channel Alert Bus</h3>
+              <p className="text-xs text-slate-600 dark:text-zinc-400 leading-relaxed">
+                ระบบแจ้งเตือนแบบเรียลไทม์ผ่าน WebSocket ป๊อปอัพหน้าจอ เสียงสัญญาณเตือนภัย และการส่งอีเมลเข้าศูนย์ควบคุม
+              </p>
+            </div>
+          </div>
+        </div>
+      </main>
+
+      {/* Footer */}
+      <footer className="border-t border-slate-200 dark:border-zinc-800 bg-white dark:bg-black py-8 text-center text-xs text-slate-500 dark:text-zinc-500 font-mono">
+        <div>FIGHT DETECTION SURVEILLANCE SYSTEM &copy; {new Date().getFullYear()}</div>
+        <div className="text-[10px] text-slate-400 dark:text-zinc-600 mt-1">POWERED BY DEEP LEARNING & FASTAPI DASHBOARD</div>
+      </footer>
+    </div>
+  );
+}

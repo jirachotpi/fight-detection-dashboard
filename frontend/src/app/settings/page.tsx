@@ -70,30 +70,20 @@ export default function SettingsPage() {
   async function handleUpload(e: React.FormEvent) {
     e.preventDefault();
     if (!file) return;
+
+    // M-04 Fix: ตรวจสอบนามสกุลไฟล์ฝั่ง Client ก่อนอัปโหลด
+    if (!file.name.endsWith('.keras') && !file.name.endsWith('.h5')) {
+      setUploadError("รองรับเฉพาะไฟล์ .keras หรือ .h5 เท่านั้น");
+      return;
+    }
+
     setUploading(true);
     setUploadError("");
     setUploadSuccess("");
 
     try {
-      const token = localStorage.getItem("token");
-      const form = new FormData();
-      form.append("file", file);
-      form.append("display_name", displayName);
-      form.append("architecture", architecture);
-      if (accuracy) form.append("accuracy", accuracy);
-
-      const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000"}/api/models/upload`, {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${token}`,
-        },
-        body: form,
-      });
-
-      if (!res.ok) {
-        const errData = await res.json();
-        throw new Error(errData.detail || "Upload failed");
-      }
+      // H-06 Fix: ใช้ API client กลางแทน fetch ตรงๆ เพื่อจัดการ Auth + Error อัตโนมัติ
+      await api.models.upload(file, displayName, architecture);
 
       setUploadSuccess("อัปโหลดโมเดลใหม่เข้าสู่ระบบสำเร็จ!");
       setDisplayName("");
@@ -111,32 +101,32 @@ export default function SettingsPage() {
     <div className="max-w-4xl space-y-8">
       {/* Title */}
       <div>
-        <h1 className="text-xl font-bold text-slate-100 flex items-center gap-2">
+        <h1 className="text-xl font-bold text-slate-900 dark:text-white flex items-center gap-2">
           <Sliders className="w-5 h-5 text-red-500" />
           <span>ตั้งค่าระบบและจัดการโมเดล AI (Model Engine & System Settings)</span>
         </h1>
-        <p className="text-xs text-slate-400 mt-1 font-mono">MODEL DEPLOYMENT & ALERTS CONFIGURATION</p>
+        <p className="text-xs text-slate-500 dark:text-zinc-400 mt-1 font-mono">MODEL DEPLOYMENT & ALERTS CONFIGURATION</p>
       </div>
 
       {/* Model List Section */}
-      <div className="bg-slate-900/60 backdrop-blur-xl border border-slate-800 rounded-2xl p-6 space-y-4 shadow-xl">
-        <div className="flex items-center justify-between border-b border-slate-800 pb-3">
-          <h2 className="text-sm font-bold text-slate-200 uppercase tracking-wider flex items-center gap-2">
+      <div className="bg-white dark:bg-zinc-950 border border-slate-200/90 dark:border-zinc-800 rounded-2xl p-6 space-y-4 shadow-sm shadow-slate-200/50 dark:shadow-none">
+        <div className="flex items-center justify-between border-b border-slate-200 dark:border-zinc-800 pb-3">
+          <h2 className="text-sm font-bold text-slate-900 dark:text-white uppercase tracking-wider flex items-center gap-2">
             <Cpu className="w-4 h-4 text-red-500" />
             <span>โมเดล AI ในระบบ (AI Engine Registry)</span>
           </h2>
-          <span className="text-[10px] font-mono bg-slate-950 text-slate-400 border border-slate-800 px-2.5 py-1 rounded-full">
+          <span className="text-[10px] font-mono bg-slate-100 dark:bg-zinc-900 text-slate-600 dark:text-zinc-400 border border-slate-200 dark:border-zinc-800 px-2.5 py-1 rounded-full">
             HOT-SWAP ENABLED
           </span>
         </div>
 
         {loading ? (
-          <div className="text-center py-8 text-xs text-slate-400 font-mono animate-pulse">
-            ⏳ กำลังโหลดรายการโมเดล...
+          <div className="text-center py-8 text-xs text-slate-500 dark:text-zinc-400 font-mono animate-pulse">
+            กำลังโหลดรายการโมเดล...
           </div>
         ) : models.length === 0 ? (
-          <div className="bg-slate-950 border border-slate-800 border-dashed rounded-xl p-6 text-center text-xs text-slate-500 font-mono">
-            ยังไม่มีข้อมูลโมเดลใน DB (ระบบใช้โมเดล Default บนดิสก์: <code className="text-red-400">BiGRU_leatest.keras</code>)
+          <div className="bg-slate-50 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 border-dashed rounded-xl p-6 text-center text-xs text-slate-500 dark:text-zinc-400 font-mono">
+            ยังไม่มีข้อมูลโมเดลใน DB (ระบบใช้โมเดล Default บนดิสก์: <code className="text-red-500 font-bold">BiGRU_leatest.keras</code>)
           </div>
         ) : (
           <div className="space-y-3">
@@ -145,31 +135,31 @@ export default function SettingsPage() {
                 key={m.id}
                 className={`border rounded-xl p-4 transition-all flex flex-col sm:flex-row sm:items-center justify-between gap-4 ${
                   m.is_active
-                    ? "bg-red-950/20 border-red-500/60 shadow-lg shadow-red-950/20"
-                    : "bg-slate-950 border-slate-800/80 hover:border-slate-700"
+                    ? "bg-red-50/60 dark:bg-red-950/30 border-red-300 dark:border-red-600/50 shadow-sm"
+                    : "bg-slate-50 dark:bg-zinc-900 border-slate-200 dark:border-zinc-800 hover:border-slate-300 dark:hover:border-zinc-700"
                 }`}
               >
                 <div className="space-y-1">
                   <div className="flex items-center gap-2">
-                    <span className="font-semibold text-slate-100 text-sm">{m.display_name}</span>
+                    <span className="font-semibold text-slate-900 dark:text-white text-sm">{m.display_name}</span>
                     {m.is_active && (
                       <span className="inline-flex items-center gap-1 bg-red-600 text-white text-[10px] font-mono px-2 py-0.5 rounded-full font-bold">
                         <CheckCircle2 className="w-3 h-3" /> ACTIVE
                       </span>
                     )}
-                    <span className="bg-slate-800 text-slate-300 text-[10px] font-mono px-2 py-0.5 rounded-md">
+                    <span className="bg-slate-200 dark:bg-zinc-800 text-slate-700 dark:text-zinc-300 text-[10px] font-mono px-2 py-0.5 rounded-md">
                       {m.architecture}
                     </span>
                   </div>
 
-                  <p className="text-[11px] text-slate-500 font-mono">{m.filename} ({m.file_size_mb} MB)</p>
+                  <p className="text-[11px] text-slate-500 dark:text-zinc-400 font-mono">{m.filename} ({m.file_size_mb} MB)</p>
 
-                  <div className="flex items-center gap-4 text-xs text-slate-400 pt-1">
+                  <div className="flex items-center gap-4 text-xs text-slate-600 dark:text-zinc-400 pt-1">
                     {m.metrics?.accuracy && (
-                      <span>Accuracy: <strong className="text-emerald-400 font-mono">{(m.metrics.accuracy * 100).toFixed(2)}%</strong></span>
+                      <span>Accuracy: <strong className="text-emerald-600 dark:text-emerald-400 font-mono">{(m.metrics.accuracy * 100).toFixed(2)}%</strong></span>
                     )}
                     {m.metrics?.auc_roc && (
-                      <span>AUC: <strong className="text-blue-400 font-mono">{m.metrics.auc_roc}</strong></span>
+                      <span>AUC: <strong className="text-blue-600 dark:text-blue-400 font-mono">{m.metrics.auc_roc}</strong></span>
                     )}
                     <span className="text-[11px]">อัปโหลดโดย: {m.uploaded_by}</span>
                   </div>
@@ -181,7 +171,7 @@ export default function SettingsPage() {
                       <button
                         onClick={() => handleActivate(m.id)}
                         disabled={activatingId === m.id}
-                        className="px-3.5 py-1.5 bg-gradient-to-r from-red-600 to-red-700 hover:from-red-500 hover:to-red-600 text-white text-xs font-semibold rounded-xl transition-all disabled:opacity-50 flex items-center gap-1.5"
+                        className="px-3.5 py-1.5 bg-gradient-to-r from-red-600 to-red-700 hover:from-red-500 hover:to-red-600 text-white text-xs font-semibold rounded-xl transition-all disabled:opacity-50 flex items-center gap-1.5 shadow-sm"
                       >
                         {activatingId === m.id ? (
                           <>
@@ -194,7 +184,7 @@ export default function SettingsPage() {
                       </button>
                       <button
                         onClick={() => handleDelete(m.id, m.display_name)}
-                        className="p-1.5 bg-slate-900 hover:bg-red-950/60 text-slate-500 hover:text-red-400 rounded-xl transition-all border border-slate-800"
+                        className="p-1.5 bg-white dark:bg-zinc-900 hover:bg-red-50 dark:hover:bg-red-950/60 text-slate-400 dark:text-zinc-500 hover:text-red-600 dark:hover:text-red-400 rounded-xl transition-all border border-slate-200 dark:border-zinc-800"
                         title="ลบโมเดล"
                       >
                         <Trash2 className="w-4 h-4" />
@@ -209,8 +199,8 @@ export default function SettingsPage() {
       </div>
 
       {/* Model Upload Form */}
-      <div className="bg-slate-900/60 backdrop-blur-xl border border-slate-800 rounded-2xl p-6 space-y-4 shadow-xl">
-        <h2 className="text-sm font-bold text-slate-200 uppercase tracking-wider flex items-center gap-2 border-b border-slate-800 pb-3">
+      <div className="bg-white dark:bg-zinc-950 border border-slate-200/90 dark:border-zinc-800 rounded-2xl p-6 space-y-4 shadow-sm shadow-slate-200/50 dark:shadow-none">
+        <h2 className="text-sm font-bold text-slate-900 dark:text-white uppercase tracking-wider flex items-center gap-2 border-b border-slate-200 dark:border-zinc-800 pb-3">
           <Upload className="w-4 h-4 text-red-500" />
           <span>อัปโหลดโมเดล AI ใหม่ (.keras)</span>
         </h2>
@@ -218,23 +208,23 @@ export default function SettingsPage() {
         <form onSubmit={handleUpload} className="space-y-4">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
-              <label className="block text-xs font-medium text-slate-300 mb-1">ชื่อเรียกโมเดล *</label>
+              <label className="block text-xs font-medium text-slate-700 dark:text-zinc-300 mb-1">ชื่อเรียกโมเดล *</label>
               <input
                 type="text"
                 required
                 value={displayName}
                 onChange={(e) => setDisplayName(e.target.value)}
                 placeholder="เช่น BiGRU v2 (New Dataset)"
-                className="w-full bg-slate-950 border border-slate-800 text-slate-100 rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-red-500/50"
+                className="w-full bg-slate-50 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 text-slate-900 dark:text-white rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-red-500/50"
               />
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-slate-300 mb-1">สถาปัตยกรรม (Architecture)</label>
+              <label className="block text-xs font-medium text-slate-700 dark:text-zinc-300 mb-1">สถาปัตยกรรม (Architecture)</label>
               <select
                 value={architecture}
                 onChange={(e) => setArchitecture(e.target.value as "BiGRU" | "BiLSTM" | "Transformer")}
-                className="w-full bg-slate-950 border border-slate-800 text-slate-100 rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-red-500/50"
+                className="w-full bg-slate-50 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 text-slate-900 dark:text-white rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-red-500/50"
               >
                 <option value="BiGRU">BiGRU (แนะนำ)</option>
                 <option value="BiLSTM">BiLSTM</option>
@@ -245,7 +235,7 @@ export default function SettingsPage() {
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
-              <label className="block text-xs font-medium text-slate-300 mb-1">Accuracy ประมาณการ (เช่น 0.9596)</label>
+              <label className="block text-xs font-medium text-slate-700 dark:text-zinc-300 mb-1">Accuracy ประมาณการ (เช่น 0.9596)</label>
               <input
                 type="number"
                 step="0.0001"
@@ -254,31 +244,31 @@ export default function SettingsPage() {
                 value={accuracy}
                 onChange={(e) => setAccuracy(e.target.value)}
                 placeholder="0.9596"
-                className="w-full bg-slate-950 border border-slate-800 text-slate-100 rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-red-500/50"
+                className="w-full bg-slate-50 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 text-slate-900 dark:text-white rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-red-500/50"
               />
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-slate-300 mb-1">เลือกไฟล์โมเดล (.keras) *</label>
+              <label className="block text-xs font-medium text-slate-700 dark:text-zinc-300 mb-1">เลือกไฟล์โมเดล (.keras) *</label>
               <input
                 type="file"
                 required
                 accept=".keras"
                 onChange={(e) => setFile(e.target.files?.[0] || null)}
-                className="w-full text-xs text-slate-400 file:mr-3 file:py-1.5 file:px-3 file:rounded-xl file:border-0 file:text-xs file:font-semibold file:bg-slate-800 file:text-slate-200 hover:file:bg-slate-700 cursor-pointer"
+                className="w-full text-xs text-slate-600 dark:text-zinc-400 file:mr-3 file:py-1.5 file:px-3 file:rounded-xl file:border-0 file:text-xs file:font-semibold file:bg-slate-100 dark:file:bg-zinc-900 file:text-slate-700 dark:file:text-zinc-200 hover:file:bg-slate-200 dark:hover:file:bg-zinc-800 cursor-pointer"
               />
             </div>
           </div>
 
           {uploadError && (
-            <div className="bg-red-950/40 border border-red-800/50 text-red-400 px-3 py-2 rounded-xl text-xs flex items-center gap-2">
+            <div className="bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800/50 text-red-600 dark:text-red-400 px-3 py-2 rounded-xl text-xs flex items-center gap-2">
               <AlertCircle className="w-4 h-4 shrink-0" />
               <span>{uploadError}</span>
             </div>
           )}
 
           {uploadSuccess && (
-            <div className="bg-emerald-950/40 border border-emerald-800/50 text-emerald-400 px-3 py-2 rounded-xl text-xs flex items-center gap-2">
+            <div className="bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/50 text-emerald-600 dark:text-emerald-400 px-3 py-2 rounded-xl text-xs flex items-center gap-2">
               <CheckCircle2 className="w-4 h-4 shrink-0" />
               <span>{uploadSuccess}</span>
             </div>
@@ -305,17 +295,17 @@ export default function SettingsPage() {
       </div>
 
       {/* SMTP Info Section */}
-      <div className="bg-slate-900/60 backdrop-blur-xl border border-slate-800 rounded-2xl p-6 space-y-3 shadow-xl">
-        <h2 className="text-sm font-bold text-slate-200 uppercase tracking-wider flex items-center gap-2 border-b border-slate-800 pb-3">
+      <div className="bg-white dark:bg-zinc-950 border border-slate-200/90 dark:border-zinc-800 rounded-2xl p-6 space-y-3 shadow-sm shadow-slate-200/50 dark:shadow-none">
+        <h2 className="text-sm font-bold text-slate-900 dark:text-white uppercase tracking-wider flex items-center gap-2 border-b border-slate-200 dark:border-zinc-800 pb-3">
           <Mail className="w-4 h-4 text-red-500" />
-          <span>การตั้งค่าการแจ้งเตือนผ่าน EMAIL ALERT (SMTP)</span>
+          <span>คำแนะนำการตั้งค่า Email Alert (SMTP Configuration Guide)</span>
         </h2>
-        <p className="text-xs text-slate-400 leading-relaxed">
-          หากต้องการเปิดใช้บริการส่ง Email พร้อมรูปเหตุการณ์อัตโนมัติ ให้กำหนดค่าในไฟล์ <code className="text-red-400">backend/.env</code>:
+        <p className="text-xs text-slate-600 dark:text-zinc-400 leading-relaxed">
+          การตั้งค่านี้ต้องแก้ไขในไฟล์ <code className="text-red-500 font-bold">backend/.env</code> ของ Backend โดยตรง:
         </p>
 
-        <div className="bg-slate-950 p-4 rounded-xl border border-slate-800 font-mono text-xs text-slate-300 space-y-1 overflow-x-auto">
-          <p className="text-slate-500"># GMAIL SMTP CONFIGURATION</p>
+        <div className="bg-slate-900 dark:bg-black p-4 rounded-xl border border-slate-800 dark:border-zinc-800 font-mono text-xs text-slate-300 dark:text-zinc-300 space-y-1 overflow-x-auto">
+          <p className="text-slate-500 dark:text-zinc-500"># GMAIL SMTP CONFIGURATION</p>
           <p><span className="text-blue-400">SMTP_HOST</span>=smtp.gmail.com</p>
           <p><span className="text-blue-400">SMTP_PORT</span>=465</p>
           <p><span className="text-blue-400">SMTP_USER</span>=your-email@gmail.com</p>

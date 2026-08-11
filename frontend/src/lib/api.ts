@@ -31,13 +31,20 @@ async function request<T>(
 
   if (res.status === 401) {
     clearToken();
-    window.location.href = "/login";
+    // M-02 Fix: ตรวจสอบ typeof window ก่อนเข้าถึง เพื่อรองรับ SSR
+    if (typeof window !== "undefined") {
+      window.location.href = "/login";
+    }
     throw new Error("Unauthorized");
   }
 
   if (!res.ok) {
     const err = await res.json().catch(() => ({ detail: "Request failed" }));
-    throw new Error(err.detail || "Request failed");
+    // M-01 Fix: FastAPI 422 Validation Error มี detail เป็น Array of Objects
+    const errorMessage = Array.isArray(err.detail)
+      ? err.detail.map((e: any) => e.msg).join(", ")
+      : err.detail || "Request failed";
+    throw new Error(errorMessage);
   }
 
   if (res.status === 204) return null as T;
@@ -47,11 +54,17 @@ async function request<T>(
 // ─── Auth ──────────────────────────────────────────
 export const api = {
   auth: {
-    login: (username: string, password: string) =>
-      request<{ access_token: string; user: import("@/types").User }>("/api/auth/login", {
+    login: (username: string, password: string) => {
+      // H-01 Fix: ส่งเป็น form-urlencoded ตามมาตรฐาน OAuth2PasswordBearer
+      const formData = new URLSearchParams();
+      formData.append("username", username);
+      formData.append("password", password);
+      return request<{ access_token: string; user: import("@/types").User }>("/api/auth/login", {
         method: "POST",
-        body: JSON.stringify({ username, password }),
-      }),
+        headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        body: formData,
+      });
+    },
     me: () => request<import("@/types").User>("/api/auth/me"),
   },
 
@@ -119,5 +132,16 @@ export const api = {
       request<import("@/types").AIModel>(`/api/models/${id}/activate`, { method: "POST" }),
     delete: (id: string) =>
       request<null>(`/api/models/${id}`, { method: "DELETE" }),
+    // H-06 Fix: เพิ่มฟังก์ชัน upload เพื่อใช้ API client กลางแทน fetch ตรงๆ
+    upload: (file: File, name: string, architecture: string) => {
+      const form = new FormData();
+      form.append("file", file);
+      form.append("name", name);
+      form.append("architecture", architecture);
+      return request<import("@/types").AIModel>("/api/models/upload", {
+        method: "POST",
+        body: form,
+      });
+    },
   },
 };

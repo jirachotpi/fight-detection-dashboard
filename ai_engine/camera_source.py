@@ -3,6 +3,7 @@ Camera Source Handler
 รองรับ: RTSP, HTTP stream, Webcam (index), Video file
 """
 import cv2
+import os
 import time
 import logging
 from typing import Optional, Generator
@@ -66,6 +67,7 @@ class CameraSource:
 
         if self.source_type == "rtsp":
             # ตั้ง RTSP transport เป็น TCP
+            os.environ["OPENCV_FFMPEG_CAPTURE_OPTIONS"] = "rtsp_transport;tcp"
             self.cap = cv2.VideoCapture(src, cv2.CAP_FFMPEG)
             self.cap.set(cv2.CAP_PROP_BUFFERSIZE, 2)
         elif self.source_type == "webcam":
