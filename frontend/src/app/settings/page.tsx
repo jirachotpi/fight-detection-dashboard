@@ -87,7 +87,7 @@ export default function SettingsPage() {
 
     try {
       // H-06 Fix: ใช้ API client กลางแทน fetch ตรงๆ เพื่อจัดการ Auth + Error อัตโนมัติ
-      await api.models.upload(file, displayName, architecture);
+      await api.models.upload(file, displayName, architecture, accuracy);
 
       setUploadSuccess("อัปโหลดโมเดลใหม่เข้าสู่ระบบสำเร็จ!");
       setDisplayName("");

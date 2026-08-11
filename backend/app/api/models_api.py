@@ -54,10 +54,10 @@ async def upload_model(
     f1_fight: float = Form(default=None),
     auc_roc: float = Form(default=None),
     recall_fight: float = Form(default=None),
-    admin: dict = Depends(require_admin)
+    current_user: dict = Depends(get_current_user)
 ):
-    if not file.filename.endswith(".keras"):
-        raise HTTPException(status_code=400, detail="Only .keras files are supported")
+    if not file.filename.endswith(".keras") and not file.filename.endswith(".h5"):
+        raise HTTPException(status_code=400, detail="Only .keras or .h5 files are supported")
 
     os.makedirs(MODELS_DIR, exist_ok=True)
     safe_filename = f"model_{uuid.uuid4().hex[:8]}_{file.filename}"
@@ -84,7 +84,7 @@ async def upload_model(
         "num_features": 9,
         "file_size_mb": file_size_mb,
         "uploaded_at": datetime.now(timezone.utc),
-        "uploaded_by": admin["username"]
+        "uploaded_by": current_user.get("username", "admin")
     }
     result = await db.ai_models.insert_one(doc)
     doc["_id"] = result.inserted_id
@@ -92,16 +92,20 @@ async def upload_model(
 
 
 @router.post("/{model_id}/activate", response_model=AIModelOut)
-async def activate_model(model_id: str, admin: dict = Depends(require_admin)):
+async def activate_model(model_id: str, current_user: dict = Depends(get_current_user)):
     db = get_db()
-    model = await db.ai_models.find_one({"_id": ObjectId(model_id)})
+    query = {"_id": model_id}
+    if ObjectId.is_valid(model_id):
+        query = {"$or": [{"_id": ObjectId(model_id)}, {"_id": model_id}]}
+
+    model = await db.ai_models.find_one(query)
     if not model:
         raise HTTPException(status_code=404, detail="Model not found")
 
     # Deactivate all → activate selected
     await db.ai_models.update_many({}, {"$set": {"is_active": False}})
     result = await db.ai_models.find_one_and_update(
-        {"_id": ObjectId(model_id)},
+        query,
         {"$set": {"is_active": True}},
         return_document=True
     )
@@ -111,14 +115,14 @@ async def activate_model(model_id: str, admin: dict = Depends(require_admin)):
     if redis:
         await redis.publish("model_reload", json.dumps({
             "model_path": os.path.join(MODELS_DIR, model["filename"]),
-            "model_id": model_id
+            "model_id": str(model["_id"])
         }))
 
     return doc_to_model_out(result)
 
 
 @router.delete("/{model_id}", status_code=204)
-async def delete_model(model_id: str, admin: dict = Depends(require_admin)):
+async def delete_model(model_id: str, current_user: dict = Depends(get_current_user)):
     db = get_db()
     query = {"_id": model_id}
     if ObjectId.is_valid(model_id):

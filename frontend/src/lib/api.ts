@@ -128,11 +128,12 @@ export const api = {
     delete: (id: string) =>
       request<null>(`/api/models/${id}`, { method: "DELETE" }),
     // H-06 Fix: เพิ่มฟังก์ชัน upload เพื่อใช้ API client กลางแทน fetch ตรงๆ
-    upload: (file: File, name: string, architecture: string) => {
+    upload: (file: File, name: string, architecture: string, accuracy?: string) => {
       const form = new FormData();
       form.append("file", file);
-      form.append("name", name);
+      form.append("display_name", name);
       form.append("architecture", architecture);
+      if (accuracy) form.append("accuracy", accuracy);
       return request<import("@/types").AIModel>("/api/models/upload", {
         method: "POST",
         body: form,
