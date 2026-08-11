@@ -148,7 +148,7 @@ async def test_video(
         await f.write(content)
 
     try:
-        result = await run_inference_on_file(temp_path, threshold=threshold)
+        result = await run_inference_on_file(temp_path, model_id=model_id, threshold=threshold)
         return result
     finally:
         if os.path.exists(temp_path):

@@ -13,17 +13,36 @@ from app.core.database import get_db
 logger = logging.getLogger(__name__)
 
 
-async def run_inference_on_file(video_path: str, threshold: float = 0.5) -> dict:
+async def run_inference_on_file(video_path: str, model_id: str = None, threshold: float = 0.5) -> dict:
     """
     รัน AI inference บน video file (เรียก ai_engine ผ่าน subprocess)
     Returns: dict with detection results
     """
-    # หา active model จาก DB
     db = get_db()
-    active_model = await db.ai_models.find_one({"is_active": True})
-    model_path = "models/fight_detection_final_BiGRU_leatest.keras"  # default
-    if active_model:
-        model_path = os.path.join("models", active_model["filename"])
+    model_doc = None
+
+    if model_id:
+        from bson import ObjectId
+        query = {"_id": model_id}
+        if ObjectId.is_valid(model_id):
+            query = {"$or": [{"_id": ObjectId(model_id)}, {"_id": model_id}]}
+        model_doc = await db.ai_models.find_one(query)
+
+    if not model_doc:
+        model_doc = await db.ai_models.find_one({"is_active": True})
+
+    model_path = os.path.join("models", "fight_detection_final_BiGRU_leatest.keras")
+    if model_doc and model_doc.get("filename"):
+        filename = model_doc["filename"]
+        possible_paths = [
+            os.path.join("models", filename),
+            os.path.join("ai_engine", "models", filename),
+            os.path.join(".", filename)
+        ]
+        for p in possible_paths:
+            if os.path.exists(p):
+                model_path = p
+                break
 
     ai_engine_script = os.path.join(
         os.path.dirname(__file__),

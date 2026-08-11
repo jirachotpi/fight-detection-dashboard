@@ -120,13 +120,28 @@ async def activate_model(model_id: str, admin: dict = Depends(require_admin)):
 @router.delete("/{model_id}", status_code=204)
 async def delete_model(model_id: str, admin: dict = Depends(require_admin)):
     db = get_db()
-    model = await db.ai_models.find_one({"_id": ObjectId(model_id)})
-    if not model:
-        raise HTTPException(status_code=404, detail="Model not found")
-    if model.get("is_active"):
-        raise HTTPException(status_code=400, detail="Cannot delete active model")
+    query = {"_id": model_id}
+    if ObjectId.is_valid(model_id):
+        query = {"$or": [{"_id": ObjectId(model_id)}, {"_id": model_id}]}
 
-    model_path = os.path.join(MODELS_DIR, model["filename"])
-    if os.path.exists(model_path):
-        os.remove(model_path)
-    await db.ai_models.delete_one({"_id": ObjectId(model_id)})
+    model = await db.ai_models.find_one(query)
+    if not model:
+        raise HTTPException(status_code=404, detail="ไม่พบโมเดลที่ต้องการลบ")
+    if model.get("is_active"):
+        raise HTTPException(status_code=400, detail="ไม่สามารถลบโมเดลที่กำลังเปิดใช้งานอยู่ได้ กรุณาสลับเปิดใช้งานโมเดลอื่นก่อนลบ")
+
+    filename = model.get("filename", "")
+    possible_paths = [
+        os.path.join(MODELS_DIR, filename),
+        os.path.join("models", filename),
+        os.path.join("ai_engine", "models", filename)
+    ]
+    for path in possible_paths:
+        if os.path.exists(path):
+            try:
+                os.remove(path)
+            except OSError:
+                pass
+
+    await db.ai_models.delete_one(query)
+    return None

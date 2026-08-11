@@ -22,48 +22,18 @@ export default function SettingsPage() {
   const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState("");
   const [uploadSuccess, setUploadSuccess] = useState("");
-  const [activatingId, setActivatingId] = useState<string | null>(null);
-
-  // Form
-  const [displayName, setDisplayName] = useState("");
-  const [architecture, setArchitecture] = useState<"BiGRU" | "BiLSTM" | "Transformer">("BiGRU");
-  const [accuracy, setAccuracy] = useState("");
-  const [file, setFile] = useState<File | null>(null);
-
-  async function loadModels() {
-    try {
-      const data = await api.models.list();
-      setModels(data);
-    } catch (err) {
-      console.error("Failed to load models:", err);
-    } finally {
-      setLoading(false);
-    }
-  }
-
-  useEffect(() => {
-    loadModels();
-  }, []);
-
-  async function handleActivate(id: string) {
-    setActivatingId(id);
-    try {
-      await api.models.activate(id);
-      await loadModels();
-    } catch (err: unknown) {
-      alert(err instanceof Error ? err.message : "เปิดใช้งานไม่สำเร็จ");
-    } finally {
-      setActivatingId(null);
-    }
-  }
+  const [deletingId, setDeletingId] = useState<string | null>(null);
 
   async function handleDelete(id: string, name: string) {
     if (!confirm(`ต้องการลบโมเดล "${name}" ใช่หรือไม่?`)) return;
+    setDeletingId(id);
     try {
       await api.models.delete(id);
       await loadModels();
     } catch (err: unknown) {
       alert(err instanceof Error ? err.message : "ลบไม่สำเร็จ");
+    } finally {
+      setDeletingId(null);
     }
   }
 
@@ -184,10 +154,15 @@ export default function SettingsPage() {
                       </button>
                       <button
                         onClick={() => handleDelete(m.id, m.display_name)}
-                        className="p-1.5 bg-white dark:bg-zinc-900 hover:bg-red-50 dark:hover:bg-red-950/60 text-slate-400 dark:text-zinc-500 hover:text-red-600 dark:hover:text-red-400 rounded-xl transition-all border border-slate-200 dark:border-zinc-800"
+                        disabled={deletingId === m.id}
+                        className="p-1.5 bg-white dark:bg-zinc-900 hover:bg-red-50 dark:hover:bg-red-950/60 text-slate-400 dark:text-zinc-500 hover:text-red-600 dark:hover:text-red-400 rounded-xl transition-all border border-slate-200 dark:border-zinc-800 disabled:opacity-50"
                         title="ลบโมเดล"
                       >
-                        <Trash2 className="w-4 h-4" />
+                        {deletingId === m.id ? (
+                          <Loader2 className="w-4 h-4 animate-spin text-red-500" />
+                        ) : (
+                          <Trash2 className="w-4 h-4" />
+                        )}
                       </button>
                     </>
                   )}

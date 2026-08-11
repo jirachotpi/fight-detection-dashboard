@@ -16,12 +16,15 @@ if AI_ENGINE_DIR not in sys.path:
 _engine_instance = None
 
 
-def get_engine(threshold: float = 0.5):
+def get_engine(model_path: str = None, threshold: float = 0.5):
     global _engine_instance
-    if _engine_instance is None:
-        from detector import FightDetectionEngine
+    if model_path is None:
         model_path = os.path.join(AI_ENGINE_DIR, "models", "fight_detection_final_BiGRU_leatest.keras")
-        yolo_path = os.path.join(AI_ENGINE_DIR, "models", "yolo11n-pose.pt")
+    
+    yolo_path = os.path.join(AI_ENGINE_DIR, "models", "yolo11n-pose.pt")
+    
+    if _engine_instance is None or getattr(_engine_instance, "model_path", None) != model_path:
+        from detector import FightDetectionEngine
         _engine_instance = FightDetectionEngine(
             camera_id="live_stream",
             model_path=model_path,
@@ -37,8 +40,8 @@ def get_engine(threshold: float = 0.5):
 
 
 
-def generate_video_stream(video_path: str, threshold: float = 0.5):
-    engine = get_engine(threshold)
+def generate_video_stream(video_path: str, model_path: str = None, threshold: float = 0.5):
+    engine = get_engine(model_path, threshold)
     cap = cv2.VideoCapture(video_path)
     if not cap.isOpened():
         return
@@ -69,7 +72,7 @@ def generate_video_stream(video_path: str, threshold: float = 0.5):
 
 
 @router.get("/video")
-async def stream_video(video_path: str = Query(...), threshold: float = Query(0.5)):
+async def stream_video(video_path: str = Query(...), model_id: str = Query(None), threshold: float = Query(0.5)):
     # C-02 Security Fix: ป้องกัน Path Traversal — ตรวจสอบว่า path อยู่ภายใน UPLOADS_DIR เท่านั้น
     uploads_dir = os.path.abspath(settings.UPLOADS_DIR)
     resolved_path = os.path.abspath(video_path)
@@ -77,8 +80,28 @@ async def stream_video(video_path: str = Query(...), threshold: float = Query(0.
         raise HTTPException(status_code=403, detail="Access denied: path outside allowed directory")
     if not os.path.exists(resolved_path):
         raise HTTPException(status_code=404, detail="Video file not found")
+
+    model_path = None
+    if model_id:
+        from app.core.database import get_db
+        from bson import ObjectId
+        db = get_db()
+        query = {"_id": model_id}
+        if ObjectId.is_valid(model_id):
+            query = {"$or": [{"_id": ObjectId(model_id)}, {"_id": model_id}]}
+        model_doc = await db.ai_models.find_one(query)
+        if model_doc and model_doc.get("filename"):
+            possible_paths = [
+                os.path.join(AI_ENGINE_DIR, "models", model_doc["filename"]),
+                os.path.join("models", model_doc["filename"])
+            ]
+            for p in possible_paths:
+                if os.path.exists(p):
+                    model_path = p
+                    break
+
     return StreamingResponse(
-        generate_video_stream(resolved_path, threshold),
+        generate_video_stream(resolved_path, model_path, threshold),
         media_type="multipart/x-mixed-replace; boundary=frame"
     )
 

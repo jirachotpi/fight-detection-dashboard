@@ -8,6 +8,8 @@ import {
   UploadCloud,
   FileVideo,
   Play,
+  Pause,
+  Square,
   CheckCircle2,
   AlertOctagon,
   Activity,
@@ -17,7 +19,10 @@ import {
   Tv,
   Radio,
   RefreshCw,
-  Eye
+  Eye,
+  Cpu,
+  Maximize2,
+  Minimize2
 } from "lucide-react";
 
 interface Detection {
@@ -44,6 +49,7 @@ declare global {
       fileName: string;
       mode: "stream" | "report";
       threshold: number;
+      modelId?: string;
     };
   }
 }
@@ -58,10 +64,29 @@ export default function TestPage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [dragOver, setDragOver] = useState(false);
+  
+  // Model state
+  const [models, setModels] = useState<AIModel[]>([]);
   const [activeModel, setActiveModel] = useState<AIModel | null>(null);
+  const [selectedModelId, setSelectedModelId] = useState<string>("");
+
+  // Video Player Controls & Sizing
+  const [isPaused, setIsPaused] = useState(false);
+  const [playerSize, setPlayerSize] = useState<"compact" | "medium" | "large">("medium");
 
   useEffect(() => {
-    api.models.active().then(setActiveModel).catch(() => {});
+    Promise.allSettled([
+      api.models.list(),
+      api.models.active()
+    ]).then(([modelsRes, activeRes]) => {
+      if (modelsRes.status === "fulfilled") {
+        setModels(modelsRes.value);
+      }
+      if (activeRes.status === "fulfilled") {
+        setActiveModel(activeRes.value);
+        setSelectedModelId(prev => prev || activeRes.value.id);
+      }
+    });
   }, []);
 
   // Restore session & attach to background task on mount
@@ -72,18 +97,23 @@ export default function TestPage() {
       const savedResult = sessionStorage.getItem("test_result");
       const savedMode = sessionStorage.getItem("test_mode") as "stream" | "report" | null;
       const savedFileName = sessionStorage.getItem("test_file_name");
+      const savedModelId = sessionStorage.getItem("test_model_id");
       const isStillLoading = sessionStorage.getItem("test_loading") === "true";
 
       if (savedUrl) setStreamUrl(savedUrl);
       if (savedResult) setResult(JSON.parse(savedResult));
       if (savedMode) setMode(savedMode);
       if (savedFileName) setFileName(savedFileName);
+      if (savedModelId) setSelectedModelId(savedModelId);
 
       // Re-attach to background task if still running
       if (window.__ACTIVE_TEST_TASK) {
         setLoading(true);
         setFileName(window.__ACTIVE_TEST_TASK.fileName);
         setMode(window.__ACTIVE_TEST_TASK.mode);
+        if (window.__ACTIVE_TEST_TASK.modelId) {
+          setSelectedModelId(window.__ACTIVE_TEST_TASK.modelId);
+        }
         window.__ACTIVE_TEST_TASK.promise
           .then((res) => {
             if (window.__ACTIVE_TEST_TASK?.mode === "stream") {
@@ -113,12 +143,20 @@ export default function TestPage() {
     sessionStorage.removeItem("test_mode");
     sessionStorage.removeItem("test_file_name");
     sessionStorage.removeItem("test_loading");
+    sessionStorage.removeItem("test_model_id");
     setStreamUrl(null);
     setResult(null);
     setFile(null);
     setFileName("");
     setError("");
     setLoading(false);
+    setIsPaused(false);
+  }
+
+  function handleStopStream() {
+    setStreamUrl(null);
+    setIsPaused(false);
+    sessionStorage.removeItem("test_stream_url");
   }
 
   async function handleSubmit(e: React.FormEvent) {
@@ -127,16 +165,17 @@ export default function TestPage() {
     setLoading(true);
     setError("");
     setFileName(file.name);
+    setIsPaused(false);
 
     sessionStorage.setItem("test_file_name", file.name);
     sessionStorage.setItem("test_mode", mode);
+    sessionStorage.setItem("test_model_id", selectedModelId);
     sessionStorage.setItem("test_loading", "true");
 
     if (mode === "stream") {
       const taskPromise = (async () => {
         const formData = new FormData();
         formData.append("file", file);
-        // H-05 Fix: ใช้ API_URL จาก environment variable แทน hardcoded localhost
         const apiUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
         const res = await fetch(`${apiUrl}/api/stream/upload`, {
           method: "POST",
@@ -144,7 +183,13 @@ export default function TestPage() {
         });
         if (!res.ok) throw new Error("ไม่สามารถอัปโหลดวิดีโอเพื่อเล่นสดได้");
         const data = await res.json();
-        const url = `${apiUrl}/api/stream/video?video_path=${encodeURIComponent(data.video_path)}&threshold=${threshold}&t=${Date.now()}`;
+        
+        let url = `${apiUrl}/api/stream/video?video_path=${encodeURIComponent(data.video_path)}&threshold=${threshold}`;
+        if (selectedModelId) {
+          url += `&model_id=${encodeURIComponent(selectedModelId)}`;
+        }
+        url += `&t=${Date.now()}`;
+
         sessionStorage.setItem("test_stream_url", url);
         sessionStorage.removeItem("test_loading");
         return url;
@@ -154,7 +199,8 @@ export default function TestPage() {
         promise: taskPromise,
         fileName: file.name,
         mode: "stream",
-        threshold
+        threshold,
+        modelId: selectedModelId
       };
 
       try {
@@ -168,7 +214,7 @@ export default function TestPage() {
       }
     } else {
       const taskPromise = (async () => {
-        const res = await api.incidents.testVideo(file, undefined, threshold);
+        const res = await api.incidents.testVideo(file, selectedModelId || undefined, threshold);
         sessionStorage.setItem("test_result", JSON.stringify(res));
         sessionStorage.removeItem("test_loading");
         return res as TestResult;
@@ -178,7 +224,8 @@ export default function TestPage() {
         promise: taskPromise,
         fileName: file.name,
         mode: "report",
-        threshold
+        threshold,
+        modelId: selectedModelId
       };
 
       try {
@@ -204,6 +251,11 @@ export default function TestPage() {
     }
   }
 
+  // Player container width class
+  const playerWidthClass =
+    playerSize === "compact" ? "max-w-xl mx-auto" :
+    playerSize === "medium" ? "max-w-3xl mx-auto" : "w-full";
+
   return (
     <div className="w-full space-y-6">
       {/* Title */}
@@ -220,7 +272,7 @@ export default function TestPage() {
           <button
             type="button"
             onClick={clearSession}
-            className="px-3.5 py-2 bg-white dark:bg-zinc-950 border border-slate-200 dark:border-zinc-800 hover:border-red-500/50 text-slate-600 dark:text-zinc-400 hover:text-red-500 dark:hover:text-red-400 rounded-xl text-xs font-medium transition-all flex items-center gap-1.5 shadow-sm shadow-slate-200/50 dark:shadow-none"
+            className="px-3.5 py-2 bg-white dark:bg-zinc-950 border border-slate-200 dark:border-zinc-800 hover:border-red-500/50 text-slate-600 dark:text-zinc-400 hover:text-red-500 dark:hover:text-red-400 rounded-xl text-xs font-medium transition-all flex items-center gap-1.5 shadow-sm"
           >
             <RefreshCw className="w-3.5 h-3.5" />
             <span>เริ่มทดสอบใหม่</span>
@@ -267,7 +319,7 @@ export default function TestPage() {
           className={`border-2 border-dashed rounded-2xl p-8 text-center cursor-pointer transition-all ${
             dragOver ? "border-red-500 bg-red-50 dark:bg-red-950/20 shadow-xl" :
             file ? "border-emerald-500/60 bg-emerald-50 dark:bg-emerald-950/20" :
-            "border-slate-300 dark:border-zinc-800 hover:border-slate-400 dark:hover:border-zinc-700 bg-white dark:bg-zinc-950 hover:bg-slate-50 dark:hover:bg-zinc-900 shadow-sm shadow-slate-200/50 dark:shadow-none"
+            "border-slate-300 dark:border-zinc-800 hover:border-slate-400 dark:hover:border-zinc-700 bg-white dark:bg-zinc-950 hover:bg-slate-50 dark:hover:bg-zinc-900 shadow-sm"
           }`}
         >
           <input
@@ -300,37 +352,57 @@ export default function TestPage() {
           )}
         </div>
 
-        {/* Options */}
-        <div className="bg-white dark:bg-zinc-950 border border-slate-200/90 dark:border-zinc-800 rounded-2xl p-4 space-y-3 shadow-sm shadow-slate-200/50 dark:shadow-none">
-          {activeModel && (
-            <div className="flex items-center justify-between bg-slate-50 dark:bg-zinc-900 px-3 py-2 rounded-xl mb-2">
-              <span className="text-xs text-slate-600 dark:text-zinc-400">AI Model กำลังทำงาน:</span>
-              <span className="text-xs font-mono font-bold text-slate-900 dark:text-white bg-white dark:bg-zinc-800 px-2 py-1 rounded-md border border-slate-200 dark:border-zinc-700">
-                {activeModel.display_name} ({activeModel.architecture})
+        {/* Options (Model Selection & Threshold) */}
+        <div className="bg-white dark:bg-zinc-950 border border-slate-200/90 dark:border-zinc-800 rounded-2xl p-5 space-y-4 shadow-sm">
+          {/* Model Selection Dropdown */}
+          <div className="space-y-1.5">
+            <label className="text-xs font-medium text-slate-700 dark:text-zinc-300 flex items-center justify-between">
+              <span className="flex items-center gap-2">
+                <Cpu className="w-4 h-4 text-red-500" />
+                <span>เลือก AI Model สำหรับทดสอบ (จากหน้าตั้งค่าระบบ):</span>
               </span>
-            </div>
-          )}
-          <div className="flex items-center justify-between">
-            <label className="text-xs font-medium text-slate-700 dark:text-zinc-300 flex items-center gap-2">
-              <Sliders className="w-4 h-4 text-slate-500 dark:text-zinc-400" />
-              <span>กำหนดเกณฑ์ตัดสิน (Confidence Threshold):</span>
+              {activeModel && (
+                <span className="text-[11px] text-emerald-600 dark:text-emerald-400 font-mono">
+                  🟢 Default Active: {activeModel.display_name}
+                </span>
+              )}
             </label>
-            <span className="font-mono text-red-600 dark:text-red-400 font-bold text-sm">{(threshold * 100).toFixed(0)}%</span>
+            <select
+              value={selectedModelId}
+              onChange={e => setSelectedModelId(e.target.value)}
+              className="w-full bg-slate-50 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 text-slate-900 dark:text-white rounded-xl px-3.5 py-2.5 text-xs focus:outline-none focus:border-red-500/50 font-medium"
+            >
+              {models.map(m => (
+                <option key={m.id} value={m.id}>
+                  {m.display_name} — {m.architecture} {m.is_active ? "(🟢 เปิดใช้งานอยู่ในระบบ)" : ""} ({m.filename})
+                </option>
+              ))}
+            </select>
           </div>
 
-          <input
-            type="range"
-            min={0.1}
-            max={0.95}
-            step={0.05}
-            value={threshold}
-            onChange={e => setThreshold(parseFloat(e.target.value))}
-            className="w-full accent-red-500"
-          />
+          <div className="pt-2 border-t border-slate-100 dark:border-zinc-900 space-y-3">
+            <div className="flex items-center justify-between">
+              <label className="text-xs font-medium text-slate-700 dark:text-zinc-300 flex items-center gap-2">
+                <Sliders className="w-4 h-4 text-slate-500 dark:text-zinc-400" />
+                <span>กำหนดเกณฑ์ตัดสิน (Confidence Threshold):</span>
+              </label>
+              <span className="font-mono text-red-600 dark:text-red-400 font-bold text-sm">{(threshold * 100).toFixed(0)}%</span>
+            </div>
 
-          <div className="flex justify-between text-[10px] font-mono text-slate-500 dark:text-zinc-400">
-            <span>10% (ความไวสูง)</span>
-            <span>95% (ความเข้มงวดสูง)</span>
+            <input
+              type="range"
+              min={0.1}
+              max={0.95}
+              step={0.05}
+              value={threshold}
+              onChange={e => setThreshold(parseFloat(e.target.value))}
+              className="w-full accent-red-500"
+            />
+
+            <div className="flex justify-between text-[10px] font-mono text-slate-500 dark:text-zinc-400">
+              <span>10% (ความไวสูง)</span>
+              <span>95% (ความเข้มงวดสูง)</span>
+            </div>
           </div>
         </div>
 
@@ -361,34 +433,132 @@ export default function TestPage() {
 
       {/* Real-time Stream Video Player */}
       {mode === "stream" && streamUrl && (
-        <div className="bg-white dark:bg-zinc-950 border border-slate-200/90 dark:border-zinc-800 rounded-2xl p-5 space-y-4 shadow-sm shadow-slate-200/50 dark:shadow-none">
-          <div className="flex items-center justify-between border-b border-slate-200 dark:border-zinc-800 pb-3">
-            <h2 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
-              <Radio className="w-4 h-4 text-red-500 animate-pulse" />
-              <span>เครื่องเล่นวิดีโอสด Real-time พร้อม AI Detection Overlay</span>
-            </h2>
-            <button
-              onClick={() => setStreamUrl(`${streamUrl.split("&t=")[0]}&t=${Date.now()}`)}
-              className="text-xs text-slate-500 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-white flex items-center gap-1 font-mono"
-            >
-              <RefreshCw className="w-3.5 h-3.5" /> RESTART STREAM
-            </button>
-          </div>
+        <div className={`transition-all duration-300 ${playerWidthClass}`}>
+          <div className="bg-white dark:bg-zinc-950 border border-slate-200/90 dark:border-zinc-800 rounded-2xl p-5 space-y-4 shadow-xl">
+            {/* Player Header & Resizer Controls */}
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 dark:border-zinc-800 pb-3">
+              <h2 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                <Radio className="w-4 h-4 text-red-500 animate-pulse" />
+                <span>เครื่องเล่นวิดีโอสด Real-time</span>
+              </h2>
 
-          <div className="relative aspect-video bg-black rounded-xl overflow-hidden border border-zinc-800 shadow-2xl flex items-center justify-center">
-            {/* Live MJPEG Stream Element */}
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src={streamUrl}
-              alt="Real-Time Detection Stream"
-              className="w-full h-full object-contain"
-              onError={() => setError("เกิดข้อผิดพลาดในการโหลด Live Stream")}
-            />
+              {/* Player Size Selector */}
+              <div className="flex items-center gap-1.5 bg-slate-100 dark:bg-zinc-900 p-1 rounded-xl border border-slate-200 dark:border-zinc-800">
+                <span className="text-[10px] font-mono text-slate-500 dark:text-zinc-400 px-1.5">ขนาดจอ:</span>
+                <button
+                  type="button"
+                  onClick={() => setPlayerSize("compact")}
+                  className={`px-2 py-1 rounded-lg text-[11px] font-mono transition-all ${
+                    playerSize === "compact"
+                      ? "bg-white dark:bg-zinc-800 text-slate-900 dark:text-white font-bold shadow-sm"
+                      : "text-slate-500 hover:text-slate-900 dark:hover:text-white"
+                  }`}
+                >
+                  กะทัดรัด
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPlayerSize("medium")}
+                  className={`px-2 py-1 rounded-lg text-[11px] font-mono transition-all ${
+                    playerSize === "medium"
+                      ? "bg-white dark:bg-zinc-800 text-slate-900 dark:text-white font-bold shadow-sm"
+                      : "text-slate-500 hover:text-slate-900 dark:hover:text-white"
+                  }`}
+                >
+                  มาตรฐาน
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPlayerSize("large")}
+                  className={`px-2 py-1 rounded-lg text-[11px] font-mono transition-all ${
+                    playerSize === "large"
+                      ? "bg-white dark:bg-zinc-800 text-slate-900 dark:text-white font-bold shadow-sm"
+                      : "text-slate-500 hover:text-slate-900 dark:hover:text-white"
+                  }`}
+                >
+                  กว้างสุด
+                </button>
+              </div>
+            </div>
 
-            {/* HUD Status Badge */}
-            <div className="absolute top-3 left-3 bg-black/80 backdrop-blur-md px-3 py-1.5 rounded-lg border border-red-500/40 text-[11px] font-mono text-red-400 flex items-center gap-2">
-              <span className="h-2 w-2 rounded-full bg-red-500 animate-ping" />
-              <span>LIVE INFERENCE (YOLO + BiGRU)</span>
+            {/* Video Viewport Container */}
+            <div className="relative aspect-video bg-black rounded-xl overflow-hidden border border-zinc-800 shadow-2xl flex items-center justify-center group">
+              {/* Live MJPEG Stream Element */}
+              {!isPaused ? (
+                /* eslint-disable-next-line @next/next/no-img-element */
+                <img
+                  src={streamUrl}
+                  alt="Real-Time Detection Stream"
+                  className="w-full h-full object-contain"
+                  onError={() => setError("เกิดข้อผิดพลาดในการโหลด Live Stream")}
+                />
+              ) : (
+                <div className="absolute inset-0 bg-black/90 flex flex-col items-center justify-center space-y-3 z-10">
+                  <div className="w-12 h-12 rounded-full bg-red-600/20 border border-red-500 flex items-center justify-center text-red-500 animate-pulse">
+                    <Pause className="w-6 h-6" />
+                  </div>
+                  <p className="text-xs font-mono text-zinc-300 font-bold tracking-wider">PAUSED (หยุดชั่วคราว)</p>
+                  <button
+                    type="button"
+                    onClick={() => setIsPaused(false)}
+                    className="px-4 py-2 bg-red-600 hover:bg-red-500 text-white rounded-xl text-xs font-medium flex items-center gap-1.5 shadow-lg transition-all"
+                  >
+                    <Play className="w-4 h-4 fill-current" />
+                    <span>เล่นต่อ (Resume)</span>
+                  </button>
+                </div>
+              )}
+
+              {/* HUD Status Badge */}
+              <div className="absolute top-3 left-3 bg-black/80 backdrop-blur-md px-3 py-1.5 rounded-lg border border-red-500/40 text-[11px] font-mono text-red-400 flex items-center gap-2 z-10">
+                <span className={`h-2 w-2 rounded-full ${isPaused ? "bg-amber-500" : "bg-red-500 animate-ping"}`} />
+                <span>{isPaused ? "STREAM PAUSED" : "LIVE INFERENCE (YOLO + BiGRU)"}</span>
+              </div>
+            </div>
+
+            {/* Video Action Control Bar */}
+            <div className="flex items-center justify-between pt-2">
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setIsPaused(!isPaused)}
+                  className={`px-4 py-2 rounded-xl text-xs font-semibold flex items-center gap-2 transition-all shadow-sm ${
+                    isPaused
+                      ? "bg-emerald-600 hover:bg-emerald-500 text-white"
+                      : "bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold"
+                  }`}
+                >
+                  {isPaused ? (
+                    <>
+                      <Play className="w-4 h-4 fill-current" />
+                      <span>เล่นต่อ (Resume)</span>
+                    </>
+                  ) : (
+                    <>
+                      <Pause className="w-4 h-4 fill-current" />
+                      <span>หยุดชั่วคราว (Pause)</span>
+                    </>
+                  )}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleStopStream}
+                  className="px-4 py-2 bg-slate-200 dark:bg-zinc-900 hover:bg-red-600 hover:text-white text-slate-700 dark:text-zinc-300 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-all shadow-sm"
+                >
+                  <Square className="w-3.5 h-3.5 fill-current" />
+                  <span>หยุดการเล่น (Stop)</span>
+                </button>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setStreamUrl(`${streamUrl.split("&t=")[0]}&t=${Date.now()}`)}
+                className="px-3.5 py-2 bg-slate-100 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 hover:border-slate-300 dark:hover:border-zinc-700 text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-white rounded-xl text-xs font-mono flex items-center gap-1.5 transition-all"
+              >
+                <RefreshCw className="w-3.5 h-3.5" />
+                <span>รีโหลดสตรีมใหม่</span>
+              </button>
             </div>
           </div>
         </div>
