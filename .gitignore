@@ -24,6 +24,8 @@ __pycache__/
 *.so
 venv/
 .venv/
+venv_wsl/
+backend/venv_wsl/
 env/
 ENV/
 *.egg-info/
