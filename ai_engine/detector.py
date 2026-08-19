@@ -99,9 +99,17 @@ class FightDetectionEngine:
         self._frame_count += 1
         h, w = frame.shape[:2]
 
-        # Use torch.inference_mode() to prevent autograd graph memory leaks
+        # Use torch.inference_mode() with conf=0.15 and iou=0.45 to capture distant and overlapping prone poses
         with torch.inference_mode():
-            results = self.yolo.track(frame, tracker="bytetrack.yaml", persist=True, verbose=False, imgsz=640)[0]
+            results = self.yolo.track(
+                frame,
+                tracker="bytetrack.yaml",
+                persist=True,
+                verbose=False,
+                imgsz=640,
+                conf=0.15,
+                iou=0.45
+            )[0]
         self._last_results = results
 
         if results.boxes is None or results.boxes.id is None:
@@ -115,7 +123,7 @@ class FightDetectionEngine:
         # อัปเดต track history (Normalized coordinates)
         norm_factor = np.array([w, h], dtype=np.float32)
         for box, tid, kp in zip(boxes, track_ids, keypoints_data):
-            centroid = self._get_centroid(kp[:, :2]) / norm_factor
+            centroid = self._get_centroid(kp) / norm_factor
             if tid not in self.track_history:
                 self.track_history[tid] = deque(maxlen=SEQUENCE_LENGTH)
             self.track_history[tid].append(centroid)
@@ -245,11 +253,27 @@ class FightDetectionEngine:
         return padded
 
     def _get_centroid(self, pts: np.ndarray) -> np.ndarray:
-        target = [5, 6, 11, 12]  # ไหล่ + สะโพก
-        valid = [pts[i] for i in target if i < len(pts) and not np.all(pts[i] == 0)]
-        if valid:
-            return np.mean(valid, axis=0)
-        valid_all = pts[~np.all(pts == 0, axis=1)]
+        """หาจุดศูนย์กลางลำตัวด้วยความเชื่อมั่นของ Keypoints (Torso Centroid)"""
+        if pts.shape[-1] >= 3:
+            confs = pts[:, 2]
+            coords = pts[:, :2]
+        else:
+            confs = np.ones(len(pts))
+            coords = pts
+
+        target = [5, 6, 11, 12]  # ไหล่ซ้าย/ขวา + สะโพกซ้าย/ขวา
+        valid_target = [
+            coords[i] for i in target
+            if i < len(coords) and confs[i] > 0.20 and not np.all(coords[i] == 0)
+        ]
+        if valid_target:
+            return np.mean(valid_target, axis=0)
+
+        # Fallback หาจุดข้อต่อใดๆ ที่มีความเชื่อมั่น > 0.20
+        valid_all = [
+            coords[i] for i in range(len(coords))
+            if confs[i] > 0.20 and not np.all(coords[i] == 0)
+        ]
         return np.mean(valid_all, axis=0) if len(valid_all) > 0 else np.array([0.0, 0.0])
 
     def _compute_person_physics(self, c: np.ndarray):

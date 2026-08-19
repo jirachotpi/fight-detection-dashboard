@@ -21,7 +21,13 @@ def get_engine(model_path: str = None, threshold: float = 0.5):
     if model_path is None:
         model_path = os.path.join(AI_ENGINE_DIR, "models", "fight_detection_final_BiGRU_leatest.keras")
     
-    yolo_path = os.path.join(AI_ENGINE_DIR, "models", "yolo11n-pose.pt")
+    yolo_candidates = ["yolo11x-pose.pt", "yolo11m-pose.pt", "yolo11s-pose.pt", "yolo11n-pose.pt"]
+    yolo_path = os.path.join(AI_ENGINE_DIR, "models", "yolo11x-pose.pt")
+    for cand in yolo_candidates:
+        candidate_path = os.path.join(AI_ENGINE_DIR, "models", cand)
+        if os.path.exists(candidate_path):
+            yolo_path = candidate_path
+            break
     
     if _engine_instance is None or getattr(_engine_instance, "model_path", None) != model_path:
         from detector import FightDetectionEngine
