@@ -72,6 +72,7 @@ export default function TestPage() {
 
   // Video Player Controls & Sizing
   const [isPaused, setIsPaused] = useState(false);
+  const [streamReady, setStreamReady] = useState(false);
   const [playerSize, setPlayerSize] = useState<"compact" | "medium" | "large">("medium");
 
   useEffect(() => {
@@ -151,11 +152,13 @@ export default function TestPage() {
     setError("");
     setLoading(false);
     setIsPaused(false);
+    setStreamReady(false);
   }
 
   function handleStopStream() {
     setStreamUrl(null);
     setIsPaused(false);
+    setStreamReady(false);
     sessionStorage.removeItem("test_stream_url");
   }
 
@@ -166,6 +169,7 @@ export default function TestPage() {
     setError("");
     setFileName(file.name);
     setIsPaused(false);
+    setStreamReady(false);
 
     sessionStorage.setItem("test_file_name", file.name);
     sessionStorage.setItem("test_mode", mode);
@@ -483,6 +487,14 @@ export default function TestPage() {
 
             {/* Video Viewport Container */}
             <div className="relative aspect-video bg-black rounded-xl overflow-hidden border border-zinc-800 shadow-2xl flex items-center justify-center group">
+              {/* Stream Buffering/Loading Indicator */}
+              {!streamReady && !isPaused && (
+                <div className="absolute inset-0 bg-black/90 flex flex-col items-center justify-center space-y-3 z-10">
+                  <Loader2 className="w-8 h-8 text-red-500 animate-spin" />
+                  <p className="text-xs font-mono text-zinc-300 font-medium">กำลังเตรียมการสตรีมและประมวลผล AI...</p>
+                </div>
+              )}
+
               {/* Live MJPEG Stream Element */}
               {!isPaused ? (
                 /* eslint-disable-next-line @next/next/no-img-element */
@@ -490,7 +502,11 @@ export default function TestPage() {
                   src={streamUrl}
                   alt="Real-Time Detection Stream"
                   className="w-full h-full object-contain"
-                  onError={() => setError("เกิดข้อผิดพลาดในการโหลด Live Stream")}
+                  onLoad={() => setStreamReady(true)}
+                  onError={() => {
+                    setError("เกิดข้อผิดพลาดในการโหลด Live Stream กรุณากดทดสอบใหม่อีกครั้ง");
+                    setStreamReady(true);
+                  }}
                 />
               ) : (
                 <div className="absolute inset-0 bg-black/90 flex flex-col items-center justify-center space-y-3 z-10">

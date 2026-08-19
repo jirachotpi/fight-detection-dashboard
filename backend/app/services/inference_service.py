@@ -31,17 +31,20 @@ async def run_inference_on_file(video_path: str, model_id: str = None, threshold
     if not model_doc:
         model_doc = await db.ai_models.find_one({"is_active": True})
 
-    model_path = os.path.join("models", "fight_detection_final_BiGRU_leatest.keras")
+    ai_engine_dir = os.path.abspath(
+        os.path.join(os.path.dirname(__file__), "..", "..", "..", "ai_engine")
+    )
+    model_path = os.path.join(ai_engine_dir, "models", "fight_detection_final_BiGRU_leatest.keras")
     if model_doc and model_doc.get("filename"):
         filename = model_doc["filename"]
         possible_paths = [
+            os.path.join(ai_engine_dir, "models", filename),
             os.path.join("models", filename),
-            os.path.join("ai_engine", "models", filename),
             os.path.join(".", filename)
         ]
         for p in possible_paths:
             if os.path.exists(p):
-                model_path = p
+                model_path = os.path.abspath(p)
                 break
 
     ai_engine_script = os.path.join(

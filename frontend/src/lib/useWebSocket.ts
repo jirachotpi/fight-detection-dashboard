@@ -17,6 +17,20 @@ export function useWebSocket(onEvent?: (event: WSEvent) => void) {
     const token = localStorage.getItem("token");
     if (!token) return;
 
+    // Validate JWT expiration before connecting
+    try {
+      const parts = token.split(".");
+      if (parts.length === 3) {
+        const payload = JSON.parse(atob(parts[1]));
+        if (payload.exp && payload.exp * 1000 < Date.now()) {
+          // Token expired, don't flood WS endpoint
+          return;
+        }
+      }
+    } catch {
+      return;
+    }
+
     const ws = new WebSocket(`${WS_URL}?token=${token}`);
     wsRef.current = ws;
 

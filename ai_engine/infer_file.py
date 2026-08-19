@@ -38,7 +38,7 @@ def main():
     engine = FightDetectionEngine(
         camera_id="test",
         model_path=args.model,
-        yolo_model_path=os.getenv("YOLO_MODEL_PATH", "models/yolo11n-pose.pt"),
+        yolo_model_path=os.getenv("YOLO_MODEL_PATH", os.path.join(os.path.dirname(os.path.abspath(__file__)), "models", "yolo11n-pose.pt")),
         conf_threshold=args.threshold,
         api_url="",  # ไม่ส่ง event
         api_key="",

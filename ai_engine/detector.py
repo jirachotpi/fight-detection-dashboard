@@ -42,12 +42,15 @@ class FightDetectionEngine:
         api_key: str = "",
     ):
         self.camera_id = camera_id
+        self.model_path = model_path
+        self.yolo_model_path = yolo_model_path
         self.conf_threshold = conf_threshold
         self.api_url = api_url.rstrip("/")
         self.api_key = api_key
 
         self.track_history: dict[int, deque] = {}
         self.fight_cooldown: dict[str, int] = {}  # pair → frames remaining debounce
+        self._last_results = None
 
         logger.info(f"[{camera_id}] Loading YOLO: {yolo_model_path}")
         from ultralytics import YOLO
@@ -69,6 +72,7 @@ class FightDetectionEngine:
         gc.collect()
         tf.keras.backend.clear_session()
         self.fight_model = tf.keras.models.load_model(new_model_path)
+        self.model_path = new_model_path
         self.model_name = os.path.basename(new_model_path)
         logger.info(f"[{self.camera_id}] ✅ Model reloaded")
 
@@ -79,6 +83,7 @@ class FightDetectionEngine:
         """
         h, w = frame.shape[:2]
         results = self.yolo.track(frame, tracker="bytetrack.yaml", persist=True, verbose=False)[0]
+        self._last_results = results
 
         if results.boxes is None or results.boxes.id is None:
             return []
@@ -123,7 +128,11 @@ class FightDetectionEngine:
                 seq1 = self._pad_sequence(np.array(self.track_history[id1]))
                 seq2 = self._pad_sequence(np.array(self.track_history[id2]))
                 tensor = self._compute_features(seq1, seq2)
-                prob = float(self.fight_model.predict(tensor, verbose=0)[0][0])
+                try:
+                    pred_val = self.fight_model(tensor, training=False)
+                    prob = float(pred_val[0][0])
+                except Exception:
+                    prob = float(self.fight_model.predict(tensor, verbose=0)[0][0])
 
                 if prob > self.conf_threshold:
                     fight_events.append({
@@ -135,10 +144,15 @@ class FightDetectionEngine:
 
         return fight_events
 
-    def annotate_frame(self, frame: np.ndarray, fight_events: list[dict]) -> np.ndarray:
-        """วาด bounding box และ status บนเฟรม"""
-        results = self.yolo.track(frame, persist=True, verbose=False)[0]
-        annotated = results.plot()
+    def annotate_frame(self, frame: np.ndarray, fight_events: list[dict], results=None) -> np.ndarray:
+        """วาด bounding box และ status บนเฟรม (ใช้ผลลัพธ์ YOLO ล่าสุดโดยไม่รันซ้ำ)"""
+        if results is None:
+            results = self._last_results
+
+        if results is not None:
+            annotated = results.plot()
+        else:
+            annotated = frame.copy()
 
         fight_ids = set()
         for ev in fight_events:
@@ -154,7 +168,7 @@ class FightDetectionEngine:
         cv2.putText(annotated, status, (10, 30), cv2.FONT_HERSHEY_SIMPLEX, 0.7, color, 2)
 
         # Fight pair lines
-        if results.boxes.id is not None:
+        if results is not None and results.boxes is not None and results.boxes.id is not None:
             boxes = results.boxes.xyxy.cpu().numpy()
             track_ids = results.boxes.id.int().cpu().numpy()
             centers = {}

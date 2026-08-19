@@ -40,35 +40,39 @@ def get_engine(model_path: str = None, threshold: float = 0.5):
 
 
 
-def generate_video_stream(video_path: str, model_path: str = None, threshold: float = 0.5):
+import asyncio
+
+async def generate_video_stream(video_path: str, model_path: str = None, threshold: float = 0.5):
     engine = get_engine(model_path, threshold)
     cap = cv2.VideoCapture(video_path)
     if not cap.isOpened():
+        logger.error(f"Cannot open video for stream: {video_path}")
         return
 
     fps = cap.get(cv2.CAP_PROP_FPS) or 30.0
     frame_delay = 1.0 / fps if fps > 0 else 0.033
 
-    while cap.isOpened():
-        t0 = time.time()
-        ret, frame = cap.read()
-        if not ret:
-            break
+    try:
+        while cap.isOpened():
+            t0 = time.time()
+            ret, frame = cap.read()
+            if not ret:
+                break
 
-        fight_events = engine.process_frame(frame)
-        annotated = engine.annotate_frame(frame, fight_events)
+            fight_events = engine.process_frame(frame)
+            annotated = engine.annotate_frame(frame, fight_events)
 
-        _, buffer = cv2.imencode(".jpg", annotated, [cv2.IMWRITE_JPEG_QUALITY, 80])
-        frame_bytes = buffer.tobytes()
+            _, buffer = cv2.imencode(".jpg", annotated, [cv2.IMWRITE_JPEG_QUALITY, 80])
+            frame_bytes = buffer.tobytes()
 
-        yield (b"--frame\r\n"
-               b"Content-Type: image/jpeg\r\n\r\n" + frame_bytes + b"\r\n")
+            yield (b"--frame\r\n"
+                   b"Content-Type: image/jpeg\r\n\r\n" + frame_bytes + b"\r\n")
 
-        elapsed = time.time() - t0
-        sleep_time = max(0.001, frame_delay - elapsed)
-        time.sleep(sleep_time)
-
-    cap.release()
+            elapsed = time.time() - t0
+            sleep_time = max(0.001, frame_delay - elapsed)
+            await asyncio.sleep(sleep_time)
+    finally:
+        cap.release()
 
 
 @router.get("/video")

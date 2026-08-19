@@ -43,6 +43,15 @@ async def lifespan(app: FastAPI):
         })
         logger.info("Default admin user created (admin / admin1234) — CHANGE PASSWORD IMMEDIATELY!")
 
+    # Pre-warm AI Engine in background so video testing and camera streaming start instantly
+    try:
+        from app.api.stream import get_engine
+        import asyncio
+        asyncio.create_task(asyncio.to_thread(get_engine))
+        logger.info("⚡ Pre-warming AI Engine (YOLO + BiGRU) in memory...")
+    except Exception as e:
+        logger.warning(f"Could not pre-warm AI engine: {e}")
+
     yield
 
     # Shutdown
