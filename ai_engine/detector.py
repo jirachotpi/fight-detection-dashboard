@@ -18,13 +18,13 @@ SEQUENCE_LENGTH = int(os.getenv("SEQUENCE_LENGTH", 64))
 NUM_FEATURES = int(os.getenv("NUM_FEATURES", 9))
 
 import tensorflow as tf
-gpus = tf.config.list_physical_devices('GPU')
-if gpus:
-    try:
-        for gpu in gpus:
-            tf.config.experimental.set_memory_growth(gpu, True)
-    except RuntimeError:
-        pass
+# Configure TensorFlow to use CPU for BiGRU inference (instant, <1ms)
+# to avoid 30-minute PTX JIT compilation on NVIDIA Blackwell (RTX 50-series).
+# PyTorch YOLO Pose runs natively with full CUDA acceleration on the GPU.
+try:
+    tf.config.set_visible_devices([], 'GPU')
+except Exception:
+    pass
 
 
 class FightDetectionEngine:
