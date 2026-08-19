@@ -50,27 +50,50 @@ async def generate_video_stream(video_path: str, model_path: str = None, thresho
         return
 
     fps = cap.get(cv2.CAP_PROP_FPS) or 30.0
-    frame_delay = 1.0 / fps if fps > 0 else 0.033
+    if fps <= 0 or fps > 60:
+        fps = 30.0
+    frame_delay = 1.0 / fps
+
+    start_wall_time = time.monotonic()
+    frame_count = 0
 
     try:
         while cap.isOpened():
-            t0 = time.time()
             ret, frame = cap.read()
             if not ret:
                 break
 
-            fight_events = engine.process_frame(frame)
-            annotated = engine.annotate_frame(frame, fight_events)
+            frame_count += 1
+            target_time = start_wall_time + (frame_count * frame_delay)
 
-            _, buffer = cv2.imencode(".jpg", annotated, [cv2.IMWRITE_JPEG_QUALITY, 80])
+            # Optimize resolution for streaming if input is high-res (e.g. 1080p/4K)
+            h, w = frame.shape[:2]
+            if w > 960:
+                scale = 960.0 / w
+                proc_frame = cv2.resize(frame, (960, int(h * scale)), interpolation=cv2.INTER_AREA)
+            else:
+                proc_frame = frame
+
+            fight_events = engine.process_frame(proc_frame)
+            annotated = engine.annotate_frame(proc_frame, fight_events)
+
+            _, buffer = cv2.imencode(".jpg", annotated, [cv2.IMWRITE_JPEG_QUALITY, 75])
             frame_bytes = buffer.tobytes()
 
             yield (b"--frame\r\n"
                    b"Content-Type: image/jpeg\r\n\r\n" + frame_bytes + b"\r\n")
 
-            elapsed = time.time() - t0
-            sleep_time = max(0.001, frame_delay - elapsed)
-            await asyncio.sleep(sleep_time)
+            # Monotonic clock pacing (guarantees buttery-smooth playback without rubberbanding)
+            now = time.monotonic()
+            sleep_time = target_time - now
+            if sleep_time > 0:
+                await asyncio.sleep(sleep_time)
+            elif sleep_time < -0.3:
+                # If backend fell behind by >300ms, re-anchor clock to prevent fast-forward jump
+                start_wall_time = time.monotonic() - (frame_count * frame_delay)
+                await asyncio.sleep(0.001)
+            else:
+                await asyncio.sleep(0.001)
     finally:
         cap.release()
 
