@@ -21,13 +21,7 @@ def get_engine(model_path: str = None, threshold: float = 0.5):
     if model_path is None:
         model_path = os.path.join(AI_ENGINE_DIR, "models", "fight_detection_final_BiGRU_leatest.keras")
     
-    yolo_candidates = ["yolo11x-pose.pt", "yolo11m-pose.pt", "yolo11s-pose.pt", "yolo11n-pose.pt"]
-    yolo_path = os.path.join(AI_ENGINE_DIR, "models", "yolo11x-pose.pt")
-    for cand in yolo_candidates:
-        candidate_path = os.path.join(AI_ENGINE_DIR, "models", cand)
-        if os.path.exists(candidate_path):
-            yolo_path = candidate_path
-            break
+    yolo_path = os.path.join(AI_ENGINE_DIR, "models", "yolo11n-pose.pt")
     
     if _engine_instance is None or getattr(_engine_instance, "model_path", None) != model_path:
         from detector import FightDetectionEngine
@@ -56,51 +50,27 @@ async def generate_video_stream(video_path: str, model_path: str = None, thresho
         return
 
     fps = cap.get(cv2.CAP_PROP_FPS) or 30.0
-    if fps <= 0 or fps > 60:
-        fps = 30.0
-    frame_delay = 1.0 / fps
-
-    engine.reset_state()
-    start_wall_time = time.monotonic()
-    frame_count = 0
+    frame_delay = 1.0 / fps if fps > 0 else 0.033
 
     try:
         while cap.isOpened():
+            t0 = time.time()
             ret, frame = cap.read()
             if not ret:
                 break
 
-            frame_count += 1
-            target_time = start_wall_time + (frame_count * frame_delay)
+            fight_events = engine.process_frame(frame)
+            annotated = engine.annotate_frame(frame, fight_events)
 
-            # Preserve HD resolution (1280px) so YOLO easily detects small and shirtless people in high detail
-            h, w = frame.shape[:2]
-            if w > 1280:
-                scale = 1280.0 / w
-                proc_frame = cv2.resize(frame, (1280, int(h * scale)), interpolation=cv2.INTER_AREA)
-            else:
-                proc_frame = frame
-
-            fight_events = engine.process_frame(proc_frame)
-            annotated = engine.annotate_frame(proc_frame, fight_events)
-
-            _, buffer = cv2.imencode(".jpg", annotated, [cv2.IMWRITE_JPEG_QUALITY, 75])
+            _, buffer = cv2.imencode(".jpg", annotated, [cv2.IMWRITE_JPEG_QUALITY, 80])
             frame_bytes = buffer.tobytes()
 
             yield (b"--frame\r\n"
                    b"Content-Type: image/jpeg\r\n\r\n" + frame_bytes + b"\r\n")
 
-            # Monotonic clock pacing (guarantees buttery-smooth playback without rubberbanding)
-            now = time.monotonic()
-            sleep_time = target_time - now
-            if sleep_time > 0:
-                await asyncio.sleep(sleep_time)
-            elif sleep_time < -0.3:
-                # If backend fell behind by >300ms, re-anchor clock to prevent fast-forward jump
-                start_wall_time = time.monotonic() - (frame_count * frame_delay)
-                await asyncio.sleep(0.001)
-            else:
-                await asyncio.sleep(0.001)
+            elapsed = time.time() - t0
+            sleep_time = max(0.001, frame_delay - elapsed)
+            await asyncio.sleep(sleep_time)
     finally:
         cap.release()
 

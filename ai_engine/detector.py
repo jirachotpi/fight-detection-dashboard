@@ -27,8 +27,6 @@ except Exception:
     pass
 
 
-import torch
-
 class FightDetectionEngine:
     """
     Core engine: YOLO pose estimation + BiGRU fight detection
@@ -53,8 +51,6 @@ class FightDetectionEngine:
         self.track_history: dict[int, deque] = {}
         self.fight_cooldown: dict[str, int] = {}  # pair → frames remaining debounce
         self._last_results = None
-        self._last_fight_events = []
-        self._frame_count = 0
 
         logger.info(f"[{camera_id}] Loading YOLO: {yolo_model_path}")
         from ultralytics import YOLO
@@ -65,17 +61,6 @@ class FightDetectionEngine:
         self.fight_model = tf.keras.models.load_model(model_path)
         self.model_name = os.path.basename(model_path)
         logger.info(f"[{camera_id}] ✅ Engine ready")
-
-    def reset_state(self):
-        """ล้างสถานะ track และ cooldown เมื่อเริ่มวิดีโอใหม่ ป้องกันอาการหน่วงสะสม"""
-        self.track_history.clear()
-        self.fight_cooldown.clear()
-        self._last_results = None
-        self._last_fight_events = []
-        self._frame_count = 0
-        if torch.cuda.is_available():
-            torch.cuda.empty_cache()
-        logger.info(f"[{self.camera_id}] 🔄 State reset for new stream")
 
     def reload_model(self, new_model_path: str):
         """Hot-swap โมเดล โดยไม่ต้องรีสตาร์ท"""
@@ -96,24 +81,11 @@ class FightDetectionEngine:
         ประมวลผล 1 เฟรม
         Returns: list of fight events (empty if no fight detected)
         """
-        self._frame_count += 1
         h, w = frame.shape[:2]
-
-        # Use torch.inference_mode() with conf=0.10 and iou=0.50 to capture all persons reliably
-        with torch.inference_mode():
-            results = self.yolo.track(
-                frame,
-                tracker="bytetrack.yaml",
-                persist=True,
-                verbose=False,
-                imgsz=640,
-                conf=0.10,
-                iou=0.50
-            )[0]
+        results = self.yolo.track(frame, tracker="bytetrack.yaml", persist=True, verbose=False)[0]
         self._last_results = results
 
         if results.boxes is None or results.boxes.id is None:
-            self._last_fight_events = []
             return []
 
         boxes = results.boxes.xyxy.cpu().numpy()
@@ -123,7 +95,7 @@ class FightDetectionEngine:
         # อัปเดต track history (Normalized coordinates)
         norm_factor = np.array([w, h], dtype=np.float32)
         for box, tid, kp in zip(boxes, track_ids, keypoints_data):
-            centroid = self._get_centroid(kp) / norm_factor
+            centroid = self._get_centroid(kp[:, :2]) / norm_factor
             if tid not in self.track_history:
                 self.track_history[tid] = deque(maxlen=SEQUENCE_LENGTH)
             self.track_history[tid].append(centroid)
@@ -140,27 +112,9 @@ class FightDetectionEngine:
             if self.fight_cooldown[key] <= 0:
                 del self.fight_cooldown[key]
 
-        # Cadence optimization: BiGRU inference every 2 frames maintains 100% accuracy while keeping constant 30+ FPS
-        if self._frame_count % 2 != 0:
-            return self._last_fight_events
-
-        # Pairwise fight detection (Batched for instant <0.5ms inference)
+        # Pairwise fight detection
+        fight_events = []
         active_ids = [tid for tid in track_ids if len(self.track_history.get(tid, [])) >= 16]
-        if len(active_ids) < 2:
-            self._last_fight_events = []
-            return []
-
-        # Pre-pad centroid sequences and compute individual physics once per person O(N)
-        padded_seqs = {}
-        physics_cache = {}
-        for tid in active_ids:
-            seq = self._pad_sequence(np.array(self.track_history[tid]))
-            padded_seqs[tid] = seq
-            physics_cache[tid] = self._compute_person_physics(seq)
-
-        pairs_to_eval = []
-        pair_keys = []
-        tensors = []
 
         for i in range(len(active_ids)):
             for j in range(i + 1, len(active_ids)):
@@ -171,24 +125,15 @@ class FightDetectionEngine:
                 if pair_key in self.fight_cooldown:
                     continue
 
-                feat = self._compute_pair_features(
-                    padded_seqs[id1], padded_seqs[id2],
-                    physics_cache[id1], physics_cache[id2]
-                )
-                tensors.append(feat)
-                pairs_to_eval.append((id1, id2))
-                pair_keys.append(pair_key)
+                seq1 = self._pad_sequence(np.array(self.track_history[id1]))
+                seq2 = self._pad_sequence(np.array(self.track_history[id2]))
+                tensor = self._compute_features(seq1, seq2)
+                try:
+                    pred_val = self.fight_model(tensor, training=False)
+                    prob = float(pred_val[0][0])
+                except Exception:
+                    prob = float(self.fight_model.predict(tensor, verbose=0)[0][0])
 
-        fight_events = []
-        if tensors:
-            batch_tensor = np.stack(tensors, axis=0)  # (N, 64, 9)
-            try:
-                preds = self.fight_model(batch_tensor, training=False).numpy()
-            except Exception:
-                preds = self.fight_model.predict(batch_tensor, verbose=0)
-
-            for (id1, id2), pair_key, pred in zip(pairs_to_eval, pair_keys, preds):
-                prob = float(pred[0])
                 if prob > self.conf_threshold:
                     fight_events.append({
                         "track_ids": [id1, id2],
@@ -197,16 +142,15 @@ class FightDetectionEngine:
                     })
                     self.fight_cooldown[pair_key] = 30  # 30 frame cooldown
 
-        self._last_fight_events = fight_events
         return fight_events
 
     def annotate_frame(self, frame: np.ndarray, fight_events: list[dict], results=None) -> np.ndarray:
-        """วาด bounding box, Track ID, Keypoints และ status บนเฟรม"""
+        """วาด bounding box และ status บนเฟรม (ใช้ผลลัพธ์ YOLO ล่าสุดโดยไม่รันซ้ำ)"""
         if results is None:
             results = self._last_results
 
         if results is not None:
-            annotated = results.plot(boxes=True, conf=False, labels=True, kpt_radius=4, line_width=2)
+            annotated = results.plot()
         else:
             annotated = frame.copy()
 
@@ -223,7 +167,7 @@ class FightDetectionEngine:
         status = f"FIGHT: {fight_count} | Model: {self.model_name[:30]}"
         cv2.putText(annotated, status, (10, 30), cv2.FONT_HERSHEY_SIMPLEX, 0.7, color, 2)
 
-        # Draw clear Track IDs and Fight connection lines
+        # Fight pair lines
         if results is not None and results.boxes is not None and results.boxes.id is not None:
             boxes = results.boxes.xyxy.cpu().numpy()
             track_ids = results.boxes.id.int().cpu().numpy()
@@ -232,15 +176,6 @@ class FightDetectionEngine:
                 cx = int((box[0] + box[2]) / 2)
                 cy = int((box[1] + box[3]) / 2)
                 centers[int(tid)] = (cx, cy)
-
-                # Draw crisp Track ID tag over each person
-                bx, by = int(box[0]), int(box[1])
-                tag = f"#{tid}"
-                is_fight = int(tid) in fight_ids
-                bg_color = (0, 0, 220) if is_fight else (220, 100, 0)
-                (tw, th), _ = cv2.getTextSize(tag, cv2.FONT_HERSHEY_SIMPLEX, 0.6, 2)
-                cv2.rectangle(annotated, (bx, max(0, by - th - 8)), (bx + tw + 10, max(0, by)), bg_color, -1)
-                cv2.putText(annotated, tag, (bx + 5, max(th + 2, by - 4)), cv2.FONT_HERSHEY_SIMPLEX, 0.6, (255, 255, 255), 2)
 
             for ev in fight_events:
                 id1, id2 = ev["track_ids"]
@@ -262,45 +197,28 @@ class FightDetectionEngine:
         return padded
 
     def _get_centroid(self, pts: np.ndarray) -> np.ndarray:
-        """หาจุดศูนย์กลางลำตัวด้วยความเชื่อมั่นของ Keypoints (Torso Centroid)"""
-        if pts.shape[-1] >= 3:
-            confs = pts[:, 2]
-            coords = pts[:, :2]
-        else:
-            confs = np.ones(len(pts))
-            coords = pts
-
-        target = [5, 6, 11, 12]  # ไหล่ซ้าย/ขวา + สะโพกซ้าย/ขวา
-        valid_target = [
-            coords[i] for i in target
-            if i < len(coords) and confs[i] > 0.20 and not np.all(coords[i] == 0)
-        ]
-        if valid_target:
-            return np.mean(valid_target, axis=0)
-
-        # Fallback หาจุดข้อต่อใดๆ ที่มีความเชื่อมั่น > 0.20
-        valid_all = [
-            coords[i] for i in range(len(coords))
-            if confs[i] > 0.20 and not np.all(coords[i] == 0)
-        ]
+        target = [5, 6, 11, 12]  # ไหล่ + สะโพก
+        valid = [pts[i] for i in target if i < len(pts) and not np.all(pts[i] == 0)]
+        if valid:
+            return np.mean(valid, axis=0)
+        valid_all = pts[~np.all(pts == 0, axis=1)]
         return np.mean(valid_all, axis=0) if len(valid_all) > 0 else np.array([0.0, 0.0])
 
-    def _compute_person_physics(self, c: np.ndarray):
-        """คำนวณ physics features เดี่ยวต่อคน O(N)"""
-        diff = np.vstack([[0, 0], np.diff(c, axis=0)])
-        vel = np.linalg.norm(diff, axis=1)
-        acc = np.concatenate([[0], np.diff(vel)])
-        direction = np.arctan2(diff[:, 1], diff[:, 0])
-        return vel, acc, direction
+    def _compute_features(self, ca: np.ndarray, cb: np.ndarray) -> np.ndarray:
+        """คำนวณ 9 physics features → (1, 64, 9)"""
+        def physics(c):
+            diff = np.vstack([[0, 0], np.diff(c, axis=0)])
+            vel = np.linalg.norm(diff, axis=1)
+            acc = np.concatenate([[0], np.diff(vel)])
+            direction = np.arctan2(diff[:, 1], diff[:, 0])
+            return vel, acc, direction
 
-    def _compute_pair_features(self, ca: np.ndarray, cb: np.ndarray, pa, pb) -> np.ndarray:
-        """ประกอบ 9 physics features ระหว่างคู่ ca, cb"""
-        va, aa, da = pa
-        vb, ab, db = pb
+        va, aa, da = physics(ca)
+        vb, ab, db = physics(cb)
         dist = np.linalg.norm(ca - cb, axis=1)
         dc = np.concatenate([[0], np.diff(dist)])
-        feat = np.column_stack([va, aa, da, vb, ab, db, dist, dc, -dc])
-        return feat  # (64, 9)
+        feat = np.stack([va, aa, da, vb, ab, db, dist, dc, -dc], axis=1)
+        return np.expand_dims(feat, 0)  # (1, 64, 9)
 
     def report_event(self, fight_events: list[dict], thumbnail: np.ndarray = None):
         """ส่ง fight event ไปยัง Backend API"""
