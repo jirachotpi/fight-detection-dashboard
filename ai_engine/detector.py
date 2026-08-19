@@ -99,7 +99,7 @@ class FightDetectionEngine:
         self._frame_count += 1
         h, w = frame.shape[:2]
 
-        # Use torch.inference_mode() with conf=0.15 and iou=0.45 to capture distant and overlapping prone poses
+        # Use torch.inference_mode() with conf=0.10 and iou=0.50 to capture all persons reliably
         with torch.inference_mode():
             results = self.yolo.track(
                 frame,
@@ -107,8 +107,8 @@ class FightDetectionEngine:
                 persist=True,
                 verbose=False,
                 imgsz=640,
-                conf=0.15,
-                iou=0.45
+                conf=0.10,
+                iou=0.50
             )[0]
         self._last_results = results
 
@@ -201,12 +201,12 @@ class FightDetectionEngine:
         return fight_events
 
     def annotate_frame(self, frame: np.ndarray, fight_events: list[dict], results=None) -> np.ndarray:
-        """วาด bounding box และ status บนเฟรม (ใช้ผลลัพธ์ YOLO ล่าสุดโดยไม่รันซ้ำ)"""
+        """วาด bounding box, Track ID, Keypoints และ status บนเฟรม"""
         if results is None:
             results = self._last_results
 
         if results is not None:
-            annotated = results.plot(boxes=True, conf=False, labels=False, kpt_radius=3, line_width=2)
+            annotated = results.plot(boxes=True, conf=False, labels=True, kpt_radius=4, line_width=2)
         else:
             annotated = frame.copy()
 
@@ -223,7 +223,7 @@ class FightDetectionEngine:
         status = f"FIGHT: {fight_count} | Model: {self.model_name[:30]}"
         cv2.putText(annotated, status, (10, 30), cv2.FONT_HERSHEY_SIMPLEX, 0.7, color, 2)
 
-        # Fight pair lines
+        # Draw clear Track IDs and Fight connection lines
         if results is not None and results.boxes is not None and results.boxes.id is not None:
             boxes = results.boxes.xyxy.cpu().numpy()
             track_ids = results.boxes.id.int().cpu().numpy()
@@ -232,6 +232,15 @@ class FightDetectionEngine:
                 cx = int((box[0] + box[2]) / 2)
                 cy = int((box[1] + box[3]) / 2)
                 centers[int(tid)] = (cx, cy)
+
+                # Draw crisp Track ID tag over each person
+                bx, by = int(box[0]), int(box[1])
+                tag = f"#{tid}"
+                is_fight = int(tid) in fight_ids
+                bg_color = (0, 0, 220) if is_fight else (220, 100, 0)
+                (tw, th), _ = cv2.getTextSize(tag, cv2.FONT_HERSHEY_SIMPLEX, 0.6, 2)
+                cv2.rectangle(annotated, (bx, max(0, by - th - 8)), (bx + tw + 10, max(0, by)), bg_color, -1)
+                cv2.putText(annotated, tag, (bx + 5, max(th + 2, by - 4)), cv2.FONT_HERSHEY_SIMPLEX, 0.6, (255, 255, 255), 2)
 
             for ev in fight_events:
                 id1, id2 = ev["track_ids"]

@@ -73,11 +73,11 @@ async def generate_video_stream(video_path: str, model_path: str = None, thresho
             frame_count += 1
             target_time = start_wall_time + (frame_count * frame_delay)
 
-            # Optimize resolution for streaming if input is high-res (e.g. 1080p/4K)
+            # Preserve HD resolution (1280px) so YOLO easily detects small and shirtless people in high detail
             h, w = frame.shape[:2]
-            if w > 960:
-                scale = 960.0 / w
-                proc_frame = cv2.resize(frame, (960, int(h * scale)), interpolation=cv2.INTER_AREA)
+            if w > 1280:
+                scale = 1280.0 / w
+                proc_frame = cv2.resize(frame, (1280, int(h * scale)), interpolation=cv2.INTER_AREA)
             else:
                 proc_frame = frame
 
