@@ -54,6 +54,7 @@ async def generate_video_stream(video_path: str, model_path: str = None, thresho
         fps = 30.0
     frame_delay = 1.0 / fps
 
+    engine.reset_state()
     start_wall_time = time.monotonic()
     frame_count = 0
 
