@@ -1,9 +1,22 @@
 """
 infer_file.py — รัน fight detection บน video file (สำหรับ Test Video upload)
 """
+import sys
+
+def _get_int_max_str_digits() -> int:
+    return 4300
+
+def _set_int_max_str_digits(maxdigits: int) -> None:
+    pass
+
+if not hasattr(sys, 'get_int_max_str_digits'):
+    sys.get_int_max_str_digits = _get_int_max_str_digits
+
+if not hasattr(sys, 'set_int_max_str_digits'):
+    sys.set_int_max_str_digits = _set_int_max_str_digits
+
 import argparse
 import json
-import sys
 import os
 
 os.environ["TF_CPP_MIN_LOG_LEVEL"] = "3"

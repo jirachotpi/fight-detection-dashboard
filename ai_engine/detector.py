@@ -1,7 +1,17 @@
-"""
-Fight Detection Engine
-รองรับกล้องหลายประเภท: RTSP, HTTP stream, Webcam, Video file
-"""
+import sys
+
+def _get_int_max_str_digits() -> int:
+    return 4300
+
+def _set_int_max_str_digits(maxdigits: int) -> None:
+    pass
+
+if not hasattr(sys, 'get_int_max_str_digits'):
+    sys.get_int_max_str_digits = _get_int_max_str_digits
+
+if not hasattr(sys, 'set_int_max_str_digits'):
+    sys.set_int_max_str_digits = _set_int_max_str_digits
+
 import numpy as np
 import cv2
 import json
