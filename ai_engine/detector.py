@@ -290,6 +290,14 @@ class FightDetectionEngine:
         padded = np.vstack([np.repeat(first_elem, pad_size, axis=0), seq])
         return padded
 
+    def _pad_kp_sequence(self, seq: np.ndarray, target_length: int = 24) -> np.ndarray:
+        if len(seq) >= target_length:
+            return seq[-target_length:]
+        pad_size = target_length - len(seq)
+        first_elem = seq[0:1]
+        padded = np.vstack([np.repeat(first_elem, pad_size, axis=0), seq])
+        return padded
+
     def _get_centroid(self, pts: np.ndarray) -> np.ndarray:
         target = [5, 6, 11, 12]  # ไหล่ + สะโพก
         valid = [pts[i] for i in target if i < len(pts) and not np.all(pts[i] == 0)]
@@ -316,6 +324,11 @@ class FightDetectionEngine:
 
     def _compute_57_features(self, kp_a: np.ndarray, kp_b: np.ndarray, ca: np.ndarray, cb: np.ndarray, target_len: int = 24) -> np.ndarray:
         """คำนวณ 57 features (Physics 6 + Relative Keypoints 51) สำหรับโมเดล PyTorch BiLSTM+Attention"""
+        kp_a = self._pad_kp_sequence(kp_a, target_len)
+        kp_b = self._pad_kp_sequence(kp_b, target_len)
+        ca = self._pad_sequence(ca, target_len)
+        cb = self._pad_sequence(cb, target_len)
+
         diff_a = np.vstack([[0, 0], np.diff(ca, axis=0)])
         va = np.linalg.norm(diff_a, axis=1)
         aa = np.concatenate([[0], np.diff(va)])
@@ -329,16 +342,11 @@ class FightDetectionEngine:
         
         physics_6 = np.column_stack([va, aa, vb, ab, dist, approach])
         
-        kp_diff = (kp_b[:, :, :2] - kp_a[:, :, :2]).reshape(len(kp_a), 34)
+        kp_diff = (kp_b[:, :, :2] - kp_a[:, :, :2]).reshape(target_len, 34)
         kp_conf = (kp_a[:, :, 2] * kp_b[:, :, 2])
         
         feat_57 = np.hstack([physics_6, kp_diff, kp_conf])
-        
-        if len(feat_57) >= target_len:
-            return feat_57[-target_len:]
-        pad_len = target_len - len(feat_57)
-        first = feat_57[0:1]
-        return np.vstack([np.repeat(first, pad_len, axis=0), feat_57])
+        return feat_57
 
     def report_event(self, fight_events: list[dict], thumbnail: np.ndarray = None):
         """ส่ง fight event ไปยัง Backend API"""
