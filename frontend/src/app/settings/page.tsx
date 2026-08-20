@@ -27,7 +27,7 @@ export default function SettingsPage() {
 
   // Form states
   const [displayName, setDisplayName] = useState("");
-  const [architecture, setArchitecture] = useState<"BiGRU" | "BiLSTM" | "Transformer">("BiGRU");
+  const [architecture, setArchitecture] = useState<string>("BiGRU");
   const [accuracy, setAccuracy] = useState("");
   const [file, setFile] = useState<File | null>(null);
 
@@ -232,11 +232,12 @@ export default function SettingsPage() {
               <label className="block text-xs font-medium text-slate-700 dark:text-zinc-300 mb-1">สถาปัตยกรรม (Architecture)</label>
               <select
                 value={architecture}
-                onChange={(e) => setArchitecture(e.target.value as "BiGRU" | "BiLSTM" | "Transformer")}
+                onChange={(e) => setArchitecture(e.target.value as "BiGRU" | "BiLSTM" | "BiLSTM-Attn" | "Transformer")}
                 className="w-full bg-slate-50 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 text-slate-900 dark:text-white rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-red-500/50"
               >
-                <option value="BiGRU">BiGRU (แนะนำ)</option>
-                <option value="BiLSTM">BiLSTM</option>
+                <option value="BiGRU">BiGRU (Keras)</option>
+                <option value="BiLSTM">BiLSTM (Keras)</option>
+                <option value="BiLSTM-Attn">BiLSTM + Attention (PyTorch)</option>
                 <option value="Transformer">Transformer</option>
               </select>
             </div>
@@ -258,11 +259,11 @@ export default function SettingsPage() {
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-slate-700 dark:text-zinc-300 mb-1">เลือกไฟล์โมเดล (.keras) *</label>
+              <label className="block text-xs font-medium text-slate-700 dark:text-zinc-300 mb-1">เลือกไฟล์โมเดล (.keras, .h5, .pt, .pth) *</label>
               <input
                 type="file"
                 required
-                accept=".keras"
+                accept=".keras,.h5,.pt,.pth"
                 onChange={(e) => setFile(e.target.files?.[0] || null)}
                 className="w-full text-xs text-slate-600 dark:text-zinc-400 file:mr-3 file:py-1.5 file:px-3 file:rounded-xl file:border-0 file:text-xs file:font-semibold file:bg-slate-100 dark:file:bg-zinc-900 file:text-slate-700 dark:file:text-zinc-200 hover:file:bg-slate-200 dark:hover:file:bg-zinc-800 cursor-pointer"
               />

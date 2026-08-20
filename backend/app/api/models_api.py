@@ -56,8 +56,9 @@ async def upload_model(
     recall_fight: float = Form(default=None),
     current_user: dict = Depends(get_current_user)
 ):
-    if not file.filename.endswith(".keras") and not file.filename.endswith(".h5"):
-        raise HTTPException(status_code=400, detail="Only .keras or .h5 files are supported")
+    allowed_exts = (".keras", ".h5", ".pt", ".pth")
+    if not any(file.filename.endswith(ext) for ext in allowed_exts):
+        raise HTTPException(status_code=400, detail="Only .keras, .h5, .pt, or .pth files are supported")
 
     os.makedirs(MODELS_DIR, exist_ok=True)
     safe_filename = f"model_{uuid.uuid4().hex[:8]}_{file.filename}"
@@ -68,11 +69,16 @@ async def upload_model(
         await f.write(content)
 
     file_size_mb = round(len(content) / (1024 * 1024), 2)
+    is_pytorch = file.filename.endswith(".pt") or file.filename.endswith(".pth")
+    seq_len = 24 if is_pytorch else 64
+    num_feats = 57 if is_pytorch else 9
+    arch_default = "BiLSTM-Attn" if is_pytorch else architecture
+
     db = get_db()
     doc = {
         "filename": safe_filename,
         "display_name": display_name,
-        "architecture": architecture,
+        "architecture": arch_default,
         "metrics": {
             "accuracy": accuracy,
             "f1_fight": f1_fight,
@@ -80,8 +86,8 @@ async def upload_model(
             "recall_fight": recall_fight
         },
         "is_active": False,
-        "sequence_length": 64,
-        "num_features": 9,
+        "sequence_length": seq_len,
+        "num_features": num_feats,
         "file_size_mb": file_size_mb,
         "uploaded_at": datetime.now(timezone.utc),
         "uploaded_by": current_user.get("username", "admin")

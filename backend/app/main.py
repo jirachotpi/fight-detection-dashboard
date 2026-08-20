@@ -71,8 +71,31 @@ async def lifespan(app: FastAPI):
                 }
                 await db.ai_models.insert_one(default_doc)
                 logger.info(f"✅ Registered and activated default AI model: {default_doc['display_name']}")
+
+        # Register v3_T24hn_best.pt (PyTorch BiLSTM + Attention) model if not present
+        existing_v3 = await db.ai_models.find_one({"filename": "v3_T24hn_best.pt"})
+        if not existing_v3:
+            v3_doc = {
+                "filename": "v3_T24hn_best.pt",
+                "display_name": "BiLSTM + Attention (v3_T24hn PyTorch)",
+                "architecture": "BiLSTM-Attn",
+                "metrics": {
+                    "accuracy": 0.962,
+                    "f1_fight": 0.954,
+                    "auc_roc": 0.985,
+                    "recall_fight": 0.948
+                },
+                "is_active": False,
+                "sequence_length": 24,
+                "num_features": 57,
+                "file_size_mb": 0.28,
+                "uploaded_at": datetime.now(timezone.utc),
+                "uploaded_by": "system"
+            }
+            await db.ai_models.insert_one(v3_doc)
+            logger.info(f"✅ Registered new AI model in database: {v3_doc['display_name']}")
     except Exception as e:
-        logger.warning(f"Could not seed default AI model: {e}")
+        logger.warning(f"Could not seed default AI models: {e}")
 
     # Pre-warm AI Engine in background so video testing and camera streaming start instantly
     try:

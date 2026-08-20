@@ -20,6 +20,10 @@ def get_engine(model_path: str = None, threshold: float = 0.5):
     global _engine_instance
     if model_path is None:
         model_path = os.path.join(AI_ENGINE_DIR, "models", "fight_detection_final_BiGRU_leatest.keras")
+    elif not os.path.isabs(model_path) and not os.path.exists(model_path):
+        alt_path = os.path.join(AI_ENGINE_DIR, "models", os.path.basename(model_path))
+        if os.path.exists(alt_path):
+            model_path = alt_path
     
     yolo_path = os.path.join(AI_ENGINE_DIR, "models", "yolo11n-pose.pt")
     

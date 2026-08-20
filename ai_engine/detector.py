@@ -26,10 +26,47 @@ try:
 except Exception:
     pass
 
+import torch
+import torch.nn as nn
+import torch.nn.functional as F
+
+class Attention(nn.Module):
+    def __init__(self, hidden_dim):
+        super().__init__()
+        self.w = nn.Linear(hidden_dim, 1)
+
+    def forward(self, rnn_out):
+        scores = self.w(rnn_out)  # (B, T, 1)
+        weights = F.softmax(scores, dim=1)  # (B, T, 1)
+        context = torch.sum(weights * rnn_out, dim=1)  # (B, hidden_dim)
+        return context, weights
+
+class FightBiLSTMWithAttention(nn.Module):
+    def __init__(self, input_dim=57, hidden_dim=64, num_classes=2):
+        super().__init__()
+        self.rnn = nn.LSTM(
+            input_size=input_dim,
+            hidden_size=hidden_dim,
+            batch_first=True,
+            bidirectional=True
+        )
+        self.attn = Attention(hidden_dim * 2)
+        self.head = nn.Sequential(
+            nn.Linear(hidden_dim * 2, 64),
+            nn.ReLU(),
+            nn.Dropout(0.3),
+            nn.Linear(64, num_classes)
+        )
+
+    def forward(self, x):
+        rnn_out, _ = self.rnn(x)  # (B, T, 128)
+        context, _ = self.attn(rnn_out)  # (B, 128)
+        logits = self.head(context)  # (B, 2)
+        return logits
 
 class FightDetectionEngine:
     """
-    Core engine: YOLO pose estimation + BiGRU fight detection
+    Core engine: YOLO pose estimation + (BiGRU / BiLSTM-Attention) fight detection
     """
 
     def __init__(
@@ -49,6 +86,7 @@ class FightDetectionEngine:
         self.api_key = api_key
 
         self.track_history: dict[int, deque] = {}
+        self.kp_history: dict[int, deque] = {}
         self.fight_cooldown: dict[str, int] = {}  # pair → frames remaining debounce
         self._last_results = None
 
@@ -56,25 +94,49 @@ class FightDetectionEngine:
         from ultralytics import YOLO
         self.yolo = YOLO(yolo_model_path)
 
-        logger.info(f"[{camera_id}] Loading BiGRU model: {model_path}")
-        import tensorflow as tf
-        self.fight_model = tf.keras.models.load_model(model_path)
-        self.model_name = os.path.basename(model_path)
+        self._load_fight_model(model_path)
         logger.info(f"[{camera_id}] ✅ Engine ready")
+
+    def _load_fight_model(self, model_path: str):
+        self.model_path = model_path
+        self.model_name = os.path.basename(model_path)
+        if model_path.endswith(".pt") or model_path.endswith(".pth"):
+            self.is_pytorch = True
+            self.sequence_length = 24
+            logger.info(f"[{self.camera_id}] Loading PyTorch BiLSTM+Attention model: {model_path}")
+            device = "cuda" if torch.cuda.is_available() else "cpu"
+            self.device = torch.device(device)
+            self.fight_model = FightBiLSTMWithAttention(input_dim=57, hidden_dim=64, num_classes=2).to(self.device)
+            state_dict = torch.load(model_path, map_location=self.device, weights_only=False)
+            if "model" in state_dict and isinstance(state_dict["model"], dict):
+                state_dict = state_dict["model"]
+            self.fight_model.load_state_dict(state_dict, strict=False)
+            self.fight_model.eval()
+        else:
+            self.is_pytorch = False
+            self.sequence_length = SEQUENCE_LENGTH
+            logger.info(f"[{self.camera_id}] Loading Keras model: {model_path}")
+            import tensorflow as tf
+            self.fight_model = tf.keras.models.load_model(model_path)
 
     def reload_model(self, new_model_path: str):
         """Hot-swap โมเดล โดยไม่ต้องรีสตาร์ท"""
-        import tensorflow as tf
         import gc
         logger.info(f"[{self.camera_id}] Reloading model: {new_model_path}")
-        # H-08 Fix: ล้าง GPU VRAM ของโมเดลเก่าอย่างสมบูรณ์
         del self.fight_model
         gc.collect()
-        tf.keras.backend.clear_session()
-        self.fight_model = tf.keras.models.load_model(new_model_path)
-        self.model_path = new_model_path
-        self.model_name = os.path.basename(new_model_path)
+        if not (new_model_path.endswith(".pt") or new_model_path.endswith(".pth")):
+            import tensorflow as tf
+            tf.keras.backend.clear_session()
+        self._load_fight_model(new_model_path)
         logger.info(f"[{self.camera_id}] ✅ Model reloaded")
+
+    def reset_state(self):
+        """ล้างประวัติ track เพื่อความสดใหม่ของวิดีโอ"""
+        self.track_history.clear()
+        self.kp_history.clear()
+        self.fight_cooldown.clear()
+        self._last_results = None
 
     def process_frame(self, frame: np.ndarray) -> list[dict]:
         """
@@ -82,7 +144,8 @@ class FightDetectionEngine:
         Returns: list of fight events (empty if no fight detected)
         """
         h, w = frame.shape[:2]
-        results = self.yolo.track(frame, tracker="bytetrack.yaml", persist=True, verbose=False)[0]
+        with torch.inference_mode():
+            results = self.yolo.track(frame, tracker="bytetrack.yaml", persist=True, verbose=False)[0]
         self._last_results = results
 
         if results.boxes is None or results.boxes.id is None:
@@ -92,19 +155,28 @@ class FightDetectionEngine:
         track_ids = results.boxes.id.int().cpu().numpy()
         keypoints_data = results.keypoints.data.cpu().numpy()  # (N, 17, 3)
 
-        # อัปเดต track history (Normalized coordinates)
+        # อัปเดต track history และ keypoints (Normalized coordinates)
         norm_factor = np.array([w, h], dtype=np.float32)
+        norm_kp_factor = np.array([w, h, 1.0], dtype=np.float32)
+        
         for box, tid, kp in zip(boxes, track_ids, keypoints_data):
             centroid = self._get_centroid(kp[:, :2]) / norm_factor
+            norm_kp = kp / norm_kp_factor
+            
             if tid not in self.track_history:
-                self.track_history[tid] = deque(maxlen=SEQUENCE_LENGTH)
+                self.track_history[tid] = deque(maxlen=self.sequence_length)
+                self.kp_history[tid] = deque(maxlen=self.sequence_length)
+                
             self.track_history[tid].append(centroid)
+            self.kp_history[tid].append(norm_kp)
 
         # C-03 Fix: ลบ stale track IDs ที่ไม่อยู่ในเฟรมปัจจุบัน เพื่อป้องกัน Memory Leak
         current_ids = set(track_ids)
         stale_ids = [tid for tid in self.track_history if tid not in current_ids]
         for tid in stale_ids:
             del self.track_history[tid]
+            if tid in self.kp_history:
+                del self.kp_history[tid]
 
         # ลด cooldown
         for key in list(self.fight_cooldown.keys()):
@@ -114,7 +186,8 @@ class FightDetectionEngine:
 
         # Pairwise fight detection
         fight_events = []
-        active_ids = [tid for tid in track_ids if len(self.track_history.get(tid, [])) >= 16]
+        min_frames = 12 if self.is_pytorch else 16
+        active_ids = [tid for tid in track_ids if len(self.track_history.get(tid, [])) >= min_frames]
 
         for i in range(len(active_ids)):
             for j in range(i + 1, len(active_ids)):
@@ -125,14 +198,25 @@ class FightDetectionEngine:
                 if pair_key in self.fight_cooldown:
                     continue
 
-                seq1 = self._pad_sequence(np.array(self.track_history[id1]))
-                seq2 = self._pad_sequence(np.array(self.track_history[id2]))
-                tensor = self._compute_features(seq1, seq2)
-                try:
-                    pred_val = self.fight_model(tensor, training=False)
-                    prob = float(pred_val[0][0])
-                except Exception:
-                    prob = float(self.fight_model.predict(tensor, verbose=0)[0][0])
+                if self.is_pytorch:
+                    kp_seq_a = np.array(self.kp_history[id1])
+                    kp_seq_b = np.array(self.kp_history[id2])
+                    ca = np.array(self.track_history[id1])
+                    cb = np.array(self.track_history[id2])
+                    feat = self._compute_57_features(kp_seq_a, kp_seq_b, ca, cb, target_len=self.sequence_length)
+                    tensor_in = torch.tensor(feat, dtype=torch.float32, device=self.device).unsqueeze(0)
+                    with torch.inference_mode():
+                        logits = self.fight_model(tensor_in)
+                        prob = float(F.softmax(logits, dim=-1)[0, 1])
+                else:
+                    seq1 = self._pad_sequence(np.array(self.track_history[id1]))
+                    seq2 = self._pad_sequence(np.array(self.track_history[id2]))
+                    tensor = self._compute_features(seq1, seq2)
+                    try:
+                        pred_val = self.fight_model(tensor, training=False)
+                        prob = float(pred_val[0][0])
+                    except Exception:
+                        prob = float(self.fight_model.predict(tensor, verbose=0)[0][0])
 
                 if prob > self.conf_threshold:
                     fight_events.append({
@@ -205,7 +289,7 @@ class FightDetectionEngine:
         return np.mean(valid_all, axis=0) if len(valid_all) > 0 else np.array([0.0, 0.0])
 
     def _compute_features(self, ca: np.ndarray, cb: np.ndarray) -> np.ndarray:
-        """คำนวณ 9 physics features → (1, 64, 9)"""
+        """คำนวณ 9 physics features → (1, 64, 9) สำหรับโมเดล Keras BiGRU"""
         def physics(c):
             diff = np.vstack([[0, 0], np.diff(c, axis=0)])
             vel = np.linalg.norm(diff, axis=1)
@@ -219,6 +303,32 @@ class FightDetectionEngine:
         dc = np.concatenate([[0], np.diff(dist)])
         feat = np.stack([va, aa, da, vb, ab, db, dist, dc, -dc], axis=1)
         return np.expand_dims(feat, 0)  # (1, 64, 9)
+
+    def _compute_57_features(self, kp_a: np.ndarray, kp_b: np.ndarray, ca: np.ndarray, cb: np.ndarray, target_len: int = 24) -> np.ndarray:
+        """คำนวณ 57 features (Physics 6 + Relative Keypoints 51) สำหรับโมเดล PyTorch BiLSTM+Attention"""
+        diff_a = np.vstack([[0, 0], np.diff(ca, axis=0)])
+        va = np.linalg.norm(diff_a, axis=1)
+        aa = np.concatenate([[0], np.diff(va)])
+        
+        diff_b = np.vstack([[0, 0], np.diff(cb, axis=0)])
+        vb = np.linalg.norm(diff_b, axis=1)
+        ab = np.concatenate([[0], np.diff(vb)])
+        
+        dist = np.linalg.norm(ca - cb, axis=1)
+        approach = -np.concatenate([[0], np.diff(dist)])
+        
+        physics_6 = np.column_stack([va, aa, vb, ab, dist, approach])
+        
+        kp_diff = (kp_b[:, :, :2] - kp_a[:, :, :2]).reshape(len(kp_a), 34)
+        kp_conf = (kp_a[:, :, 2] * kp_b[:, :, 2])
+        
+        feat_57 = np.hstack([physics_6, kp_diff, kp_conf])
+        
+        if len(feat_57) >= target_len:
+            return feat_57[-target_len:]
+        pad_len = target_len - len(feat_57)
+        first = feat_57[0:1]
+        return np.vstack([np.repeat(first, pad_len, axis=0), feat_57])
 
     def report_event(self, fight_events: list[dict], thumbnail: np.ndarray = None):
         """ส่ง fight event ไปยัง Backend API"""
