@@ -57,34 +57,36 @@ async def lifespan(app: FastAPI):
         })
         logger.info("Default admin user created (admin / admin1234) — CHANGE PASSWORD IMMEDIATELY!")
 
-    # Ensure default AI Model is registered and active in MongoDB
+    # Ensure default BiGRU AI Model is registered and active in MongoDB
     try:
-        active_model = await db.ai_models.find_one({"is_active": True})
-        if not active_model:
-            existing = await db.ai_models.find_one({"filename": "fight_detection_final_BiGRU_leatest.keras"})
-            if existing:
-                await db.ai_models.update_one({"_id": existing["_id"]}, {"$set": {"is_active": True}})
-                logger.info(f"✅ Activated existing AI model: {existing.get('display_name')}")
-            else:
-                default_doc = {
-                    "filename": "fight_detection_final_BiGRU_leatest.keras",
-                    "display_name": "BiGRU Fight Detection (Default Active)",
-                    "architecture": "BiGRU",
-                    "metrics": {
-                        "accuracy": 0.945,
-                        "f1_fight": 0.932,
-                        "auc_roc": 0.978,
-                        "recall_fight": 0.925
-                    },
-                    "is_active": True,
-                    "sequence_length": 64,
-                    "num_features": 9,
-                    "file_size_mb": 1.31,
-                    "uploaded_at": datetime.now(timezone.utc),
-                    "uploaded_by": "system"
-                }
-                await db.ai_models.insert_one(default_doc)
-                logger.info(f"✅ Registered and activated default AI model: {default_doc['display_name']}")
+        await db.ai_models.update_many(
+            {"filename": {"$ne": "fight_detection_final_BiGRU_leatest.keras"}},
+            {"$set": {"is_active": False}}
+        )
+        bigru = await db.ai_models.find_one({"filename": "fight_detection_final_BiGRU_leatest.keras"})
+        if bigru:
+            await db.ai_models.update_one({"_id": bigru["_id"]}, {"$set": {"is_active": True}})
+            logger.info(f"✅ Activated BiGRU AI model: {bigru.get('display_name')}")
+        else:
+            default_doc = {
+                "filename": "fight_detection_final_BiGRU_leatest.keras",
+                "display_name": "BiGRU Fight Detection (Default Active)",
+                "architecture": "BiGRU",
+                "metrics": {
+                    "accuracy": 0.945,
+                    "f1_fight": 0.932,
+                    "auc_roc": 0.978,
+                    "recall_fight": 0.925
+                },
+                "is_active": True,
+                "sequence_length": 64,
+                "num_features": 9,
+                "file_size_mb": 1.31,
+                "uploaded_at": datetime.now(timezone.utc),
+                "uploaded_by": "system"
+            }
+            await db.ai_models.insert_one(default_doc)
+            logger.info(f"✅ Registered and activated default BiGRU AI model: {default_doc['display_name']}")
 
         # Register v3_T24hn_best.pt (PyTorch BiLSTM + Attention) model if not present
         existing_v3 = await db.ai_models.find_one({"filename": "v3_T24hn_best.pt"})

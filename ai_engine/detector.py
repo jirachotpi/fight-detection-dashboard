@@ -208,6 +208,12 @@ class FightDetectionEngine:
                 if pair_key in self.fight_cooldown:
                     continue
 
+                # Performance Optimization: ข้ามคู่ที่อยู่ห่างกันเกินไปในจอ (ระยะห่าง > 0.50) ไม่ต้องเสียเวลารัน AI
+                ca_last = self.track_history[id1][-1]
+                cb_last = self.track_history[id2][-1]
+                if np.linalg.norm(ca_last - cb_last) > 0.50:
+                    continue
+
                 if self.is_pytorch:
                     kp_seq_a = np.array(self.kp_history[id1])
                     kp_seq_b = np.array(self.kp_history[id2])

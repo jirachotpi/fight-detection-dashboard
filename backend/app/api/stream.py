@@ -46,8 +46,31 @@ def get_engine(model_path: str = None, threshold: float = 0.5):
 
 import asyncio
 
+def _process_and_encode_frame(engine, frame: np.ndarray) -> bytes:
+    """ประมวลผล AI และย่อภาพเพื่อการสตรีมแบบความเร็วสูง ไม่กระตุก"""
+    fight_events = engine.process_frame(frame)
+    annotated = engine.annotate_frame(frame, fight_events)
+
+    # ย่อภาพลงสำหรับ Live Preview บนเว็บ (ถ้าเกิน 1280px) เพื่อลด Payload และเพิ่ม FPS
+    h, w = annotated.shape[:2]
+    if w > 1280:
+        new_w = 1280
+        new_h = int(h * (1280 / w))
+        annotated = cv2.resize(annotated, (new_w, new_h), interpolation=cv2.INTER_LINEAR)
+
+    # บีบอัด JPEG ที่ Quality 75 (ภาพคมชัด + ขนาดเล็กเพียง ~35KB ส่งข้อมูลลื่นไหล)
+    _, buffer = cv2.imencode(".jpg", annotated, [cv2.IMWRITE_JPEG_QUALITY, 75])
+    return buffer.tobytes()
+
+
 async def generate_video_stream(video_path: str, model_path: str = None, threshold: float = 0.5):
+    # กำหนดให้ใช้ BiGRU เป็นค่าเริ่มต้น
+    if model_path is None or "v3" in str(model_path):
+        model_path = os.path.join(AI_ENGINE_DIR, "models", "fight_detection_final_BiGRU_leatest.keras")
+
     engine = get_engine(model_path, threshold)
+    engine.reset_state()
+
     cap = cv2.VideoCapture(video_path)
     if not cap.isOpened():
         logger.error(f"Cannot open video for stream: {video_path}")
@@ -63,11 +86,8 @@ async def generate_video_stream(video_path: str, model_path: str = None, thresho
             if not ret:
                 break
 
-            fight_events = engine.process_frame(frame)
-            annotated = engine.annotate_frame(frame, fight_events)
-
-            _, buffer = cv2.imencode(".jpg", annotated, [cv2.IMWRITE_JPEG_QUALITY, 80])
-            frame_bytes = buffer.tobytes()
+            # รัน AI และ JPEG Encoding แยก Thread ไม่บล็อก Event Loop
+            frame_bytes = await asyncio.to_thread(_process_and_encode_frame, engine, frame)
 
             yield (b"--frame\r\n"
                    b"Content-Type: image/jpeg\r\n\r\n" + frame_bytes + b"\r\n")
