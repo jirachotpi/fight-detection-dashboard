@@ -367,7 +367,7 @@ export default function TestPage() {
               </span>
               {activeModel && (
                 <span className="text-[11px] text-emerald-600 dark:text-emerald-400 font-mono">
-                  🟢 Default Active: {activeModel.display_name}
+                  [Active] {activeModel.display_name}
                 </span>
               )}
             </label>
@@ -378,7 +378,7 @@ export default function TestPage() {
             >
               {models.map(m => (
                 <option key={m.id} value={m.id}>
-                  {m.display_name} — {m.architecture} {m.is_active ? "(🟢 เปิดใช้งานอยู่ในระบบ)" : ""} ({m.filename})
+                  {m.display_name} — {m.architecture} {m.is_active ? "[Active ในระบบ]" : ""} ({m.filename})
                 </option>
               ))}
             </select>
