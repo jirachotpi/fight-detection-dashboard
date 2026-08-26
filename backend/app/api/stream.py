@@ -75,7 +75,7 @@ def _process_and_encode_frame(engine, frame: np.ndarray, is_yolo_only: bool = Fa
     if is_yolo_only:
         with torch.inference_mode():
             results = engine.yolo.track(process_frame, tracker="bytetrack.yaml", persist=True, verbose=False, imgsz=480)[0]
-        annotated = results.plot() if results is not None else process_frame.copy()
+        annotated = engine.annotate_frame(process_frame, [], results)
     else:
         fight_events = engine.process_frame(process_frame)
         annotated = engine.annotate_frame(process_frame, fight_events)
