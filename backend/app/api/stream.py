@@ -28,11 +28,11 @@ AI_ENGINE_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".
 if AI_ENGINE_DIR not in sys.path:
     sys.path.insert(0, AI_ENGINE_DIR)
 
-_engine_instance = None
+_engines_cache = {}
 
 
 def get_engine(model_path: str = None, threshold: float = 0.5):
-    global _engine_instance
+    global _engines_cache
     if model_path is None:
         model_path = os.path.join(AI_ENGINE_DIR, "models", "fight_detection_final_BiGRU_leatest.keras")
     elif not os.path.isabs(model_path) and not os.path.exists(model_path):
@@ -42,9 +42,9 @@ def get_engine(model_path: str = None, threshold: float = 0.5):
     
     yolo_path = os.path.join(AI_ENGINE_DIR, "models", "yolo11n-pose.pt")
     
-    if _engine_instance is None or getattr(_engine_instance, "model_path", None) != model_path:
+    if model_path not in _engines_cache:
         from detector import FightDetectionEngine
-        _engine_instance = FightDetectionEngine(
+        engine = FightDetectionEngine(
             camera_id="live_stream",
             model_path=model_path,
             yolo_model_path=yolo_path,
@@ -52,9 +52,24 @@ def get_engine(model_path: str = None, threshold: float = 0.5):
             api_url="",
             api_key=""
         )
-    else:
-        _engine_instance.conf_threshold = threshold
-    return _engine_instance
+        # Pre-warm AIทันที เพื่อให้เฟรมแรกส่งถึงหน้าเว็บได้ในเสี้ยววินาที (Instant First Frame)
+        try:
+            dummy_frame = np.zeros((480, 480, 3), dtype=np.uint8)
+            engine.yolo.track(dummy_frame, tracker="bytetrack.yaml", persist=True, verbose=False)
+            if hasattr(engine, "fight_model") and engine.fight_model is not None:
+                if getattr(engine, "is_pytorch", False):
+                    with torch.inference_mode():
+                        engine.fight_model(torch.zeros((1, 24, 57), dtype=torch.float32, device="cuda"))
+                else:
+                    engine.fight_model(np.zeros((1, 64, 9), dtype=np.float32), training=False)
+        except Exception as e:
+            logger.warning(f"Engine warmup notice: {e}")
+            
+        _engines_cache[model_path] = engine
+        
+    inst = _engines_cache[model_path]
+    inst.conf_threshold = threshold
+    return inst
 
 
 

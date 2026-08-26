@@ -422,16 +422,27 @@ export default function TestPage() {
         <button
           type="submit"
           disabled={!file || loading}
-          className="w-full py-3.5 bg-gradient-to-r from-red-600 to-red-700 hover:from-red-500 hover:to-red-600 text-white font-semibold text-xs rounded-xl transition-all disabled:opacity-40 disabled:cursor-not-allowed shadow-md flex items-center justify-center gap-2"
+          className={`w-full py-3.5 font-semibold text-xs rounded-xl transition-all disabled:opacity-40 disabled:cursor-not-allowed shadow-md flex items-center justify-center gap-2 ${
+            loading
+              ? "bg-slate-700 text-white cursor-wait"
+              : (streamUrl && mode === "stream")
+              ? "bg-gradient-to-r from-emerald-600 to-teal-700 hover:from-emerald-500 hover:to-teal-600 text-white shadow-emerald-500/20 ring-2 ring-emerald-500/30"
+              : "bg-gradient-to-r from-red-600 to-red-700 hover:from-red-500 hover:to-red-600 text-white shadow-red-500/20"
+          }`}
         >
           {loading ? (
             <>
               <Loader2 className="w-4 h-4 animate-spin" />
-              <span>กำลังเตรียมความพร้อมของ AI Engine...</span>
+              <span>กำลังอัปโหลดวิดีโอและเริ่มประมวลผล AI...</span>
+            </>
+          ) : (streamUrl && mode === "stream") ? (
+            <>
+              <Radio className="w-4 h-4 animate-pulse text-emerald-200" />
+              <span>กำลังเล่นวิดีโอสด Real-Time (กดอีกครั้งเพื่อเริ่มเล่นใหม่)</span>
             </>
           ) : (
             <>
-              <Play className="w-4 h-4" />
+              <Play className="w-4 h-4 fill-current" />
               <span>{mode === "stream" ? "เริ่มเล่นวิดีโอและตรวจจับแบบ Real-Time" : "เริ่มวิเคราะห์สรุปผลทั้งวิดีโอ"}</span>
             </>
           )}
