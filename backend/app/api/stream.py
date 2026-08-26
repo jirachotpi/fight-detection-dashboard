@@ -46,10 +46,16 @@ def get_engine(model_path: str = None, threshold: float = 0.5):
 
 import asyncio
 
-def _process_and_encode_frame(engine, frame: np.ndarray) -> bytes:
+def _process_and_encode_frame(engine, frame: np.ndarray, is_yolo_only: bool = False) -> bytes:
     """ประมวลผล AI และย่อภาพเพื่อการสตรีมแบบความเร็วสูง ไม่กระตุก"""
-    fight_events = engine.process_frame(frame)
-    annotated = engine.annotate_frame(frame, fight_events)
+    if is_yolo_only:
+        # Mode 2: รันเฉพาะ YOLO Pose + Tracking (ไม่รันโมเดลต่อสู้) สำหรับทดสอบความเร็วสูงสุด
+        with torch.inference_mode():
+            results = engine.yolo.track(frame, tracker="bytetrack.yaml", persist=True, verbose=False)[0]
+        annotated = results.plot() if results is not None else frame.copy()
+    else:
+        fight_events = engine.process_frame(frame)
+        annotated = engine.annotate_frame(frame, fight_events)
 
     # ย่อภาพลงสำหรับ Live Preview บนเว็บ (ถ้าเกิน 1280px) เพื่อลด Payload และเพิ่ม FPS
     h, w = annotated.shape[:2]
@@ -64,8 +70,10 @@ def _process_and_encode_frame(engine, frame: np.ndarray) -> bytes:
 
 
 async def generate_video_stream(video_path: str, model_path: str = None, threshold: float = 0.5):
-    # กำหนดให้ใช้ BiGRU เป็นค่าเริ่มต้น
-    if model_path is None or "v3" in str(model_path):
+    is_yolo_only = (model_path == "yolo_only" or model_path == "none")
+    if is_yolo_only:
+        model_path = os.path.join(AI_ENGINE_DIR, "models", "fight_detection_final_BiGRU_leatest.keras")
+    elif model_path is None or "v3" in str(model_path):
         model_path = os.path.join(AI_ENGINE_DIR, "models", "fight_detection_final_BiGRU_leatest.keras")
 
     engine = get_engine(model_path, threshold)
@@ -87,7 +95,7 @@ async def generate_video_stream(video_path: str, model_path: str = None, thresho
                 break
 
             # รัน AI และ JPEG Encoding แยก Thread ไม่บล็อก Event Loop
-            frame_bytes = await asyncio.to_thread(_process_and_encode_frame, engine, frame)
+            frame_bytes = await asyncio.to_thread(_process_and_encode_frame, engine, frame, is_yolo_only)
 
             yield (b"--frame\r\n"
                    b"Content-Type: image/jpeg\r\n\r\n" + frame_bytes + b"\r\n")
@@ -110,7 +118,9 @@ async def stream_video(video_path: str = Query(...), model_id: str = Query(None)
         raise HTTPException(status_code=404, detail="Video file not found")
 
     model_path = None
-    if model_id:
+    if model_id == "yolo_only" or model_id == "none":
+        model_path = "yolo_only"
+    elif model_id:
         from app.core.database import get_db
         from bson import ObjectId
         db = get_db()

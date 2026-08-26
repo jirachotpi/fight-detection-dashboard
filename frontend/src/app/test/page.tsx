@@ -376,6 +376,9 @@ export default function TestPage() {
               onChange={e => setSelectedModelId(e.target.value)}
               className="w-full bg-slate-50 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 text-slate-900 dark:text-white rounded-xl px-3.5 py-2.5 text-xs focus:outline-none focus:border-red-500/50 font-medium"
             >
+              <option value="yolo_only">
+                [Benchmark] เฉพาะ YOLO11 Pose (ไม่ใช้โมเดลตรวจจับการต่อสู้ — โหมดความเร็วสูงสุด)
+              </option>
               {models.map(m => (
                 <option key={m.id} value={m.id}>
                   {m.display_name} — {m.architecture} {m.is_active ? "[Active ในระบบ]" : ""} ({m.filename})
