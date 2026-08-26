@@ -63,26 +63,25 @@ import asyncio
 
 def _process_and_encode_frame(engine, frame: np.ndarray, is_yolo_only: bool = False) -> bytes:
     """ประมวลผล AI และย่อภาพเพื่อการสตรีมแบบความเร็วสูงพิเศษ (Ultra-Fast 60+ FPS Stream)"""
-    # 1. ย่อขนาดภาพก่อนส่งเข้า AI ถ้ากว้างเกิน 960px เพื่อลดเวลา Inference + Skeleton Drawing + JPEG เหลือ < 10ms
+    # ย่อขนาดภาพให้เหมาะสมกับการสตรีมหน้าเว็บ (กว้างสูงสุด 800px) ทำให้ประมวลผลได้เร็วระดับ 60-80 FPS
     h, w = frame.shape[:2]
-    if w > 960:
-        new_w = 960
-        new_h = int(h * (960 / w))
+    if w > 800:
+        new_w = 800
+        new_h = int(h * (800 / w))
         process_frame = cv2.resize(frame, (new_w, new_h), interpolation=cv2.INTER_LINEAR)
     else:
         process_frame = frame
 
     if is_yolo_only:
-        # Mode 2: รันเฉพาะ YOLO Pose + Tracking (ไม่รันโมเดลต่อสู้) สำหรับความเร็วสูงสุด
         with torch.inference_mode():
-            results = engine.yolo.track(process_frame, tracker="bytetrack.yaml", persist=True, verbose=False, imgsz=640)[0]
+            results = engine.yolo.track(process_frame, tracker="bytetrack.yaml", persist=True, verbose=False, imgsz=480)[0]
         annotated = results.plot() if results is not None else process_frame.copy()
     else:
         fight_events = engine.process_frame(process_frame)
         annotated = engine.annotate_frame(process_frame, fight_events)
 
-    # บีบอัด Turbo JPEG คุณภาพ 70 (ขนาดเล็กมาก ~25KB ส่งข้อมูลผ่านเครือข่ายได้ 60+ FPS)
-    _, buffer = cv2.imencode(".jpg", annotated, [cv2.IMWRITE_JPEG_QUALITY, 70, cv2.IMWRITE_JPEG_OPTIMIZE, 0])
+    # บีบอัด Turbo JPEG คุณภาพ 65 (ขนาดเล็กมาก ~18KB ส่งข้อมูลลื่นไหลสูงสุด)
+    _, buffer = cv2.imencode(".jpg", annotated, [cv2.IMWRITE_JPEG_QUALITY, 65, cv2.IMWRITE_JPEG_OPTIMIZE, 0])
     return buffer.tobytes()
 
 
@@ -101,24 +100,43 @@ async def generate_video_stream(video_path: str, model_path: str = None, thresho
         logger.error(f"Cannot open video for stream: {video_path}")
         return
 
-    fps = cap.get(cv2.CAP_PROP_FPS) or 30.0
-    frame_delay = 1.0 / fps if fps > 0 else 0.033
+    video_fps = cap.get(cv2.CAP_PROP_FPS) or 30.0
+    if video_fps <= 0 or video_fps > 120:
+        video_fps = 30.0
+    frame_interval = 1.0 / video_fps
+
+    stream_start_time = time.time()
+    current_frame_idx = 0
 
     try:
         while cap.isOpened():
-            t0 = time.time()
+            loop_t0 = time.time()
             ret, frame = cap.read()
             if not ret:
                 break
+            current_frame_idx += 1
 
-            # รัน AI และ JPEG Encoding แยก Thread ไม่บล็อก Event Loop
+            # 1. รัน AI และ JPEG Encoding แยก Thread ไม่บล็อก Event Loop
             frame_bytes = await asyncio.to_thread(_process_and_encode_frame, engine, frame, is_yolo_only)
 
             yield (b"--frame\r\n"
                    b"Content-Type: image/jpeg\r\n\r\n" + frame_bytes + b"\r\n")
 
-            elapsed = time.time() - t0
-            sleep_time = max(0.001, frame_delay - elapsed)
+            # 2. Wall-clock Real-time Sync: ซิงก์เวลากับเวลาจริงของวิดีโอ (เล่นที่ 1.0x Speed เป๊ะ ไม่สโลว์โมชัน)
+            elapsed_total = time.time() - stream_start_time
+            expected_frame_idx = int(elapsed_total * video_fps)
+
+            # ถ้า AI ทำงานช้ากว่าเวลาจริง ให้ข้ามเฟรม (Drop Frame) เพื่อรักษาความเร็ว 1.0x Real-time
+            if expected_frame_idx > current_frame_idx:
+                frames_to_skip = min(expected_frame_idx - current_frame_idx, 4)
+                for _ in range(frames_to_skip):
+                    if not cap.grab():
+                        break
+                current_frame_idx += frames_to_skip
+
+            # 3. คำนวณเวลารอสำหรับเฟรมถัดไปให้ตรงกับความเร็วปกติ
+            proc_time = time.time() - loop_t0
+            sleep_time = max(0.001, frame_interval - proc_time)
             await asyncio.sleep(sleep_time)
     finally:
         cap.release()
