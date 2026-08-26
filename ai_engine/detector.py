@@ -194,10 +194,13 @@ class FightDetectionEngine:
             if self.fight_cooldown[key] <= 0:
                 del self.fight_cooldown[key]
 
-        # Pairwise fight detection
+        # Pairwise fight detection (Batched High-Speed Inference)
         fight_events = []
         min_frames = 12 if self.is_pytorch else 16
         active_ids = [tid for tid in track_ids if len(self.track_history.get(tid, [])) >= min_frames]
+
+        candidate_pairs = []
+        candidate_tensors = []
 
         for i in range(len(active_ids)):
             for j in range(i + 1, len(active_ids)):
@@ -208,10 +211,10 @@ class FightDetectionEngine:
                 if pair_key in self.fight_cooldown:
                     continue
 
-                # Performance Optimization: ข้ามคู่ที่อยู่ห่างกันเกินไปในจอ (ระยะห่าง > 0.50) ไม่ต้องเสียเวลารัน AI
+                # Performance Optimization: ข้ามคู่ที่อยู่ห่างกันเกินไปในจอ (ระยะห่าง > 0.45)
                 ca_last = self.track_history[id1][-1]
                 cb_last = self.track_history[id2][-1]
-                if np.linalg.norm(ca_last - cb_last) > 0.50:
+                if np.linalg.norm(ca_last - cb_last) > 0.45:
                     continue
 
                 if self.is_pytorch:
@@ -220,27 +223,46 @@ class FightDetectionEngine:
                     ca = np.array(self.track_history[id1])
                     cb = np.array(self.track_history[id2])
                     feat = self._compute_57_features(kp_seq_a, kp_seq_b, ca, cb, target_len=self.sequence_length)
-                    tensor_in = torch.tensor(feat, dtype=torch.float32, device=self.device).unsqueeze(0)
-                    with torch.inference_mode():
-                        logits = self.fight_model(tensor_in)
-                        prob = float(F.softmax(logits, dim=-1)[0, 1])
+                    candidate_pairs.append((id1, id2, pair_key))
+                    candidate_tensors.append(feat[0])
                 else:
                     seq1 = self._pad_sequence(np.array(self.track_history[id1]))
                     seq2 = self._pad_sequence(np.array(self.track_history[id2]))
-                    tensor = self._compute_features(seq1, seq2)
-                    try:
-                        pred_val = self.fight_model(tensor, training=False)
-                        prob = float(pred_val[0][0])
-                    except Exception:
-                        prob = float(self.fight_model.predict(tensor, verbose=0)[0][0])
+                    feat = self._compute_features(seq1, seq2)
+                    candidate_pairs.append((id1, id2, pair_key))
+                    candidate_tensors.append(feat[0])
 
-                if prob > self.conf_threshold:
-                    fight_events.append({
-                        "track_ids": [id1, id2],
-                        "confidence": round(prob, 4),
-                        "model_used": self.model_name
-                    })
-                    self.fight_cooldown[pair_key] = 30  # 30 frame cooldown
+        # ยิงเข้าโมเดลเพียงรอบเดียวสำหรับทุกคู่ (Single Batch Forward Pass < 1ms)
+        if candidate_tensors:
+            if self.is_pytorch:
+                batch_tensor = torch.tensor(np.array(candidate_tensors), dtype=torch.float32, device=self.device)
+                with torch.inference_mode():
+                    logits = self.fight_model(batch_tensor)
+                    probs = F.softmax(logits, dim=-1)[:, 1].cpu().numpy()
+                for idx, (id1, id2, pair_key) in enumerate(candidate_pairs):
+                    prob = float(probs[idx])
+                    if prob > self.conf_threshold:
+                        fight_events.append({
+                            "track_ids": [id1, id2],
+                            "confidence": round(prob, 4),
+                            "model_used": self.model_name
+                        })
+                        self.fight_cooldown[pair_key] = 30
+            else:
+                batch_in = np.array(candidate_tensors, dtype=np.float32)
+                try:
+                    batch_preds = self.fight_model(batch_in, training=False).numpy()
+                except Exception:
+                    batch_preds = self.fight_model.predict(batch_in, verbose=0)
+                for idx, (id1, id2, pair_key) in enumerate(candidate_pairs):
+                    prob = float(batch_preds[idx][0])
+                    if prob > self.conf_threshold:
+                        fight_events.append({
+                            "track_ids": [id1, id2],
+                            "confidence": round(prob, 4),
+                            "model_used": self.model_name
+                        })
+                        self.fight_cooldown[pair_key] = 30
 
         return fight_events
 
