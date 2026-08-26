@@ -124,20 +124,18 @@ async def generate_video_stream(video_path: str, model_path: str = None, thresho
 
 @router.get("/video")
 async def stream_video(video_path: str = Query(...), model_id: str = Query(None), threshold: float = Query(0.5)):
-    # Convert Windows path (D:\...) to Linux WSL path (/mnt/d/...) if running in Linux
     clean_path = video_path.strip().replace("\\", "/")
-    if os.name != "nt" and len(clean_path) >= 2 and clean_path[1] == ":":
-        drive = clean_path[0].lower()
-        clean_path = f"/mnt/{drive}{clean_path[2:]}"
-    elif not os.path.isabs(clean_path):
-        clean_path = os.path.join(settings.UPLOADS_DIR, clean_path)
+    filename = os.path.basename(clean_path)
+    
+    # Always resolve target file securely inside UPLOADS_DIR
+    resolved_path = os.path.abspath(os.path.join(settings.UPLOADS_DIR, filename))
+    uploads_dir = os.path.abspath(settings.UPLOADS_DIR)
 
     # C-02 Security Fix: ป้องกัน Path Traversal — ตรวจสอบว่า path อยู่ภายใน UPLOADS_DIR เท่านั้น
-    uploads_dir = os.path.abspath(settings.UPLOADS_DIR)
-    resolved_path = os.path.abspath(clean_path)
     if not resolved_path.startswith(uploads_dir + os.sep) and resolved_path != uploads_dir:
         raise HTTPException(status_code=403, detail="Access denied: path outside allowed directory")
     if not os.path.exists(resolved_path):
+        logger.error(f"Stream video not found: {resolved_path} (from video_path: {video_path})")
         raise HTTPException(status_code=404, detail="Video file not found")
 
     model_path = None
