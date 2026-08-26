@@ -291,11 +291,14 @@ class FightDetectionEngine:
                     pts = person_kpts[:, :2].astype(int)
                     confs = person_kpts[:, 2] if person_kpts.shape[1] > 2 else np.ones(len(pts))
                     for p1, p2 in skeleton_pairs:
-                        if p1 < len(pts) and p2 < len(pts) and confs[p1] > 0.3 and confs[p2] > 0.3:
-                            cv2.line(annotated, tuple(pts[p1]), tuple(pts[p2]), (255, 200, 0), 2, cv2.LINE_AA)
+                        if p1 < len(pts) and p2 < len(pts):
+                            pt1, pt2 = pts[p1], pts[p2]
+                            # กรองพิกัด (0,0) และจุดที่ถูกบดบังทิ้ง ไม่ให้ลากเส้นหลุดออกนอกกรอบ
+                            if pt1[0] > 5 and pt1[1] > 5 and pt2[0] > 5 and pt2[1] > 5 and confs[p1] > 0.4 and confs[p2] > 0.4:
+                                cv2.line(annotated, (int(pt1[0]), int(pt1[1])), (int(pt2[0]), int(pt2[1])), (255, 200, 0), 2, cv2.LINE_AA)
                     for i, pt in enumerate(pts):
-                        if confs[i] > 0.3:
-                            cv2.circle(annotated, tuple(pt), 3, (0, 100, 255), -1, cv2.LINE_AA)
+                        if pt[0] > 5 and pt[1] > 5 and confs[i] > 0.4:
+                            cv2.circle(annotated, (int(pt[0]), int(pt[1])), 3, (0, 100, 255), -1, cv2.LINE_AA)
 
             # Bounding boxes and IDs
             if results.boxes is not None and len(results.boxes) > 0:
@@ -308,16 +311,20 @@ class FightDetectionEngine:
                     x1, y1, x2, y2 = map(int, box[:4])
                     cv2.rectangle(annotated, (x1, y1), (x2, y2), color, 2)
                     label = f"ID:{tid}" if tid is not None else f"{float(results.boxes.conf[idx]):.2f}"
-                    cv2.putText(annotated, label, (x1, max(20, y1 - 5)), cv2.FONT_HERSHEY_SIMPLEX, 0.5, color, 2)
+                    cv2.putText(annotated, label, (x1, max(20, y1 - 5)), cv2.FONT_HERSHEY_SIMPLEX, 0.5, color, 2, cv2.LINE_AA)
 
         h, w = frame.shape[:2]
 
-        # 2. Status bar
-        cv2.rectangle(annotated, (0, 0), (w, 38), (0, 0, 0), -1)
+        # 2. Status bar (สะอาด ไม่ซ้อนทับกับ HUD บนเว็บ)
+        cv2.rectangle(annotated, (0, 0), (w, 36), (0, 0, 0), -1)
         fight_count = len(fight_events)
-        color = (0, 0, 255) if fight_count > 0 else (0, 255, 0)
-        status = f"FIGHT: {fight_count} | Model: {self.model_name[:30]}"
-        cv2.putText(annotated, status, (10, 26), cv2.FONT_HERSHEY_SIMPLEX, 0.6, color, 2)
+        if fight_count > 0:
+            color = (0, 0, 255)
+            status = f"ALERT: {fight_count} FIGHT DETECTED"
+        else:
+            color = (0, 255, 0)
+            status = "STATUS: MONITORING / NORMAL"
+        cv2.putText(annotated, status, (10, 24), cv2.FONT_HERSHEY_SIMPLEX, 0.6, color, 2, cv2.LINE_AA)
 
         # 3. Fight pair connecting lines
         if results is not None and results.boxes is not None and results.boxes.id is not None:
