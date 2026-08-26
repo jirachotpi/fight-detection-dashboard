@@ -1,8 +1,23 @@
+import sys
+
+def _get_int_max_str_digits() -> int:
+    return 4300
+
+def _set_int_max_str_digits(maxdigits: int) -> None:
+    pass
+
+if not hasattr(sys, 'get_int_max_str_digits'):
+    sys.get_int_max_str_digits = _get_int_max_str_digits
+
+if not hasattr(sys, 'set_int_max_str_digits'):
+    sys.set_int_max_str_digits = _set_int_max_str_digits
+
 from fastapi import APIRouter, Query, HTTPException, UploadFile, File, Form, BackgroundTasks
 from fastapi.responses import StreamingResponse
 import cv2
 import numpy as np
-import os, sys, time, uuid, glob, aiofiles, logging
+import os, time, uuid, glob, aiofiles, logging
+import torch
 from app.core.config import settings
 
 logger = logging.getLogger(__name__)
