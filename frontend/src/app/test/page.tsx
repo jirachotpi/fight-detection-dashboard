@@ -491,13 +491,6 @@ export default function TestPage() {
             {/* Video Viewport Container */}
             <div className="relative aspect-video bg-black rounded-xl overflow-hidden border border-zinc-800 shadow-2xl flex items-center justify-center group">
               {/* Stream Buffering/Loading Indicator */}
-              {!streamReady && !isPaused && (
-                <div className="absolute inset-0 bg-black/90 flex flex-col items-center justify-center space-y-3 z-10">
-                  <Loader2 className="w-8 h-8 text-red-500 animate-spin" />
-                  <p className="text-xs font-mono text-zinc-300 font-medium">กำลังเตรียมการสตรีมและประมวลผล AI...</p>
-                </div>
-              )}
-
               {/* Live MJPEG Stream Element */}
               {!isPaused ? (
                 /* eslint-disable-next-line @next/next/no-img-element */
@@ -505,10 +498,8 @@ export default function TestPage() {
                   src={streamUrl}
                   alt="Real-Time Detection Stream"
                   className="w-full h-full object-contain"
-                  onLoad={() => setStreamReady(true)}
                   onError={() => {
                     setError("เกิดข้อผิดพลาดในการโหลด Live Stream กรุณากดทดสอบใหม่อีกครั้ง");
-                    setStreamReady(true);
                   }}
                 />
               ) : (
@@ -531,7 +522,13 @@ export default function TestPage() {
               {/* HUD Status Badge */}
               <div className="absolute top-3 left-3 bg-black/80 backdrop-blur-md px-3 py-1.5 rounded-lg border border-red-500/40 text-[11px] font-mono text-red-400 flex items-center gap-2 z-10">
                 <span className={`h-2 w-2 rounded-full ${isPaused ? "bg-amber-500" : "bg-red-500 animate-ping"}`} />
-                <span>{isPaused ? "STREAM PAUSED" : "LIVE INFERENCE (YOLO + BiGRU)"}</span>
+                <span>
+                  {isPaused
+                    ? "STREAM PAUSED"
+                    : selectedModelId === "yolo_only"
+                      ? "LIVE BENCHMARK: YOLO11 POSE ONLY"
+                      : `LIVE INFERENCE: ${models.find(m => m.id === selectedModelId)?.architecture || "BiGRU"}`}
+                </span>
               </div>
             </div>
 
