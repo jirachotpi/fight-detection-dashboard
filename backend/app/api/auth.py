@@ -41,7 +41,13 @@ async def require_admin(current_user: dict = Depends(get_current_user)) -> dict:
 @router.post("/login", response_model=TokenResponse)
 async def login(data: LoginRequest):
     db = get_db()
-    user = await db.users.find_one({"username": data.username})
+    clean_username = (data.username or "").strip()
+    user = await db.users.find_one({
+        "$or": [
+            {"username": clean_username},
+            {"email": clean_username.lower()}
+        ]
+    })
     if not user or not verify_password(data.password, user["password_hash"]):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,

@@ -20,7 +20,8 @@ export default function LoginPage() {
     setError("");
     setLoading(true);
     try {
-      const res = await api.auth.login(username, password);
+      const cleanUsername = username.trim();
+      const res = await api.auth.login(cleanUsername, password);
       setToken(res.access_token);
       localStorage.setItem("user", JSON.stringify(res.user));
       router.push("/dashboard");
