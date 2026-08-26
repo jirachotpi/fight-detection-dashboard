@@ -313,20 +313,7 @@ class FightDetectionEngine:
                     label = f"ID:{tid}" if tid is not None else f"{float(results.boxes.conf[idx]):.2f}"
                     cv2.putText(annotated, label, (x1, max(20, y1 - 5)), cv2.FONT_HERSHEY_SIMPLEX, 0.5, color, 2, cv2.LINE_AA)
 
-        h, w = frame.shape[:2]
-
-        # 2. Status bar (สะอาด ไม่ซ้อนทับกับ HUD บนเว็บ)
-        cv2.rectangle(annotated, (0, 0), (w, 36), (0, 0, 0), -1)
-        fight_count = len(fight_events)
-        if fight_count > 0:
-            color = (0, 0, 255)
-            status = f"ALERT: {fight_count} FIGHT DETECTED"
-        else:
-            color = (0, 255, 0)
-            status = "STATUS: MONITORING / NORMAL"
-        cv2.putText(annotated, status, (10, 24), cv2.FONT_HERSHEY_SIMPLEX, 0.6, color, 2, cv2.LINE_AA)
-
-        # 3. Fight pair connecting lines
+        # 2. Fight pair connecting lines (เมื่อเกิดเหตุทะเลาะวิวาท)
         if results is not None and results.boxes is not None and results.boxes.id is not None:
             boxes = results.boxes.xyxy.cpu().numpy()
             track_ids = results.boxes.id.int().cpu().numpy()
