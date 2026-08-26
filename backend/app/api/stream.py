@@ -100,21 +100,21 @@ async def generate_video_stream(video_path: str, model_path: str = None, thresho
         logger.error(f"Cannot open video for stream: {video_path}")
         return
 
-    video_fps = cap.get(cv2.CAP_PROP_FPS) or 30.0
-    if video_fps <= 0 or video_fps > 120:
+    # อ่าน FPS ดั้งเดิมของไฟล์วิดีโอ (ถ้าค่าเพี้ยน กำหนดเป็นมาตรฐาน 30 FPS)
+    raw_fps = cap.get(cv2.CAP_PROP_FPS)
+    if raw_fps is None or raw_fps < 15 or raw_fps > 60 or np.isnan(raw_fps):
         video_fps = 30.0
-    frame_interval = 1.0 / video_fps
+    else:
+        video_fps = float(raw_fps)
 
-    stream_start_time = time.time()
-    current_frame_idx = 0
+    frame_delay = 1.0 / video_fps
 
     try:
         while cap.isOpened():
-            loop_t0 = time.time()
+            t0 = time.time()
             ret, frame = cap.read()
             if not ret:
                 break
-            current_frame_idx += 1
 
             # 1. รัน AI และ JPEG Encoding แยก Thread ไม่บล็อก Event Loop
             frame_bytes = await asyncio.to_thread(_process_and_encode_frame, engine, frame, is_yolo_only)
@@ -122,21 +122,9 @@ async def generate_video_stream(video_path: str, model_path: str = None, thresho
             yield (b"--frame\r\n"
                    b"Content-Type: image/jpeg\r\n\r\n" + frame_bytes + b"\r\n")
 
-            # 2. Wall-clock Real-time Sync: ซิงก์เวลากับเวลาจริงของวิดีโอ (เล่นที่ 1.0x Speed เป๊ะ ไม่สโลว์โมชัน)
-            elapsed_total = time.time() - stream_start_time
-            expected_frame_idx = int(elapsed_total * video_fps)
-
-            # ถ้า AI ทำงานช้ากว่าเวลาจริง ให้ข้ามเฟรม (Drop Frame) เพื่อรักษาความเร็ว 1.0x Real-time
-            if expected_frame_idx > current_frame_idx:
-                frames_to_skip = min(expected_frame_idx - current_frame_idx, 4)
-                for _ in range(frames_to_skip):
-                    if not cap.grab():
-                        break
-                current_frame_idx += frames_to_skip
-
-            # 3. คำนวณเวลารอสำหรับเฟรมถัดไปให้ตรงกับความเร็วปกติ
-            proc_time = time.time() - loop_t0
-            sleep_time = max(0.001, frame_interval - proc_time)
+            # 2. ควบคุมความเร็วการเล่นให้อยู่ที่ความเร็วปกติ 1.0x ธรรมชาติ (สมูท ไม่เร่ง ไม่สโลว์)
+            elapsed = time.time() - t0
+            sleep_time = max(0.005, frame_delay - elapsed)
             await asyncio.sleep(sleep_time)
     finally:
         cap.release()
