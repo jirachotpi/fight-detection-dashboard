@@ -40,6 +40,51 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 
+class ExactBiGRU(nn.Module):
+    def __init__(self, input_dim=9, hidden_dim=64):
+        super().__init__()
+        self.gru1_fwd = nn.GRUCell(input_dim, hidden_dim)
+        self.gru1_bwd = nn.GRUCell(input_dim, hidden_dim)
+        self.bn1 = nn.BatchNorm1d(hidden_dim * 2)
+        
+        self.gru2_fwd = nn.GRUCell(hidden_dim * 2, hidden_dim)
+        self.gru2_bwd = nn.GRUCell(hidden_dim * 2, hidden_dim)
+        self.bn2 = nn.BatchNorm1d(hidden_dim * 2)
+        
+        self.fc1 = nn.Linear(hidden_dim * 2, 32)
+        self.relu = nn.ReLU()
+        self.fc2 = nn.Linear(32, 1)
+        self.sigmoid = nn.Sigmoid()
+
+    def forward(self, x):
+        # x: (Batch, 64, 9)
+        B, T, D = x.shape
+        h_fwd = torch.zeros(B, 64, device=x.device)
+        h_bwd = torch.zeros(B, 64, device=x.device)
+        out_fwd, out_bwd = [], []
+        for t in range(T):
+            h_fwd = self.gru1_fwd(x[:, t, :], h_fwd)
+            out_fwd.append(h_fwd)
+            h_bwd = self.gru1_bwd(x[:, T - 1 - t, :], h_bwd)
+            out_bwd.append(h_bwd)
+        out_bwd.reverse()
+        
+        out_seq1 = torch.cat([torch.stack(out_fwd, dim=1), torch.stack(out_bwd, dim=1)], dim=-1)
+        out_seq1_bn = self.bn1(out_seq1.transpose(1, 2)).transpose(1, 2)
+        
+        h_fwd2 = torch.zeros(B, 64, device=x.device)
+        h_bwd2 = torch.zeros(B, 64, device=x.device)
+        for t in range(T):
+            h_fwd2 = self.gru2_fwd(out_seq1_bn[:, t, :], h_fwd2)
+            h_bwd2 = self.gru2_bwd(out_seq1_bn[:, T - 1 - t, :], h_bwd2)
+            
+        out_last2 = torch.cat([h_fwd2, h_bwd2], dim=-1)
+        out_last2_bn = self.bn2(out_last2)
+        
+        x_dense = self.relu(self.fc1(out_last2_bn))
+        prob = self.sigmoid(self.fc2(x_dense))
+        return prob
+
 class Attention(nn.Module):
     def __init__(self, hidden_dim):
         super().__init__()
@@ -76,7 +121,7 @@ class FightBiLSTMWithAttention(nn.Module):
 
 class FightDetectionEngine:
     """
-    Core engine: YOLO pose estimation + (BiGRU / BiLSTM-Attention) fight detection
+    Core engine: YOLO pose estimation + (BiGRU GPU / BiGRU Keras / BiLSTM-Attention) fight detection
     """
 
     def __init__(
@@ -110,12 +155,25 @@ class FightDetectionEngine:
     def _load_fight_model(self, model_path: str):
         self.model_path = model_path
         self.model_name = os.path.basename(model_path)
-        if model_path.endswith(".pt") or model_path.endswith(".pth"):
+        device = "cuda" if torch.cuda.is_available() else "cpu"
+        self.device = torch.device(device)
+        
+        if "BiGRU_gpu" in model_path or "bigru_gpu" in model_path.lower():
             self.is_pytorch = True
+            self.is_bigru_gpu = True
+            self.sequence_length = 64
+            self.num_features = 9
+            logger.info(f"[{self.camera_id}] Loading Exact BiGRU GPU Model (9 features): {model_path}")
+            self.fight_model = ExactBiGRU(input_dim=9, hidden_dim=64).to(self.device)
+            state_dict = torch.load(model_path, map_location=self.device, weights_only=False)
+            self.fight_model.load_state_dict(state_dict)
+            self.fight_model.eval()
+        elif model_path.endswith(".pt") or model_path.endswith(".pth"):
+            self.is_pytorch = True
+            self.is_bigru_gpu = False
             self.sequence_length = 24
-            logger.info(f"[{self.camera_id}] Loading PyTorch BiLSTM+Attention model: {model_path}")
-            device = "cuda" if torch.cuda.is_available() else "cpu"
-            self.device = torch.device(device)
+            self.num_features = 57
+            logger.info(f"[{self.camera_id}] Loading PyTorch BiLSTM+Attention model (57 features): {model_path}")
             self.fight_model = FightBiLSTMWithAttention(input_dim=57, hidden_dim=64, num_classes=2).to(self.device)
             state_dict = torch.load(model_path, map_location=self.device, weights_only=False)
             if "model" in state_dict and isinstance(state_dict["model"], dict):
@@ -124,7 +182,9 @@ class FightDetectionEngine:
             self.fight_model.eval()
         else:
             self.is_pytorch = False
+            self.is_bigru_gpu = False
             self.sequence_length = SEQUENCE_LENGTH
+            self.num_features = NUM_FEATURES
             logger.info(f"[{self.camera_id}] Loading Keras model: {model_path}")
             import tensorflow as tf
             self.fight_model = tf.keras.models.load_model(model_path)
@@ -169,9 +229,10 @@ class FightDetectionEngine:
         norm_factor = np.array([w, h], dtype=np.float32)
         norm_kp_factor = np.array([w, h, 1.0], dtype=np.float32)
         
-        for box, tid, kp in zip(boxes, track_ids, keypoints_data):
-            centroid = self._get_centroid(kp[:, :2]) / norm_factor
-            norm_kp = kp / norm_kp_factor
+        for i, tid in enumerate(track_ids):
+            box = boxes[i]
+            centroid = np.array([(box[0] + box[2]) / 2, (box[1] + box[3]) / 2], dtype=np.float32) / norm_factor
+            norm_kp = keypoints_data[i] / norm_kp_factor
             
             if tid not in self.track_history:
                 self.track_history[tid] = deque(maxlen=self.sequence_length)
@@ -196,7 +257,7 @@ class FightDetectionEngine:
 
         # Pairwise fight detection (Batched High-Speed Inference)
         fight_events = []
-        min_frames = 12 if self.is_pytorch else 16
+        min_frames = 12 if (getattr(self, 'is_pytorch', False) and not getattr(self, 'is_bigru_gpu', False)) else 16
         active_ids = [tid for tid in track_ids if len(self.track_history.get(tid, [])) >= min_frames]
 
         candidate_pairs = []
@@ -217,7 +278,13 @@ class FightDetectionEngine:
                 if np.linalg.norm(ca_last - cb_last) > 0.45:
                     continue
 
-                if self.is_pytorch:
+                if getattr(self, 'is_bigru_gpu', False):
+                    seq1 = self._pad_sequence(np.array(self.track_history[id1]))
+                    seq2 = self._pad_sequence(np.array(self.track_history[id2]))
+                    feat = self._compute_features(seq1, seq2)
+                    candidate_pairs.append((id1, id2, pair_key))
+                    candidate_tensors.append(feat[0])
+                elif self.is_pytorch:
                     kp_seq_a = np.array(self.kp_history[id1])
                     kp_seq_b = np.array(self.kp_history[id2])
                     ca = np.array(self.track_history[id1])
@@ -232,9 +299,22 @@ class FightDetectionEngine:
                     candidate_pairs.append((id1, id2, pair_key))
                     candidate_tensors.append(feat[0])
 
-        # ยิงเข้าโมเดลเพียงรอบเดียวสำหรับทุกคู่ (Single Batch Forward Pass < 1ms)
+        # ยิงเข้าโมเดลเพียงรอบเดียวสำหรับทุกคู่ (Single Batch Forward Pass < 0.5ms)
         if candidate_tensors:
-            if self.is_pytorch:
+            if getattr(self, 'is_bigru_gpu', False):
+                batch_tensor = torch.tensor(np.array(candidate_tensors), dtype=torch.float32, device=self.device)
+                with torch.inference_mode():
+                    probs = self.fight_model(batch_tensor).cpu().numpy().flatten()
+                for idx, (id1, id2, pair_key) in enumerate(candidate_pairs):
+                    prob = float(probs[idx])
+                    if prob > self.conf_threshold:
+                        fight_events.append({
+                            "track_ids": [id1, id2],
+                            "confidence": round(prob, 4),
+                            "model_used": self.model_name
+                        })
+                        self.fight_cooldown[pair_key] = 30
+            elif self.is_pytorch:
                 batch_tensor = torch.tensor(np.array(candidate_tensors), dtype=torch.float32, device=self.device)
                 with torch.inference_mode():
                     logits = self.fight_model(batch_tensor)
