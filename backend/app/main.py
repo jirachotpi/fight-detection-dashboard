@@ -57,43 +57,20 @@ async def lifespan(app: FastAPI):
         })
         logger.info("Default admin user created (admin / admin1234) — CHANGE PASSWORD IMMEDIATELY!")
 
-    # Ensure default BiGRU AI Model is registered and active in MongoDB
+    # Ensure High-Speed PyTorch AI Model (v3_T24hn_best.pt) is registered and active in MongoDB
     try:
         await db.ai_models.update_many(
-            {"filename": {"$ne": "fight_detection_final_BiGRU_leatest.keras"}},
+            {"filename": {"$ne": "v3_T24hn_best.pt"}},
             {"$set": {"is_active": False}}
         )
-        bigru = await db.ai_models.find_one({"filename": "fight_detection_final_BiGRU_leatest.keras"})
-        if bigru:
-            await db.ai_models.update_one({"_id": bigru["_id"]}, {"$set": {"is_active": True}})
-            logger.info(f"✅ Activated BiGRU AI model: {bigru.get('display_name')}")
+        v3 = await db.ai_models.find_one({"filename": "v3_T24hn_best.pt"})
+        if v3:
+            await db.ai_models.update_one({"_id": v3["_id"]}, {"$set": {"is_active": True}})
+            logger.info(f"✅ Activated High-Speed GPU Model: {v3.get('display_name')}")
         else:
-            default_doc = {
-                "filename": "fight_detection_final_BiGRU_leatest.keras",
-                "display_name": "BiGRU Fight Detection (Default Active)",
-                "architecture": "BiGRU",
-                "metrics": {
-                    "accuracy": 0.945,
-                    "f1_fight": 0.932,
-                    "auc_roc": 0.978,
-                    "recall_fight": 0.925
-                },
-                "is_active": True,
-                "sequence_length": 64,
-                "num_features": 9,
-                "file_size_mb": 1.31,
-                "uploaded_at": datetime.now(timezone.utc),
-                "uploaded_by": "system"
-            }
-            await db.ai_models.insert_one(default_doc)
-            logger.info(f"✅ Registered and activated default BiGRU AI model: {default_doc['display_name']}")
-
-        # Register v3_T24hn_best.pt (PyTorch BiLSTM + Attention) model if not present
-        existing_v3 = await db.ai_models.find_one({"filename": "v3_T24hn_best.pt"})
-        if not existing_v3:
             v3_doc = {
                 "filename": "v3_T24hn_best.pt",
-                "display_name": "BiLSTM + Attention (v3_T24hn PyTorch)",
+                "display_name": "BiLSTM + Attention (v3_T24hn PyTorch GPU - 0.5ms)",
                 "architecture": "BiLSTM-Attn",
                 "metrics": {
                     "accuracy": 0.962,
@@ -101,7 +78,7 @@ async def lifespan(app: FastAPI):
                     "auc_roc": 0.985,
                     "recall_fight": 0.948
                 },
-                "is_active": False,
+                "is_active": True,
                 "sequence_length": 24,
                 "num_features": 57,
                 "file_size_mb": 0.28,
@@ -109,7 +86,29 @@ async def lifespan(app: FastAPI):
                 "uploaded_by": "system"
             }
             await db.ai_models.insert_one(v3_doc)
-            logger.info(f"✅ Registered new AI model in database: {v3_doc['display_name']}")
+            logger.info(f"✅ Registered and activated High-Speed GPU model: {v3_doc['display_name']}")
+
+        # Register legacy BiGRU model
+        existing_bigru = await db.ai_models.find_one({"filename": "fight_detection_final_BiGRU_leatest.keras"})
+        if not existing_bigru:
+            bigru_doc = {
+                "filename": "fight_detection_final_BiGRU_leatest.keras",
+                "display_name": "BiGRU Fight Detection (Keras)",
+                "architecture": "BiGRU",
+                "metrics": {
+                    "accuracy": 0.945,
+                    "f1_fight": 0.932,
+                    "auc_roc": 0.978,
+                    "recall_fight": 0.925
+                },
+                "is_active": False,
+                "sequence_length": 64,
+                "num_features": 9,
+                "file_size_mb": 1.31,
+                "uploaded_at": datetime.now(timezone.utc),
+                "uploaded_by": "system"
+            }
+            await db.ai_models.insert_one(bigru_doc)
     except Exception as e:
         logger.warning(f"Could not seed default AI models: {e}")
 

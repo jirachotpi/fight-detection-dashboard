@@ -34,7 +34,7 @@ _engines_cache = {}
 def get_engine(model_path: str = None, threshold: float = 0.5):
     global _engines_cache
     if model_path is None:
-        model_path = os.path.join(AI_ENGINE_DIR, "models", "fight_detection_final_BiGRU_leatest.keras")
+        model_path = os.path.join(AI_ENGINE_DIR, "models", "v3_T24hn_best.pt")
     elif not os.path.isabs(model_path) and not os.path.exists(model_path):
         alt_path = os.path.join(AI_ENGINE_DIR, "models", os.path.basename(model_path))
         if os.path.exists(alt_path):
@@ -102,9 +102,9 @@ def _process_and_encode_frame(engine, frame: np.ndarray, is_yolo_only: bool = Fa
 async def generate_video_stream(video_path: str, model_path: str = None, threshold: float = 0.5):
     is_yolo_only = (model_path == "yolo_only" or model_path == "none")
     if is_yolo_only:
-        model_path = os.path.join(AI_ENGINE_DIR, "models", "fight_detection_final_BiGRU_leatest.keras")
-    elif model_path is None or "v3" in str(model_path):
-        model_path = os.path.join(AI_ENGINE_DIR, "models", "fight_detection_final_BiGRU_leatest.keras")
+        model_path = os.path.join(AI_ENGINE_DIR, "models", "v3_T24hn_best.pt")
+    elif model_path is None:
+        model_path = os.path.join(AI_ENGINE_DIR, "models", "v3_T24hn_best.pt")
 
     engine = get_engine(model_path, threshold)
     engine.reset_state()
