@@ -27,23 +27,37 @@ async function request<T>(
     ...(options.headers || {}),
   };
 
-  const res = await fetch(`${API_URL}${path}`, { ...options, headers });
+  let res: Response;
+  try {
+    res = await fetch(`${API_URL}${path}`, { ...options, headers });
+  } catch (netErr: any) {
+    throw new Error("ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์ Backend ได้ กรุณาตรวจสอบว่าเซิร์ฟเวอร์กำลังทำงานอยู่ที่ Port 8000");
+  }
 
-  if (res.status === 401) {
+  if (res.status === 401 && path !== "/api/auth/login") {
     clearToken();
     // M-02 Fix: ตรวจสอบ typeof window ก่อนเข้าถึง เพื่อรองรับ SSR
     if (typeof window !== "undefined") {
       window.location.href = "/login";
     }
-    throw new Error("Unauthorized");
+    throw new Error("เซสชันหมดอายุ กรุณาเข้าสู่ระบบใหม่อีกครั้ง");
   }
 
   if (!res.ok) {
-    const err = await res.json().catch(() => ({ detail: "Request failed" }));
+    const err = await res.json().catch(() => ({ detail: "" }));
     // M-01 Fix: FastAPI 422 Validation Error มี detail เป็น Array of Objects
-    const errorMessage = Array.isArray(err.detail)
-      ? err.detail.map((e: any) => e.msg).join(", ")
-      : err.detail || "Request failed";
+    let errorMessage = "เกิดข้อผิดพลาดในการส่งคำขอ";
+    if (Array.isArray(err.detail)) {
+      errorMessage = err.detail.map((e: any) => e.msg).join(", ");
+    } else if (err.detail) {
+      errorMessage = err.detail;
+    } else if (res.status === 404) {
+      errorMessage = "ไม่พบข้อมูลที่ร้องขอ (404 Not Found)";
+    } else if (res.status === 403) {
+      errorMessage = "คุณไม่มีสิทธิ์เข้าถึงส่วนนี้ (403 Forbidden)";
+    } else if (res.status >= 500) {
+      errorMessage = "เซิร์ฟเวอร์เกิดข้อผิดพลาดภายใน (500 Internal Server Error)";
+    }
     throw new Error(errorMessage);
   }
 

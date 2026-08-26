@@ -18,15 +18,34 @@ export default function LoginPage() {
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError("");
+
+    const cleanUsername = username.trim();
+    if (!cleanUsername) {
+      setError("กรุณากรอกชื่อผู้ใช้งาน หรืออีเมล");
+      return;
+    }
+
+    if (!password) {
+      setError("กรุณากรอกรหัสผ่าน");
+      return;
+    }
+
     setLoading(true);
     try {
-      const cleanUsername = username.trim();
       const res = await api.auth.login(cleanUsername, password);
       setToken(res.access_token);
       localStorage.setItem("user", JSON.stringify(res.user));
       router.push("/dashboard");
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : "การยืนยันตัวตนล้มเหลว");
+      if (err instanceof Error) {
+        if (err.message.includes("Failed to fetch") || err.message.includes("NetworkError")) {
+          setError("ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์ Backend ได้ กรุณาตรวจสอบว่าเปิดเซิร์ฟเวอร์ (Port 8000) แล้วหรือยัง");
+        } else {
+          setError(err.message);
+        }
+      } else {
+        setError("การยืนยันตัวตนล้มเหลว กรุณาลองใหม่อีกครั้ง");
+      }
     } finally {
       setLoading(false);
     }

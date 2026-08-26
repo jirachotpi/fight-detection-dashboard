@@ -42,19 +42,38 @@ async def require_admin(current_user: dict = Depends(get_current_user)) -> dict:
 async def login(data: LoginRequest):
     db = get_db()
     clean_username = (data.username or "").strip()
+    if not clean_username:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="กรุณาระบุชื่อผู้ใช้งานหรืออีเมล"
+        )
+    if not data.password:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="กรุณาระบุรหัสผ่าน"
+        )
+
     user = await db.users.find_one({
         "$or": [
             {"username": clean_username},
             {"email": clean_username.lower()}
         ]
     })
-    if not user or not verify_password(data.password, user["password_hash"]):
+    if not user:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid username or password"
+            detail="ไม่พบชื่อผู้ใช้งานนี้ในระบบ กรุณาตรวจสอบชื่อผู้ใช้หรืออีเมล"
+        )
+    if not verify_password(data.password, user["password_hash"]):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="รหัสผ่านไม่ถูกต้อง กรุณาตรวจสอบและลองใหม่อีกครั้ง"
         )
     if not user.get("is_active"):
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Account disabled")
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="บัญชีผู้ใช้นี้ถูกปิดใช้งานชั่วคราว กรุณาติดต่อผู้ดูแลระบบ"
+        )
 
     token = create_access_token({"sub": user["username"], "role": user["role"]})
     return TokenResponse(
