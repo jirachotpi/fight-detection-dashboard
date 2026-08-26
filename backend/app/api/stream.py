@@ -73,15 +73,14 @@ def _process_and_encode_frame(engine, frame: np.ndarray, is_yolo_only: bool = Fa
         process_frame = frame
 
     if is_yolo_only:
-        with torch.inference_mode():
-            results = engine.yolo.track(process_frame, tracker="bytetrack.yaml", persist=True, verbose=False, imgsz=480)[0]
+        results = engine.yolo.track(process_frame, tracker="bytetrack.yaml", persist=True, verbose=False)[0]
         annotated = engine.annotate_frame(process_frame, [], results)
     else:
         fight_events = engine.process_frame(process_frame)
         annotated = engine.annotate_frame(process_frame, fight_events)
 
-    # บีบอัด Turbo JPEG คุณภาพ 65 (ขนาดเล็กมาก ~18KB ส่งข้อมูลลื่นไหลสูงสุด)
-    _, buffer = cv2.imencode(".jpg", annotated, [cv2.IMWRITE_JPEG_QUALITY, 65, cv2.IMWRITE_JPEG_OPTIMIZE, 0])
+    # บีบอัด Turbo JPEG คุณภาพ 70 (ขนาดเล็ก ~20KB ส่งข้อมูลลื่นไหลสูงสุด)
+    _, buffer = cv2.imencode(".jpg", annotated, [cv2.IMWRITE_JPEG_QUALITY, 70, cv2.IMWRITE_JPEG_OPTIMIZE, 0])
     return buffer.tobytes()
 
 
