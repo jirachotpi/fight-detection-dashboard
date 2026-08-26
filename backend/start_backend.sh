@@ -8,6 +8,8 @@ service mongod start > /dev/null 2>&1
 service redis-server start > /dev/null 2>&1
 
 cd /mnt/d/fight_detection_dashboard/backend
+export TF_CPP_MIN_LOG_LEVEL=3
+export TF_ENABLE_ONEDNN_OPTS=0
 source venv_wsl/bin/activate
 echo "========================================================"
 echo " Starting Fight Detection API (GPU Mode)"
