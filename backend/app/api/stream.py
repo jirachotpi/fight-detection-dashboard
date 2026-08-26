@@ -57,7 +57,10 @@ def get_engine(model_path: str = None, threshold: float = 0.5):
             dummy_frame = np.zeros((480, 480, 3), dtype=np.uint8)
             engine.yolo.track(dummy_frame, tracker="bytetrack.yaml", persist=True, verbose=False)
             if hasattr(engine, "fight_model") and engine.fight_model is not None:
-                if getattr(engine, "is_pytorch", False):
+                if getattr(engine, "is_bigru_gpu", False):
+                    with torch.inference_mode():
+                        engine.fight_model(torch.zeros((1, 64, 9), dtype=torch.float32, device="cuda"))
+                elif getattr(engine, "is_pytorch", False):
                     with torch.inference_mode():
                         engine.fight_model(torch.zeros((1, 24, 57), dtype=torch.float32, device="cuda"))
                 else:
