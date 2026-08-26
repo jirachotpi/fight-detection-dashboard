@@ -76,7 +76,88 @@ def get_engine(model_path: str = None, threshold: float = 0.5):
 
 import asyncio
 
-def _process_and_encode_frame(engine, frame: np.ndarray, is_yolo_only: bool = False) -> bytes:
+from collections import deque
+import asyncio
+
+
+async def _record_stream_incident(fight_events: list[dict], annotated_frame: np.ndarray, video_name: str):
+    """บันทึกภาพ Snapshot และ Incident ลง MongoDB พร้อมกระจายแจ้งเตือน Real-Time ผ่าน WebSocket"""
+    try:
+        from app.core.database import get_db
+        from app.api.websocket import notify_fight_event
+        from app.core.redis import get_redis
+        from datetime import datetime, timezone
+        import json
+
+        db = get_db()
+        os.makedirs(settings.THUMBNAILS_DIR, exist_ok=True)
+
+        max_conf = max(e.get("confidence", 0.0) for e in fight_events) if fight_events else 0.5
+        all_tracks = []
+        for e in fight_events:
+            all_tracks.extend(e.get("track_ids", []))
+        all_tracks = list(set(all_tracks))
+        model_used = fight_events[0].get("model_used", "BiGRU Fight Detection") if fight_events else "BiGRU"
+
+        # 1. บันทึกภาพ Snapshot คมชัด
+        snapshot_filename = f"thumb_fight_{uuid.uuid4().hex[:12]}.jpg"
+        snapshot_disk_path = os.path.join(settings.THUMBNAILS_DIR, snapshot_filename)
+        cv2.imwrite(snapshot_disk_path, annotated_frame, [cv2.IMWRITE_JPEG_QUALITY, 85])
+
+        # 2. บันทึกข้อมูลเหตุการณ์ลง MongoDB
+        now_iso = datetime.now(timezone.utc)
+        incident_doc = {
+            "camera_id": None,
+            "camera_name": f"วิดีโอทดสอบ ({video_name[:25]})",
+            "location": "เครื่องเล่นทดสอบวิดีโอสด",
+            "confidence": round(float(max_conf), 4),
+            "track_ids": all_tracks,
+            "thumbnail_path": snapshot_disk_path,
+            "clip_path": None,
+            "model_used": model_used,
+            "alert_sent": True,
+            "reviewed": False,
+            "reviewed_by": None,
+            "review_note": None,
+            "timestamp": now_iso,
+            "duration_seconds": 3
+        }
+        insert_res = await db.incidents.insert_one(incident_doc)
+        incident_id_str = str(insert_res.inserted_id)
+
+        # บันทึก Notification
+        await db.notifications.insert_one({
+            "incident_id": insert_res.inserted_id,
+            "camera_name": incident_doc["camera_name"],
+            "location": incident_doc["location"],
+            "confidence": incident_doc["confidence"],
+            "read_by": [],
+            "timestamp": now_iso
+        })
+
+        # 3. กระจายสัญญาณแจ้งเตือน WebSocket Real-time
+        ws_event = {
+            "type": "fight_detected",
+            "incident_id": incident_id_str,
+            "camera_name": incident_doc["camera_name"],
+            "location": incident_doc["location"],
+            "confidence": incident_doc["confidence"],
+            "thumbnail_url": f"/api/incidents/thumbnail/{snapshot_filename}",
+            "track_ids": all_tracks,
+            "timestamp": now_iso.isoformat()
+        }
+        await notify_fight_event(ws_event)
+
+        redis = get_redis()
+        if redis:
+            await redis.publish("fight_events", json.dumps(ws_event, default=str))
+
+        logger.info(f"🚨 Auto-captured Fight Snapshot & Broadcasted Alert: {snapshot_filename} (Confidence: {max_conf*100:.1f}%)")
+    except Exception as e:
+        logger.error(f"Error recording stream incident: {e}")
+
+
+def _process_and_encode_frame(engine, frame: np.ndarray, is_yolo_only: bool = False) -> tuple[bytes, list[dict], np.ndarray]:
     """ประมวลผล AI และย่อภาพเพื่อการสตรีมแบบความเร็วสูงพิเศษ (Ultra-Fast 60+ FPS Stream)"""
     # ย่อขนาดภาพให้เหมาะสมกับการสตรีมหน้าเว็บ (กว้างสูงสุด 800px) ทำให้ประมวลผลได้เร็วระดับ 60-80 FPS
     h, w = frame.shape[:2]
@@ -90,13 +171,14 @@ def _process_and_encode_frame(engine, frame: np.ndarray, is_yolo_only: bool = Fa
     if is_yolo_only:
         results = engine.yolo.track(process_frame, tracker="bytetrack.yaml", persist=True, verbose=False)[0]
         annotated = engine.annotate_frame(process_frame, [], results)
+        fight_events = []
     else:
         fight_events = engine.process_frame(process_frame)
         annotated = engine.annotate_frame(process_frame, fight_events)
 
     # บีบอัด Turbo JPEG คุณภาพ 70 (ขนาดเล็ก ~20KB ส่งข้อมูลลื่นไหลสูงสุด)
     _, buffer = cv2.imencode(".jpg", annotated, [cv2.IMWRITE_JPEG_QUALITY, 70, cv2.IMWRITE_JPEG_OPTIMIZE, 0])
-    return buffer.tobytes()
+    return buffer.tobytes(), fight_events, annotated
 
 
 async def generate_video_stream(video_path: str, model_path: str = None, threshold: float = 0.5):
@@ -122,6 +204,11 @@ async def generate_video_stream(video_path: str, model_path: str = None, thresho
         video_fps = float(raw_fps)
 
     frame_delay = 1.0 / video_fps
+    last_incident_capture_time = 0.0
+    video_basename = os.path.basename(video_path)
+    
+    # Rolling Buffer สำหรับเตรียมการบันทึกคลิปวิดีโอย้อนหลัง 5 วินาที (Future Clipping Architecture)
+    frame_buffer = deque(maxlen=150)
 
     try:
         while cap.isOpened():
@@ -131,12 +218,18 @@ async def generate_video_stream(video_path: str, model_path: str = None, thresho
                 break
 
             # 1. รัน AI และ JPEG Encoding แยก Thread ไม่บล็อก Event Loop
-            frame_bytes = await asyncio.to_thread(_process_and_encode_frame, engine, frame, is_yolo_only)
+            frame_bytes, fight_events, annotated = await asyncio.to_thread(_process_and_encode_frame, engine, frame, is_yolo_only)
+            frame_buffer.append(annotated)
+
+            # 2. เมื่อตรวจพบ Fight บันทึก Snapshot อัตโนมัติและส่งสัญญาณแจ้งเตือน WebSocket ทันที (Debounce 3.5 วินาที)
+            if fight_events and (t0 - last_incident_capture_time > 3.5):
+                last_incident_capture_time = t0
+                asyncio.create_task(_record_stream_incident(fight_events, annotated.copy(), video_basename))
 
             yield (b"--frame\r\n"
                    b"Content-Type: image/jpeg\r\n\r\n" + frame_bytes + b"\r\n")
 
-            # 2. ควบคุมความเร็วการเล่นให้อยู่ที่ความเร็วปกติ 1.0x ธรรมชาติ (สมูท ไม่เร่ง ไม่สโลว์)
+            # 3. ควบคุมความเร็วการเล่นให้อยู่ที่ความเร็วปกติ 1.0x ธรรมชาติ (สมูท ไม่เร่ง ไม่สโลว์)
             elapsed = time.time() - t0
             sleep_time = max(0.005, frame_delay - elapsed)
             await asyncio.sleep(sleep_time)

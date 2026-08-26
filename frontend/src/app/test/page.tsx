@@ -1,8 +1,10 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
+import Link from "next/link";
 import { api } from "@/lib/api";
-import type { AIModel } from "@/types";
+import { useWebSocket } from "@/lib/useWebSocket";
+import type { AIModel, WSEvent } from "@/types";
 import {
   FlaskConical,
   UploadCloud,
@@ -12,6 +14,7 @@ import {
   Square,
   CheckCircle2,
   AlertOctagon,
+  AlertTriangle,
   Activity,
   Clock,
   Loader2,
@@ -22,7 +25,10 @@ import {
   Eye,
   Cpu,
   Maximize2,
-  Minimize2
+  Minimize2,
+  Camera,
+  ExternalLink,
+  X
 } from "lucide-react";
 
 interface Detection {
@@ -74,6 +80,69 @@ export default function TestPage() {
   const [isPaused, setIsPaused] = useState(false);
   const [streamReady, setStreamReady] = useState(false);
   const [playerSize, setPlayerSize] = useState<"compact" | "medium" | "large">("medium");
+
+  // Live Incident Snapshots & Real-Time Alert State
+  const [capturedSnapshots, setCapturedSnapshots] = useState<Array<{
+    id: string;
+    url: string;
+    confidence: number;
+    time: string;
+    trackIds: number[];
+    incidentId?: string;
+  }>>([]);
+  const [activeAlert, setActiveAlert] = useState<{
+    confidence: number;
+    time: string;
+    incidentId: string;
+  } | null>(null);
+  const [previewSnapshot, setPreviewSnapshot] = useState<{
+    url: string;
+    confidence: number;
+    time: string;
+    trackIds: number[];
+    incidentId?: string;
+  } | null>(null);
+
+  // WebSocket Live Alert Listener for Test Stream
+  const handleWsEvent = useCallback((event: WSEvent) => {
+    if (event.type === "fight_detected") {
+      const timeLabel = new Date(event.timestamp).toLocaleTimeString("th-TH", { hour12: false });
+      const incidentId = event.incident_id || `inc_${Date.now()}`;
+      const rawUrl = (event as any).thumbnail_url;
+      const thumbUrl = rawUrl 
+        ? (rawUrl.startsWith("http") ? rawUrl : `${process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000"}${rawUrl}`)
+        : "";
+
+      const newSnap = {
+        id: incidentId,
+        url: thumbUrl,
+        confidence: event.confidence,
+        time: timeLabel,
+        trackIds: (event as any).track_ids || [],
+        incidentId: event.incident_id
+      };
+
+      if (thumbUrl) {
+        setCapturedSnapshots(prev => {
+          if (prev.some(s => s.id === incidentId || s.url === thumbUrl)) return prev;
+          return [newSnap, ...prev.slice(0, 19)]; // Keep latest 20 snapshots
+        });
+      }
+
+      setActiveAlert({
+        confidence: event.confidence,
+        time: timeLabel,
+        incidentId: event.incident_id
+      });
+
+      // Auto-dismiss the pulsing red alert card after 8 seconds
+      setTimeout(() => {
+        setActiveAlert(curr => (curr?.incidentId === event.incident_id ? null : curr));
+      }, 8000);
+    }
+  }, []);
+
+  useWebSocket(handleWsEvent);
 
   useEffect(() => {
     Promise.allSettled([
@@ -586,6 +655,146 @@ export default function TestPage() {
                 <RefreshCw className="w-3.5 h-3.5" />
                 <span>รีโหลดสตรีมใหม่</span>
               </button>
+            </div>
+
+            {/* Live Fight Alert Banner (เด้งเตือนทันทีเมื่อ AI ตรวจพบการต่อสู้) */}
+            {activeAlert && (
+              <div className="bg-red-600/15 border-2 border-red-500/80 rounded-2xl p-4 flex items-center justify-between animate-pulse shadow-lg shadow-red-500/20">
+                <div className="flex items-center gap-3">
+                  <div className="w-10 h-10 rounded-xl bg-red-600 text-white flex items-center justify-center font-bold shadow-md shadow-red-600/40">
+                    <AlertTriangle className="w-6 h-6 animate-bounce" />
+                  </div>
+                  <div>
+                    <div className="text-sm font-bold text-red-600 dark:text-red-400 flex items-center gap-2">
+                      <span>ตรวจพบการทะเลาะวิวาท (FIGHT DETECTED)!</span>
+                      <span className="px-2 py-0.5 rounded-md bg-red-600 text-white text-[10px] font-mono">
+                        {(activeAlert.confidence * 100).toFixed(1)}% CONFIDENCE
+                      </span>
+                    </div>
+                    <div className="text-xs text-slate-600 dark:text-zinc-400 font-mono mt-0.5">
+                      เวลาที่ตรวจพบ: {activeAlert.time} | บันทึกภาพ Snapshot และสร้างประวัติเหตุการณ์เรียบร้อย
+                    </div>
+                  </div>
+                </div>
+                <Link
+                  href={`/incidents/${activeAlert.incidentId}`}
+                  className="px-3.5 py-2 bg-red-600 hover:bg-red-500 text-white rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-all shadow-md shrink-0"
+                >
+                  <span>ดูเหตุการณ์</span>
+                  <ExternalLink className="w-3.5 h-3.5" />
+                </Link>
+              </div>
+            )}
+
+            {/* Captured Fight Snapshots Gallery (ภาพหลักฐานที่บันทึกได้อัตโนมัติ) */}
+            <div className="bg-slate-50 dark:bg-zinc-900/60 border border-slate-200 dark:border-zinc-800 rounded-2xl p-4 space-y-3">
+              <div className="flex items-center justify-between border-b border-slate-200 dark:border-zinc-800 pb-2.5">
+                <div className="flex items-center gap-2">
+                  <Camera className="w-4 h-4 text-red-500" />
+                  <span className="text-xs font-bold text-slate-900 dark:text-white">
+                    ภาพหลักฐานที่ตรวจพบอัตโนมัติ (Live Snapshots Gallery)
+                  </span>
+                  <span className="px-2 py-0.5 rounded-full bg-red-500/10 text-red-600 dark:text-red-400 text-[10px] font-mono font-bold">
+                    {capturedSnapshots.length} รูป
+                  </span>
+                </div>
+                {capturedSnapshots.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setCapturedSnapshots([])}
+                    className="text-[11px] font-mono text-slate-500 hover:text-red-500 transition-colors"
+                  >
+                    ล้างประวัติในเซสชันนี้
+                  </button>
+                )}
+              </div>
+
+              {capturedSnapshots.length === 0 ? (
+                <div className="py-8 text-center text-xs text-slate-400 dark:text-zinc-500 font-mono">
+                  ยังไม่พบเหตุการณ์ทะเลาะวิวาท — เมื่อ AI ตรวจพบจะบันทึกภาพหลักฐานและแสดงที่นี่อัตโนมัติ
+                </div>
+              ) : (
+                <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
+                  {capturedSnapshots.map((snap) => (
+                    <div
+                      key={snap.id}
+                      onClick={() => setPreviewSnapshot(snap)}
+                      className="group relative bg-black rounded-xl overflow-hidden border border-slate-200 dark:border-zinc-800 hover:border-red-500 cursor-pointer transition-all shadow-md hover:shadow-red-500/10"
+                    >
+                      <div className="aspect-video w-full overflow-hidden">
+                        <img
+                          src={snap.url}
+                          alt="Fight snapshot"
+                          className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-200"
+                        />
+                      </div>
+                      <div className="p-2 bg-white/95 dark:bg-zinc-950 flex items-center justify-between text-[10px] font-mono">
+                        <span className="text-red-600 dark:text-red-400 font-bold">
+                          {(snap.confidence * 100).toFixed(1)}%
+                        </span>
+                        <span className="text-slate-500 dark:text-zinc-400">
+                          {snap.time}
+                        </span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Snapshot Preview Modal */}
+      {previewSnapshot && (
+        <div 
+          className="fixed inset-0 bg-black/80 backdrop-blur-sm z-50 flex items-center justify-center p-4"
+          onClick={() => setPreviewSnapshot(null)}
+        >
+          <div 
+            className="bg-white dark:bg-zinc-950 border border-slate-200 dark:border-zinc-800 rounded-2xl max-w-2xl w-full p-5 space-y-4 shadow-2xl animate-in zoom-in-95 duration-200"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between border-b border-slate-200 dark:border-zinc-800 pb-3">
+              <div className="flex items-center gap-2 text-sm font-bold text-slate-900 dark:text-white">
+                <Camera className="w-4 h-4 text-red-500" />
+                <span>ภาพหลักฐานเหตุการณ์ (Fight Snapshot Evidence)</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPreviewSnapshot(null)}
+                className="p-1 rounded-lg text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-zinc-900 transition-all"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="relative aspect-video bg-black rounded-xl overflow-hidden border border-zinc-800">
+              <img
+                src={previewSnapshot.url}
+                alt="Enlarged snapshot"
+                className="w-full h-full object-contain"
+              />
+            </div>
+
+            <div className="flex items-center justify-between text-xs font-mono">
+              <div className="flex items-center gap-2">
+                <span className="px-2.5 py-1 rounded-md bg-red-500/10 text-red-600 dark:text-red-400 font-bold">
+                  ความมั่นใจ: {(previewSnapshot.confidence * 100).toFixed(1)}%
+                </span>
+                <span className="text-slate-500 dark:text-zinc-400">
+                  เวลา: {previewSnapshot.time}
+                </span>
+              </div>
+              {previewSnapshot.incidentId && (
+                <Link
+                  href={`/incidents/${previewSnapshot.incidentId}`}
+                  className="px-3 py-1.5 bg-red-600 hover:bg-red-500 text-white rounded-xl font-sans text-xs font-semibold flex items-center gap-1.5 transition-all shadow-md"
+                >
+                  <span>เปิดดูหน้าประวัติเหตุการณ์</span>
+                  <ExternalLink className="w-3.5 h-3.5" />
+                </Link>
+              )}
             </div>
           </div>
         </div>

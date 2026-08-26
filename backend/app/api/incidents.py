@@ -153,3 +153,20 @@ async def test_video(
     finally:
         if os.path.exists(temp_path):
             os.remove(temp_path)
+
+
+@router.get("/thumbnail/{filename}")
+async def get_thumbnail(filename: str):
+    """ให้บริการภาพ Snapshot/Thumbnail ของเหตุการณ์"""
+    from app.core.config import settings
+    clean_filename = os.path.basename(filename)
+    file_path = os.path.abspath(os.path.join(settings.THUMBNAILS_DIR, clean_filename))
+    thumbnails_dir = os.path.abspath(settings.THUMBNAILS_DIR)
+
+    # ป้องกัน Path Traversal
+    if not file_path.startswith(thumbnails_dir + os.sep) and file_path != thumbnails_dir:
+        raise HTTPException(status_code=403, detail="Access denied")
+    if not os.path.exists(file_path):
+        raise HTTPException(status_code=404, detail="Thumbnail not found")
+
+    return FileResponse(file_path, media_type="image/jpeg")
