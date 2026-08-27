@@ -57,6 +57,25 @@ declare global {
       threshold: number;
       modelId?: string;
     };
+    __GLOBAL_TEST_SESSION?: {
+      streamUrl: string | null;
+      fileName: string | null;
+      mode: "stream" | "report";
+      selectedModelId: string;
+      threshold: number;
+      isPaused: boolean;
+      capturedSnapshots: Array<{
+        id: string;
+        url: string;
+        confidence: number;
+        time: string;
+        trackIds: number[];
+        incidentId?: string;
+      }>;
+      playStartTime: number;
+      accumulatedSec: number;
+      result?: any;
+    };
   }
 }
 
@@ -166,35 +185,82 @@ export default function TestPage() {
     });
   }, []);
 
-  // Cleanup running stream on component unmount
+  // ตัดการเชื่อมต่อและหยุด AI เฉพาะเมื่อผู้ใช้กด Refresh (F5) หรือปิดแท็บ/เบราว์เซอร์
   useEffect(() => {
-    return () => {
+    const handleBeforeUnload = () => {
+      delete window.__GLOBAL_TEST_SESSION;
       const apiUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
-      fetch(`${apiUrl}/api/stream/stop`, { method: "POST" }).catch(() => {});
+      navigator.sendBeacon(`${apiUrl}/api/stream/stop`);
+    };
+
+    window.addEventListener("beforeunload", handleBeforeUnload);
+    return () => {
+      window.removeEventListener("beforeunload", handleBeforeUnload);
     };
   }, []);
 
-  // Restore session state on mount (without auto-running background streams)
+  // Restore session state on mount (คงสถานะวิดีโอเมื่อสลับหน้าไปมาในเมนู SPA)
   useEffect(() => {
     if (typeof window === "undefined") return;
     try {
-      const savedResult = sessionStorage.getItem("test_result");
-      const savedMode = sessionStorage.getItem("test_mode") as "stream" | "report" | null;
-      const savedFileName = sessionStorage.getItem("test_file_name");
-      const savedModelId = sessionStorage.getItem("test_model_id");
+      // 1. หากเป็นการสลับหน้าภายใน SPA (เช่น ไปดูแดชบอร์ด แล้วกดกลับมา) ให้กู้คืนวิดีโอทันที
+      if (window.__GLOBAL_TEST_SESSION) {
+        const sess = window.__GLOBAL_TEST_SESSION;
+        if (sess.streamUrl) setStreamUrl(sess.streamUrl);
+        if (sess.fileName) setFileName(sess.fileName);
+        if (sess.mode) setMode(sess.mode);
+        if (sess.selectedModelId) setSelectedModelId(sess.selectedModelId);
+        if (sess.threshold !== undefined) setThreshold(sess.threshold);
+        if (sess.isPaused !== undefined) setIsPaused(sess.isPaused);
+        if (sess.capturedSnapshots && sess.capturedSnapshots.length > 0) {
+          setCapturedSnapshots(sess.capturedSnapshots);
+        }
+        if (sess.result) setResult(sess.result);
+        if (sess.playStartTime) playStartTimeRef.current = sess.playStartTime;
+        if (sess.accumulatedSec) accumulatedSecRef.current = sess.accumulatedSec;
+        return;
+      }
 
-      if (savedResult) setResult(JSON.parse(savedResult));
-      if (savedMode) setMode(savedMode);
-      if (savedFileName) setFileName(savedFileName);
-      if (savedModelId) setSelectedModelId(savedModelId);
-      
-      // ล้าง stale stream url ออกจาก storage เพื่อป้องกันการแอบรัน AI ต่อเนื่องเมื่อผู้ใช้ Refresh หน้าจอ
-      sessionStorage.removeItem("test_stream_url");
-      sessionStorage.removeItem("test_loading");
+      // 2. ถ้าเป็นการ Refresh/F5 (Hard Reload) ให้เคลียร์สถานะทั้งหมดและสั่งหยุด AI
+      const navEntries = performance.getEntriesByType("navigation");
+      const isReload = navEntries.length > 0 && (navEntries[0] as PerformanceNavigationTiming).type === "reload";
+
+      if (isReload) {
+        sessionStorage.removeItem("test_stream_url");
+        sessionStorage.removeItem("test_result");
+        sessionStorage.removeItem("test_mode");
+        sessionStorage.removeItem("test_file_name");
+        sessionStorage.removeItem("test_loading");
+        sessionStorage.removeItem("test_model_id");
+        delete window.__GLOBAL_TEST_SESSION;
+        
+        const apiUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
+        fetch(`${apiUrl}/api/stream/stop`, { method: "POST" }).catch(() => {});
+      }
     } catch {}
   }, []);
 
+  // บันทึก Session ลงใน Window Memory แบบ Real-time ตลอดเวลา (เพื่อให้อยู่ครบเมื่อสลับไปหน้าอื่น)
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    if (streamUrl || fileName || result) {
+      window.__GLOBAL_TEST_SESSION = {
+        streamUrl,
+        fileName,
+        mode,
+        selectedModelId,
+        threshold,
+        isPaused,
+        capturedSnapshots,
+        playStartTime: playStartTimeRef.current,
+        accumulatedSec: accumulatedSecRef.current,
+        result
+      };
+    }
+  }, [streamUrl, fileName, mode, selectedModelId, threshold, isPaused, capturedSnapshots, result]);
+
   function clearSession() {
+    delete window.__GLOBAL_TEST_SESSION;
     delete window.__ACTIVE_TEST_TASK;
     sessionStorage.removeItem("test_stream_url");
     sessionStorage.removeItem("test_result");
@@ -218,6 +284,7 @@ export default function TestPage() {
   }
 
   function handleStopStream() {
+    delete window.__GLOBAL_TEST_SESSION;
     setStreamUrl(null);
     setIsPaused(false);
     setStreamReady(false);
