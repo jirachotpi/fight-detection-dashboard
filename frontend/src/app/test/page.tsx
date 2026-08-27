@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import Link from "next/link";
 import { api } from "@/lib/api";
 import { useWebSocket } from "@/lib/useWebSocket";
@@ -80,6 +80,10 @@ export default function TestPage() {
   const [isPaused, setIsPaused] = useState(false);
   const [streamReady, setStreamReady] = useState(false);
   const [playerSize, setPlayerSize] = useState<"compact" | "medium" | "large">("medium");
+
+  // Playback position tracking for seamless Resume from exact second
+  const playStartTimeRef = useRef<number>(0);
+  const accumulatedSecRef = useRef<number>(0);
 
   // Live Incident Snapshots & Real-Time Alert State
   const [capturedSnapshots, setCapturedSnapshots] = useState<Array<{
@@ -205,6 +209,8 @@ export default function TestPage() {
     setCapturedSnapshots([]);
     setIsPaused(false);
     setStreamReady(false);
+    playStartTimeRef.current = 0;
+    accumulatedSecRef.current = 0;
     
     // สั่ง Backend ให้ยกเลิกการประมวลผลและปิดสตรีมทันที
     const apiUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
@@ -216,6 +222,8 @@ export default function TestPage() {
     setIsPaused(false);
     setStreamReady(false);
     setActiveAlert(null);
+    playStartTimeRef.current = 0;
+    accumulatedSecRef.current = 0;
     sessionStorage.removeItem("test_stream_url");
     
     // สั่ง Backend ให้ยกเลิกการประมวลผลและปิดสตรีมทันที
@@ -226,16 +234,21 @@ export default function TestPage() {
   function handleTogglePause() {
     const apiUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
     if (isPaused) {
-      // Resume: เริ่มสตรีมต่อทันทีด้วย session id และ timestamp ใหม่
+      // Resume: เริ่มเล่นต่อจากวินาทีเดิมที่หยุดไว้ (Resume from exact second)
       setIsPaused(false);
+      playStartTimeRef.current = Date.now();
+      const resumeSec = Math.max(0, accumulatedSecRef.current);
       const newSessionId = `test_stream_${Date.now()}`;
       setStreamUrl(prev => {
         if (!prev) return null;
-        const base = prev.split("&session_id=")[0].split("&t=")[0];
-        return `${base}&session_id=${newSessionId}&t=${Date.now()}`;
+        const base = prev.split("&session_id=")[0].split("&start_sec=")[0].split("&t=")[0];
+        return `${base}&session_id=${newSessionId}&start_sec=${resumeSec.toFixed(2)}&t=${Date.now()}`;
       });
     } else {
-      // Pause: ปิดการแจ้งเตือนและส่งคำสั่งยกเลิกไปยัง Backend ทันที
+      // Pause: บันทึกเวลาที่เล่นไปแล้ว และส่งคำสั่ง Stop ไปยัง Backend ทันที
+      if (playStartTimeRef.current > 0) {
+        accumulatedSecRef.current += (Date.now() - playStartTimeRef.current) / 1000;
+      }
       setIsPaused(true);
       setActiveAlert(null);
       fetch(`${apiUrl}/api/stream/stop`, { method: "POST" }).catch(() => {});
@@ -250,6 +263,8 @@ export default function TestPage() {
     setFileName(file.name);
     setIsPaused(false);
     setStreamReady(false);
+    accumulatedSecRef.current = 0;
+    playStartTimeRef.current = Date.now();
 
     sessionStorage.setItem("test_file_name", file.name);
     sessionStorage.setItem("test_mode", mode);

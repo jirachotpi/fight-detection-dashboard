@@ -212,7 +212,8 @@ async def generate_video_stream(
     model_path: str = None,
     threshold: float = 0.5,
     cancel_event: asyncio.Event = None,
-    session_id: str = None
+    session_id: str = None,
+    start_sec: float = 0.0
 ):
     is_yolo_only = (model_path == "yolo_only" or model_path == "none")
     if is_yolo_only:
@@ -234,6 +235,14 @@ async def generate_video_stream(
         video_fps = 30.0
     else:
         video_fps = float(raw_fps)
+
+    # เลื่อนตำแหน่งวิดีโอไปยังวินาทีที่ต้องการเล่นต่อ (Resume from exact second)
+    if start_sec > 0.0:
+        target_frame = int(start_sec * video_fps)
+        total_frames = int(cap.get(cv2.CAP_PROP_FRAME_COUNT) or 999999)
+        if target_frame < total_frames:
+            cap.set(cv2.CAP_PROP_POS_FRAMES, max(0, target_frame))
+            logger.info(f"⏩ Resuming video from second {start_sec:.2f} (Frame {target_frame}) for {os.path.basename(video_path)}")
 
     frame_delay = 1.0 / video_fps
     last_incident_capture_time = 0.0
@@ -284,7 +293,8 @@ async def stream_video(
     video_path: str = Query(...),
     model_id: str = Query(None),
     threshold: float = Query(0.5),
-    session_id: str = Query(None)
+    session_id: str = Query(None),
+    start_sec: float = Query(0.0)
 ):
     clean_path = video_path.strip().replace("\\", "/")
     filename = os.path.basename(clean_path)
@@ -328,7 +338,7 @@ async def stream_video(
     _active_stream_cancellations[session_id] = cancel_event
 
     return StreamingResponse(
-        generate_video_stream(request, resolved_path, model_path, threshold, cancel_event, session_id),
+        generate_video_stream(request, resolved_path, model_path, threshold, cancel_event, session_id, start_sec),
         media_type="multipart/x-mixed-replace; boundary=frame"
     )
 
