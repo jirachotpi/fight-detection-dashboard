@@ -115,7 +115,7 @@ async def _record_stream_incident(fight_events: list[dict], annotated_frame: np.
             "location": "เครื่องเล่นทดสอบวิดีโอสด",
             "confidence": round(float(max_conf), 4),
             "track_ids": all_tracks,
-            "thumbnail_path": snapshot_disk_path,
+            "thumbnail_path": f"thumbnails/{snapshot_filename}",
             "clip_path": None,
             "model_used": model_used,
             "alert_sent": True,

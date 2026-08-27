@@ -158,6 +158,14 @@ app.include_router(events.router,      prefix="/api/events",    tags=["Events"])
 app.include_router(stream.router,      prefix="/api/stream",    tags=["Live Stream"])
 app.include_router(websocket.router)
 
+# Static file serving
+from fastapi.staticfiles import StaticFiles
+os.makedirs(settings.THUMBNAILS_DIR, exist_ok=True)
+os.makedirs(settings.UPLOADS_DIR, exist_ok=True)
+os.makedirs(settings.CLIPS_DIR, exist_ok=True)
+app.mount("/thumbnails", StaticFiles(directory=settings.THUMBNAILS_DIR), name="thumbnails")
+app.mount("/uploads", StaticFiles(directory=settings.UPLOADS_DIR), name="uploads")
+
 
 @app.get("/")
 async def root():
