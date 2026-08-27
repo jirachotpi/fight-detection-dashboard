@@ -105,6 +105,9 @@ export default function TestPage() {
 
   // WebSocket Live Alert Listener for Test Stream
   const handleWsEvent = useCallback((event: WSEvent) => {
+    // หากไม่ได้เปิดสตรีม หรืออยู่ในสถานะหยุดชั่วคราว (Pause) ไม่รับการแจ้งเตือน
+    if (!streamUrl || isPaused) return;
+
     if (event.type === "fight_detected") {
       const timeLabel = new Date(event.timestamp).toLocaleTimeString("th-TH", { hour12: false });
       const incidentId = event.incident_id || `inc_${Date.now()}`;
@@ -140,7 +143,7 @@ export default function TestPage() {
         setActiveAlert(curr => (curr?.incidentId === event.incident_id ? null : curr));
       }, 8000);
     }
-  }, []);
+  }, [streamUrl, isPaused]);
 
   useWebSocket(handleWsEvent);
 
@@ -221,11 +224,21 @@ export default function TestPage() {
   }
 
   function handleTogglePause() {
+    const apiUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
     if (isPaused) {
+      // Resume: เริ่มสตรีมต่อทันทีด้วย session id และ timestamp ใหม่
       setIsPaused(false);
-      setStreamUrl(prev => prev ? `${prev.split("&t=")[0]}&t=${Date.now()}` : null);
+      const newSessionId = `test_stream_${Date.now()}`;
+      setStreamUrl(prev => {
+        if (!prev) return null;
+        const base = prev.split("&session_id=")[0].split("&t=")[0];
+        return `${base}&session_id=${newSessionId}&t=${Date.now()}`;
+      });
     } else {
+      // Pause: ปิดการแจ้งเตือนและส่งคำสั่งยกเลิกไปยัง Backend ทันที
       setIsPaused(true);
+      setActiveAlert(null);
+      fetch(`${apiUrl}/api/stream/stop`, { method: "POST" }).catch(() => {});
     }
   }
 
