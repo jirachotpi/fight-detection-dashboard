@@ -12,7 +12,7 @@ if not hasattr(sys, 'get_int_max_str_digits'):
 if not hasattr(sys, 'set_int_max_str_digits'):
     sys.set_int_max_str_digits = _set_int_max_str_digits
 
-from fastapi import APIRouter, Query, HTTPException, UploadFile, File, Form, BackgroundTasks
+from fastapi import APIRouter, Query, HTTPException, UploadFile, File, Form, BackgroundTasks, Request
 from fastapi.responses import StreamingResponse
 import cv2
 import numpy as np
@@ -141,6 +141,7 @@ async def _record_stream_incident(fight_events: list[dict], annotated_frame: np.
         # 3. กระจายสัญญาณแจ้งเตือน WebSocket Real-time
         ws_event = {
             "type": "fight_detected",
+            "is_test_stream": True,
             "incident_id": incident_id_str,
             "camera_name": incident_doc["camera_name"],
             "location": incident_doc["location"],
@@ -184,7 +185,7 @@ def _process_and_encode_frame(engine, frame: np.ndarray, is_yolo_only: bool = Fa
     return buffer.tobytes(), fight_events, annotated
 
 
-async def generate_video_stream(video_path: str, model_path: str = None, threshold: float = 0.5):
+async def generate_video_stream(request: Request, video_path: str, model_path: str = None, threshold: float = 0.5):
     is_yolo_only = (model_path == "yolo_only" or model_path == "none")
     if is_yolo_only:
         model_path = os.path.join(AI_ENGINE_DIR, "models", "fight_detection_final_BiGRU_gpu.pt")
@@ -215,6 +216,11 @@ async def generate_video_stream(video_path: str, model_path: str = None, thresho
 
     try:
         while cap.isOpened():
+            # ตรวจสอบการตัดการเชื่อมต่อของ Client / เมื่อผู้ใช้กดหยุดหรือเปลี่ยนหน้า ให้ยุติการประมวลผลทันที
+            if await request.is_disconnected():
+                logger.info(f"Stream client disconnected. Stopping stream for: {video_basename}")
+                break
+
             t0 = time.time()
             ret, frame = cap.read()
             if not ret:
@@ -224,8 +230,8 @@ async def generate_video_stream(video_path: str, model_path: str = None, thresho
             frame_bytes, fight_events, annotated = await asyncio.to_thread(_process_and_encode_frame, engine, frame, is_yolo_only)
             frame_buffer.append(annotated)
 
-            # 2. เมื่อตรวจพบ Fight บันทึก Snapshot อัตโนมัติและส่งสัญญาณแจ้งเตือน WebSocket ทันที (Debounce 3.5 วินาที)
-            if fight_events and (t0 - last_incident_capture_time > 3.5):
+            # 2. เมื่อตรวจพบ Fight บันทึก Snapshot อัตโนมัติและส่งสัญญาณแจ้งเตือน (Debounce 8 วินาทีต่อเหตุการณ์ ป้องกันการแจ้งเตือนถี่เกินไป)
+            if fight_events and (t0 - last_incident_capture_time > 8.0):
                 last_incident_capture_time = t0
                 asyncio.create_task(_record_stream_incident(fight_events, annotated.copy(), video_basename))
 
@@ -241,7 +247,7 @@ async def generate_video_stream(video_path: str, model_path: str = None, thresho
 
 
 @router.get("/video")
-async def stream_video(video_path: str = Query(...), model_id: str = Query(None), threshold: float = Query(0.5)):
+async def stream_video(request: Request, video_path: str = Query(...), model_id: str = Query(None), threshold: float = Query(0.5)):
     clean_path = video_path.strip().replace("\\", "/")
     filename = os.path.basename(clean_path)
     
@@ -278,7 +284,7 @@ async def stream_video(video_path: str = Query(...), model_id: str = Query(None)
                     break
 
     return StreamingResponse(
-        generate_video_stream(resolved_path, model_path, threshold),
+        generate_video_stream(request, resolved_path, model_path, threshold),
         media_type="multipart/x-mixed-replace; boundary=frame"
     )
 

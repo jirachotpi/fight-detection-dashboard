@@ -70,6 +70,11 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
 
   const handleWsEvent = useCallback((event: WSEvent) => {
     if (event.type === "fight_detected") {
+      // หากเป็นการทดสอบวิดีโอ (Test Stream) ไม่ต้องแสดง Toast ขวาบนรบกวนหน้าจอ (ปล่อยให้หน้า /test แสดง Live Alert & Gallery ของตัวเอง)
+      if ((event as any).is_test_stream || event.camera_name?.includes("วิดีโอทดสอบ") || pathname === "/test") {
+        return;
+      }
+
       const alert = {
         id: Date.now(),
         camera_name: event.camera_name,
@@ -77,20 +82,18 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
         incident_id: event.incident_id,
         timestamp: new Date(event.timestamp).toLocaleTimeString("th-TH", { hour12: false })
       };
-      setAlerts(prev => [alert, ...prev.slice(0, 4)]);
+      setAlerts(prev => [alert, ...prev.slice(0, 3)]);
       setUnread(u => u + 1);
 
       try {
-        // Note: Browsers may block auto-play if the user hasn't interacted with the page yet.
-        // The .catch(() => {}) silently ignores the auto-play violation error.
         new Audio("/alert.mp3").play().catch(() => {});
       } catch {}
 
       setTimeout(() => {
         setAlerts(prev => prev.filter(a => a.id !== alert.id));
-      }, 30000);
+      }, 15000);
     }
-  }, []);
+  }, [pathname]);
 
   useWebSocket(handleWsEvent);
 

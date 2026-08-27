@@ -217,18 +217,25 @@ export default function TestPage() {
     setStreamUrl(null);
     setResult(null);
     setFile(null);
-    setFileName("");
-    setError("");
-    setLoading(false);
-    setIsPaused(false);
-    setStreamReady(false);
+    setActiveAlert(null);
+    setCapturedSnapshots([]);
   }
 
   function handleStopStream() {
     setStreamUrl(null);
     setIsPaused(false);
     setStreamReady(false);
+    setActiveAlert(null);
     sessionStorage.removeItem("test_stream_url");
+  }
+
+  function handleTogglePause() {
+    if (isPaused) {
+      setIsPaused(false);
+      setStreamUrl(prev => prev ? `${prev.split("&t=")[0]}&t=${Date.now()}` : null);
+    } else {
+      setIsPaused(true);
+    }
   }
 
   async function handleSubmit(e: React.FormEvent) {
@@ -590,7 +597,7 @@ export default function TestPage() {
                   <p className="text-xs font-mono text-zinc-300 font-bold tracking-wider">PAUSED (หยุดชั่วคราว)</p>
                   <button
                     type="button"
-                    onClick={() => setIsPaused(false)}
+                    onClick={handleTogglePause}
                     className="px-4 py-2 bg-red-600 hover:bg-red-500 text-white rounded-xl text-xs font-medium flex items-center gap-1.5 shadow-lg transition-all"
                   >
                     <Play className="w-4 h-4 fill-current" />
@@ -617,7 +624,7 @@ export default function TestPage() {
               <div className="flex items-center gap-2">
                 <button
                   type="button"
-                  onClick={() => setIsPaused(!isPaused)}
+                  onClick={handleTogglePause}
                   className={`px-4 py-2 rounded-xl text-xs font-semibold flex items-center gap-2 transition-all shadow-sm ${
                     isPaused
                       ? "bg-emerald-600 hover:bg-emerald-500 text-white"
