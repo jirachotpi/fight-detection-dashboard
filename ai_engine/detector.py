@@ -158,28 +158,29 @@ class FightDetectionEngine:
         device = "cuda" if torch.cuda.is_available() else "cpu"
         self.device = torch.device(device)
         
-        if "BiGRU_gpu" in model_path or "bigru_gpu" in model_path.lower():
+        if model_path.endswith(".pt") or model_path.endswith(".pth"):
             self.is_pytorch = True
-            self.is_bigru_gpu = True
-            self.sequence_length = 64
-            self.num_features = 9
-            logger.info(f"[{self.camera_id}] Loading Exact BiGRU GPU Model (9 features): {model_path}")
-            self.fight_model = ExactBiGRU(input_dim=9, hidden_dim=64).to(self.device)
-            state_dict = torch.load(model_path, map_location=self.device, weights_only=False)
-            self.fight_model.load_state_dict(state_dict)
-            self.fight_model.eval()
-        elif model_path.endswith(".pt") or model_path.endswith(".pth"):
-            self.is_pytorch = True
-            self.is_bigru_gpu = False
-            self.sequence_length = 24
-            self.num_features = 57
-            logger.info(f"[{self.camera_id}] Loading PyTorch BiLSTM+Attention model (57 features): {model_path}")
-            self.fight_model = FightBiLSTMWithAttention(input_dim=57, hidden_dim=64, num_classes=2).to(self.device)
             state_dict = torch.load(model_path, map_location=self.device, weights_only=False)
             if "model" in state_dict and isinstance(state_dict["model"], dict):
                 state_dict = state_dict["model"]
-            self.fight_model.load_state_dict(state_dict, strict=False)
-            self.fight_model.eval()
+            
+            is_bigru = any("gru" in k or "bn" in k or "fc" in k for k in state_dict.keys()) or "bigru" in model_path.lower()
+            if is_bigru:
+                self.is_bigru_gpu = True
+                self.sequence_length = 64
+                self.num_features = 9
+                logger.info(f"[{self.camera_id}] Loading Exact BiGRU GPU Model (9 features): {model_path}")
+                self.fight_model = ExactBiGRU(input_dim=9, hidden_dim=64).to(self.device)
+                self.fight_model.load_state_dict(state_dict)
+                self.fight_model.eval()
+            else:
+                self.is_bigru_gpu = False
+                self.sequence_length = 24
+                self.num_features = 57
+                logger.info(f"[{self.camera_id}] Loading PyTorch BiLSTM+Attention model (57 features): {model_path}")
+                self.fight_model = FightBiLSTMWithAttention(input_dim=57, hidden_dim=64, num_classes=2).to(self.device)
+                self.fight_model.load_state_dict(state_dict, strict=False)
+                self.fight_model.eval()
         else:
             self.is_pytorch = False
             self.is_bigru_gpu = False
@@ -475,10 +476,10 @@ class FightDetectionEngine:
         physics_6 = np.column_stack([va, aa, vb, ab, dist, approach])
         
         kp_diff = (kp_b[:, :, :2] - kp_a[:, :, :2]).reshape(target_len, 34)
-        kp_conf = (kp_a[:, :, 2] * kp_b[:, :, 2])
+        kp_conf = (kp_a[:, :, 2] * kp_b[:, :, 2]).reshape(target_len, 17)
         
         feat_57 = np.hstack([physics_6, kp_diff, kp_conf])
-        return feat_57
+        return np.expand_dims(feat_57, 0)
 
     def report_event(self, fight_events: list[dict], thumbnail: np.ndarray = None):
         """ส่ง fight event ไปยัง Backend API"""
