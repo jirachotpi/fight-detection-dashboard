@@ -110,8 +110,8 @@ export default function WelcomePage() {
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 items-center">
           {/* Left Column: Title & Information */}
           <div className="lg:col-span-7 space-y-6">
-            <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-red-950/40 border border-red-500/30 text-red-400 text-xs font-mono">
-              <span className="w-2 h-2 rounded-full bg-red-500 animate-ping" />
+            <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-red-100/90 dark:bg-red-950/50 border border-red-300 dark:border-red-500/40 text-red-700 dark:text-red-400 text-xs font-mono font-semibold shadow-sm shadow-red-500/5">
+              <span className="w-2 h-2 rounded-full bg-red-600 dark:bg-red-500 animate-ping" />
               <span>REAL-TIME AI VIDEO ANALYTICS PLATFORM</span>
             </div>
 
