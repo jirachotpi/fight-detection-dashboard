@@ -580,32 +580,41 @@ export default function TestPage() {
 
             {/* Video Viewport Container */}
             <div className="relative aspect-video bg-black rounded-xl overflow-hidden border border-zinc-800 shadow-2xl flex items-center justify-center group">
-              {/* Stream Buffering/Loading Indicator */}
-              {/* Live MJPEG Stream Element */}
-              {!isPaused ? (
+              {/* Live MJPEG Stream Element (แสดงภาพเฟรมล่าสุดค้างไว้เมื่อกด Pause ไม่จอดำ) */}
+              {streamUrl && (
                 /* eslint-disable-next-line @next/next/no-img-element */
                 <img
                   src={streamUrl}
                   alt="Real-Time Detection Stream"
                   className="w-full h-full object-contain"
                   onError={() => {
-                    setError("เกิดข้อผิดพลาดในการโหลด Live Stream กรุณากดทดสอบใหม่อีกครั้ง");
+                    if (!isPaused) {
+                      setError("เกิดข้อผิดพลาดในการโหลด Live Stream กรุณากดทดสอบใหม่อีกครั้ง");
+                    }
                   }}
                 />
-              ) : (
-                <div className="absolute inset-0 bg-black/90 flex flex-col items-center justify-center space-y-3 z-10">
-                  <div className="w-12 h-12 rounded-full bg-red-600/20 border border-red-500 flex items-center justify-center text-red-500 animate-pulse">
-                    <Pause className="w-6 h-6" />
+              )}
+
+              {/* Transparent Glass Paused Overlay (แผ่นโปร่งใสแสดงสถานะหยุด สามารถมองทะลุเห็นภาพวิดีโอข้างหลังได้ชัดเจน) */}
+              {isPaused && (
+                <div className="absolute inset-0 bg-black/40 backdrop-blur-[1.5px] flex flex-col items-center justify-center z-10 transition-all">
+                  <div className="bg-black/80 backdrop-blur-xl border border-white/15 px-6 py-4 rounded-2xl flex flex-col items-center gap-3 shadow-2xl animate-in zoom-in-95 duration-150">
+                    <div className="w-10 h-10 rounded-full bg-red-600/20 border border-red-500 flex items-center justify-center text-red-500 animate-pulse">
+                      <Pause className="w-5 h-5" />
+                    </div>
+                    <div className="text-center">
+                      <p className="text-xs font-mono text-white font-bold tracking-wider">PAUSED (หยุดชั่วคราว)</p>
+                      <p className="text-[10px] text-zinc-400 font-mono mt-0.5">วิดีโอหยุดอยู่ที่เฟรมปัจจุบัน</p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={handleTogglePause}
+                      className="px-5 py-2 bg-gradient-to-r from-red-600 to-red-700 hover:from-red-500 hover:to-red-600 text-white rounded-xl text-xs font-semibold flex items-center gap-2 shadow-lg shadow-red-600/30 transition-all hover:scale-105 cursor-pointer"
+                    >
+                      <Play className="w-4 h-4 fill-current" />
+                      <span>เล่นต่อ (Resume)</span>
+                    </button>
                   </div>
-                  <p className="text-xs font-mono text-zinc-300 font-bold tracking-wider">PAUSED (หยุดชั่วคราว)</p>
-                  <button
-                    type="button"
-                    onClick={handleTogglePause}
-                    className="px-4 py-2 bg-red-600 hover:bg-red-500 text-white rounded-xl text-xs font-medium flex items-center gap-1.5 shadow-lg transition-all"
-                  >
-                    <Play className="w-4 h-4 fill-current" />
-                    <span>เล่นต่อ (Resume)</span>
-                  </button>
                 </div>
               )}
 
@@ -614,7 +623,7 @@ export default function TestPage() {
                 <span className={`h-2 w-2 rounded-full ${isPaused ? "bg-amber-500" : "bg-red-500 animate-ping"}`} />
                 <span>
                   {isPaused
-                    ? "STREAM PAUSED"
+                    ? "STREAM PAUSED (หยุดชั่วคราว)"
                     : selectedModelId === "yolo_only"
                       ? "LIVE BENCHMARK: YOLO11 POSE ONLY"
                       : `LIVE INFERENCE: ${models.find(m => m.id === selectedModelId)?.architecture || "BiGRU"}`}
