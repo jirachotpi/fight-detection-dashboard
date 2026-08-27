@@ -278,9 +278,9 @@ export default function TestPage() {
     playStartTimeRef.current = 0;
     accumulatedSecRef.current = 0;
     
-    // สั่ง Backend ให้ยกเลิกการประมวลผลและปิดสตรีมทันที
+    // สั่ง Backend ให้ยกเลิกการประมวลผล ล้างตำแหน่งเฟรม และปิดสตรีมทันที
     const apiUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
-    fetch(`${apiUrl}/api/stream/stop`, { method: "POST" }).catch(() => {});
+    fetch(`${apiUrl}/api/stream/stop?clear_pos=true`, { method: "POST" }).catch(() => {});
   }
 
   function handleStopStream() {
@@ -293,32 +293,27 @@ export default function TestPage() {
     accumulatedSecRef.current = 0;
     sessionStorage.removeItem("test_stream_url");
     
-    // สั่ง Backend ให้ยกเลิกการประมวลผลและปิดสตรีมทันที
+    // สั่ง Backend ให้ยกเลิกการประมวลผล ล้างตำแหน่งเฟรม และปิดสตรีมทันที
     const apiUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
-    fetch(`${apiUrl}/api/stream/stop`, { method: "POST" }).catch(() => {});
+    fetch(`${apiUrl}/api/stream/stop?clear_pos=true`, { method: "POST" }).catch(() => {});
   }
 
   function handleTogglePause() {
     const apiUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
     if (isPaused) {
-      // Resume: เริ่มเล่นต่อจากวินาทีเดิมที่หยุดไว้ (Resume from exact second)
+      // Resume: เริ่มเล่นต่อจากเฟรมและวินาทีเดิมทันที (Exact zero-skip frame resume)
       setIsPaused(false);
-      playStartTimeRef.current = Date.now();
-      const resumeSec = Math.max(0, accumulatedSecRef.current);
       const newSessionId = `test_stream_${Date.now()}`;
       setStreamUrl(prev => {
         if (!prev) return null;
         const base = prev.split("&session_id=")[0].split("&start_sec=")[0].split("&t=")[0];
-        return `${base}&session_id=${newSessionId}&start_sec=${resumeSec.toFixed(2)}&t=${Date.now()}`;
+        return `${base}&session_id=${newSessionId}&t=${Date.now()}`;
       });
     } else {
-      // Pause: บันทึกเวลาที่เล่นไปแล้ว และส่งคำสั่ง Stop ไปยัง Backend ทันที
-      if (playStartTimeRef.current > 0) {
-        accumulatedSecRef.current += (Date.now() - playStartTimeRef.current) / 1000;
-      }
+      // Pause: บันทึกสถานะหยุด และสั่ง Backend หยุดสตรีมโดยยังจำตำแหน่งเฟรมล่าสุดไว้ (clear_pos=false)
       setIsPaused(true);
       setActiveAlert(null);
-      fetch(`${apiUrl}/api/stream/stop`, { method: "POST" }).catch(() => {});
+      fetch(`${apiUrl}/api/stream/stop?clear_pos=false`, { method: "POST" }).catch(() => {});
     }
   }
 

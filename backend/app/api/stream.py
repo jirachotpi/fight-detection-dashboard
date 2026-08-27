@@ -186,10 +186,11 @@ def _process_and_encode_frame(engine, frame: np.ndarray, is_yolo_only: bool = Fa
 
 
 _active_stream_cancellations: dict[str, asyncio.Event] = {}
+_stream_last_frame_pos: dict[str, int] = {}
 
 
 @router.post("/stop")
-async def stop_stream(session_id: str = Query(None), video_path: str = Query(None)):
+async def stop_stream(session_id: str = Query(None), video_path: str = Query(None), clear_pos: bool = Query(False)):
     """ยุติการสตรีมและประมวลผล AI ของวิดีโอนี้ทันที"""
     cancelled_count = 0
     if session_id and session_id in _active_stream_cancellations:
@@ -202,7 +203,10 @@ async def stop_stream(session_id: str = Query(None), video_path: str = Query(Non
             cancelled_count += 1
         _active_stream_cancellations.clear()
 
-    logger.info(f"🛑 Stopped and cancelled {cancelled_count} active stream sessions.")
+    if clear_pos:
+        _stream_last_frame_pos.clear()
+
+    logger.info(f"🛑 Stopped and cancelled {cancelled_count} active stream sessions (clear_pos={clear_pos}).")
     return {"status": "stopped", "cancelled_sessions": cancelled_count}
 
 
@@ -229,6 +233,8 @@ async def generate_video_stream(
         logger.error(f"Cannot open video for stream: {video_path}")
         return
 
+    video_basename = os.path.basename(video_path)
+
     # อ่าน FPS ดั้งเดิมของไฟล์วิดีโอ (ถ้าค่าเพี้ยน กำหนดเป็นมาตรฐาน 30 FPS)
     raw_fps = cap.get(cv2.CAP_PROP_FPS)
     if raw_fps is None or raw_fps < 15 or raw_fps > 60 or np.isnan(raw_fps):
@@ -236,17 +242,37 @@ async def generate_video_stream(
     else:
         video_fps = float(raw_fps)
 
-    # เลื่อนตำแหน่งวิดีโอไปยังวินาทีที่ต้องการเล่นต่อ (Resume from exact second)
+    # คำนวณตำแหน่ง Frame ที่ต้องเล่นต่ออย่างแม่นยำ 100% (Zero-skip Frame-accurate seeking)
+    total_frames = int(cap.get(cv2.CAP_PROP_FRAME_COUNT) or 999999)
+    target_frame = 0
     if start_sec > 0.0:
         target_frame = int(start_sec * video_fps)
-        total_frames = int(cap.get(cv2.CAP_PROP_FRAME_COUNT) or 999999)
-        if target_frame < total_frames:
-            cap.set(cv2.CAP_PROP_POS_FRAMES, max(0, target_frame))
-            logger.info(f"⏩ Resuming video from second {start_sec:.2f} (Frame {target_frame}) for {os.path.basename(video_path)}")
+    elif video_basename in _stream_last_frame_pos:
+        target_frame = _stream_last_frame_pos[video_basename]
+
+    if target_frame > 0:
+        target_frame = min(target_frame, total_frames - 1)
+        # 1. ข้ามไปยัง Keyframe ก่อนหน้าจุดเป้าหมาย
+        cap.set(cv2.CAP_PROP_POS_FRAMES, target_frame)
+        actual_pos = int(cap.get(cv2.CAP_PROP_POS_FRAMES))
+
+        # 2. ป้องกันปัญหา Keyframe Snap ข้ามตอน: ถ้ากระโดดเลย target ให้ถอยกลับมาแล้วอ่านไล่ไปถึงเป้าหมายพอดี
+        if actual_pos > target_frame:
+            safe_rewind = max(0, target_frame - 60)
+            cap.set(cv2.CAP_PROP_POS_FRAMES, safe_rewind)
+            actual_pos = int(cap.get(cv2.CAP_PROP_POS_FRAMES))
+            while actual_pos < target_frame:
+                cap.grab()
+                actual_pos += 1
+        elif actual_pos < target_frame:
+            while actual_pos < target_frame:
+                cap.grab()
+                actual_pos += 1
+
+        logger.info(f"⏩ Resumed at EXACT Frame {target_frame}/{total_frames} ({target_frame / video_fps:.2f}s) for {video_basename}")
 
     frame_delay = 1.0 / video_fps
     last_incident_capture_time = 0.0
-    video_basename = os.path.basename(video_path)
     
     # Rolling Buffer สำหรับเตรียมการบันทึกคลิปวิดีโอย้อนหลัง 5 วินาที (Future Clipping Architecture)
     frame_buffer = deque(maxlen=150)
@@ -255,13 +281,18 @@ async def generate_video_stream(
         while cap.isOpened():
             # ตรวจสอบว่ามีการสั่งยกเลิก/หยุด หรือผู้ใช้ตัดการเชื่อมต่อหรือไม่
             if (cancel_event and cancel_event.is_set()) or await request.is_disconnected():
-                logger.info(f"Stream session {session_id} cancelled/disconnected. Stopping AI for: {video_basename}")
+                logger.info(f"Stream session {session_id} stopped. Current position: {_stream_last_frame_pos.get(video_basename, 0)} frames")
                 break
 
             t0 = time.time()
             ret, frame = cap.read()
             if not ret:
+                # สิ้นสุดวิดีโอ ล้างตำแหน่งเพื่อเริ่มใหม่ในรอบถัดไป
+                _stream_last_frame_pos.pop(video_basename, None)
                 break
+
+            # บันทึกตำแหน่ง Frame ล่าสุดของเซิร์ฟเวอร์แบบ Real-time
+            _stream_last_frame_pos[video_basename] = int(cap.get(cv2.CAP_PROP_POS_FRAMES))
 
             # 1. รัน AI และ JPEG Encoding แยก Thread ไม่บล็อก Event Loop
             frame_bytes, fight_events, annotated = await asyncio.to_thread(_process_and_encode_frame, engine, frame, is_yolo_only)
