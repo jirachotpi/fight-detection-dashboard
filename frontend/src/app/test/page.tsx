@@ -675,6 +675,8 @@ export default function TestPage() {
                 </div>
                 <Link
                   href={`/incidents/${activeAlert.incidentId}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
                   className="px-3.5 py-2 bg-red-600 hover:bg-red-500 text-white rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-all shadow-md shrink-0"
                 >
                   <span>ดูเหตุการณ์</span>
@@ -786,7 +788,9 @@ export default function TestPage() {
               {previewSnapshot.incidentId && (
                 <Link
                   href={`/incidents/${previewSnapshot.incidentId}`}
-                  className="px-3 py-1.5 bg-red-600 hover:bg-red-500 text-white rounded-xl font-sans text-xs font-semibold flex items-center gap-1.5 transition-all shadow-md"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="px-3.5 py-2 bg-red-600 hover:bg-red-500 text-white rounded-xl font-sans text-xs font-semibold flex items-center gap-1.5 transition-all shadow-md"
                 >
                   <span>เปิดดูหน้าประวัติเหตุการณ์</span>
                   <ExternalLink className="w-3.5 h-3.5" />

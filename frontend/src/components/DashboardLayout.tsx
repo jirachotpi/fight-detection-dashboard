@@ -300,6 +300,8 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
             <div className="mt-3 pl-2">
               <Link
                 href={`/incidents/${alert.incident_id}`}
+                target="_blank"
+                rel="noopener noreferrer"
                 className="inline-flex items-center gap-1.5 text-xs text-red-600 dark:text-red-400 hover:text-red-700 dark:hover:text-red-300 font-medium transition-colors"
               >
                 <span>ดูรายละเอียดเหตุการณ์</span>
