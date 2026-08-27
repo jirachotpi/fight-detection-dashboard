@@ -125,14 +125,14 @@ export default function IncidentDetailPage({ params }: { params: Promise<{ id: s
       {/* Top Navigation & Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-200 dark:border-zinc-800 pb-4">
         <div className="flex items-center gap-3">
-          <button
-            type="button"
-            onClick={() => router.back()}
-            className="p-2 bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 hover:border-slate-300 dark:hover:border-zinc-700 text-slate-700 dark:text-zinc-300 rounded-xl transition-all shadow-sm"
-            title="ย้อนกลับ"
+          <Link
+            href="/incidents"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 hover:border-slate-300 dark:hover:border-zinc-700 text-slate-700 dark:text-zinc-300 rounded-xl text-xs font-semibold transition-all shadow-sm group"
+            title="กลับไปยังหน้ารายการเหตุการณ์"
           >
-            <ArrowLeft className="w-4 h-4" />
-          </button>
+            <ArrowLeft className="w-4 h-4 group-hover:-translate-x-0.5 transition-transform" />
+            <span>ย้อนกลับ</span>
+          </Link>
           <div>
             <div className="flex items-center gap-2">
               <h1 className="text-lg font-bold text-slate-900 dark:text-white">รายละเอียดเหตุการณ์ทะเลาะวิวาท</h1>
