@@ -230,10 +230,12 @@ async def generate_video_stream(request: Request, video_path: str, model_path: s
             frame_bytes, fight_events, annotated = await asyncio.to_thread(_process_and_encode_frame, engine, frame, is_yolo_only)
             frame_buffer.append(annotated)
 
-            # 2. เมื่อตรวจพบ Fight บันทึก Snapshot อัตโนมัติและส่งสัญญาณแจ้งเตือน (Debounce 8 วินาทีต่อเหตุการณ์ ป้องกันการแจ้งเตือนถี่เกินไป)
-            if fight_events and (t0 - last_incident_capture_time > 8.0):
-                last_incident_capture_time = t0
-                asyncio.create_task(_record_stream_incident(fight_events, annotated.copy(), video_basename))
+            # 2. เมื่อตรวจพบ Fight ที่มีความมั่นใจสูง (Confidence >= 70%) บันทึก Snapshot และแจ้งเตือน (Debounce 6 วินาทีต่อเหตุการณ์)
+            if fight_events and (t0 - last_incident_capture_time > 6.0):
+                max_conf = max(e.get("confidence", 0.0) for e in fight_events)
+                if max_conf >= max(threshold, 0.70):
+                    last_incident_capture_time = t0
+                    asyncio.create_task(_record_stream_incident(fight_events, annotated.copy(), video_basename))
 
             yield (b"--frame\r\n"
                    b"Content-Type: image/jpeg\r\n\r\n" + frame_bytes + b"\r\n")
