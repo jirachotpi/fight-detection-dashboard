@@ -70,11 +70,6 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
 
   const handleWsEvent = useCallback((event: WSEvent) => {
     if (event.type === "fight_detected") {
-      // ตรวจสอบความมั่นใจ (Confidence) ต้องดีและชัดเจน (>= 70%) ป้องกัน False Positive
-      if (typeof event.confidence === "number" && event.confidence < 0.70) {
-        return;
-      }
-
       const formattedTime = new Date(event.timestamp).toLocaleTimeString("th-TH", { hour12: false });
       const camName = event.camera_name || "ตรวจพบเหตุการณ์";
 
@@ -267,7 +262,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
       </div>
 
       {/* Alert Banner Container (Crimson SOC Banners) */}
-      <div className="fixed top-16 right-6 z-50 space-y-3 max-w-sm">
+      <div className="fixed top-16 right-6 z-[9999] pointer-events-auto space-y-3 max-w-sm">
         {alerts.map(alert => (
           <div
             key={alert.id}
