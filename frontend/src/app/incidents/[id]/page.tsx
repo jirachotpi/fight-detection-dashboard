@@ -1,0 +1,340 @@
+"use client";
+
+import { useState, useEffect, use } from "react";
+import { useRouter } from "next/navigation";
+import Link from "next/link";
+import { api } from "@/lib/api";
+import type { Incident } from "@/types";
+import {
+  ArrowLeft,
+  ShieldAlert,
+  Calendar,
+  MapPin,
+  Camera,
+  Activity,
+  CheckCircle2,
+  Clock,
+  MailCheck,
+  UserCheck,
+  FileText,
+  Save,
+  AlertTriangle,
+  Cpu,
+  Layers,
+  ExternalLink,
+  Loader2
+} from "lucide-react";
+
+export default function IncidentDetailPage({ params }: { params: Promise<{ id: string }> }) {
+  const router = useRouter();
+  const resolvedParams = use(params);
+  const incidentId = resolvedParams.id;
+
+  const [incident, setIncident] = useState<Incident | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [saveSuccess, setSaveSuccess] = useState(false);
+
+  // Review Form state
+  const [reviewed, setReviewed] = useState(false);
+  const [reviewNote, setReviewNote] = useState("");
+
+  useEffect(() => {
+    async function loadIncident() {
+      setLoading(true);
+      setError("");
+      try {
+        const data = await api.incidents.get(incidentId);
+        setIncident(data);
+        setReviewed(data.reviewed || false);
+        setReviewNote(data.review_note || "");
+      } catch (err: unknown) {
+        console.error("Failed to load incident:", err);
+        setError(err instanceof Error ? err.message : "ไม่พบข้อมูลเหตุการณ์ที่ระบุ (404 Not Found)");
+      } finally {
+        setLoading(false);
+      }
+    }
+
+    if (incidentId) {
+      loadIncident();
+    }
+  }, [incidentId]);
+
+  async function handleSaveReview(e: React.FormEvent) {
+    e.preventDefault();
+    if (!incident) return;
+    setSaving(true);
+    setSaveSuccess(false);
+    try {
+      const updated = await api.incidents.review(incident.id, reviewed, reviewNote);
+      setIncident(updated);
+      setSaveSuccess(true);
+      setTimeout(() => setSaveSuccess(false), 4000);
+    } catch (err: unknown) {
+      alert(err instanceof Error ? err.message : "เกิดข้อผิดพลาดในการบันทึกผลการตรวจสอบ");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  // Generate thumbnail URL securely
+  const getThumbnailSrc = (path?: string) => {
+    if (!path) return null;
+    if (path.startsWith("http")) return path;
+    const clean = path.replace(/\\/g, "/");
+    const filename = clean.split("/").pop();
+    return `${process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000"}/api/incidents/thumbnail/${filename}`;
+  };
+
+  if (loading) {
+    return (
+      <div className="h-[70vh] flex flex-col items-center justify-center space-y-4">
+        <Loader2 className="w-8 h-8 text-red-600 animate-spin" />
+        <span className="text-xs font-mono text-slate-500 dark:text-zinc-400 uppercase tracking-widest">
+          กำลังโหลดข้อมูลเหตุการณ์...
+        </span>
+      </div>
+    );
+  }
+
+  if (error || !incident) {
+    return (
+      <div className="max-w-xl mx-auto mt-12 bg-white dark:bg-zinc-950 border border-slate-200 dark:border-zinc-800 rounded-2xl p-8 text-center space-y-4 shadow-sm">
+        <div className="w-12 h-12 rounded-2xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-600/40 text-red-600 dark:text-red-400 flex items-center justify-center mx-auto">
+          <AlertTriangle className="w-6 h-6" />
+        </div>
+        <h2 className="text-base font-bold text-slate-900 dark:text-white">ไม่พบข้อมูลเหตุการณ์</h2>
+        <p className="text-xs text-slate-500 dark:text-zinc-400 font-mono">{error || "Incident ID is invalid or was removed."}</p>
+        <Link
+          href="/incidents"
+          className="inline-flex items-center gap-2 px-4 py-2 bg-slate-900 dark:bg-white text-white dark:text-slate-950 rounded-xl text-xs font-semibold hover:opacity-90 transition-opacity"
+        >
+          <ArrowLeft className="w-4 h-4" />
+          <span>กลับไปยังหน้ารายการเหตุการณ์</span>
+        </Link>
+      </div>
+    );
+  }
+
+  const thumbUrl = getThumbnailSrc(incident.thumbnail_path);
+
+  return (
+    <div className="space-y-6 max-w-5xl mx-auto">
+      {/* Top Navigation & Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-200 dark:border-zinc-800 pb-4">
+        <div className="flex items-center gap-3">
+          <button
+            type="button"
+            onClick={() => router.back()}
+            className="p-2 bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 hover:border-slate-300 dark:hover:border-zinc-700 text-slate-700 dark:text-zinc-300 rounded-xl transition-all shadow-sm"
+            title="ย้อนกลับ"
+          >
+            <ArrowLeft className="w-4 h-4" />
+          </button>
+          <div>
+            <div className="flex items-center gap-2">
+              <h1 className="text-lg font-bold text-slate-900 dark:text-white">รายละเอียดเหตุการณ์ทะเลาะวิวาท</h1>
+              <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-mono font-bold border ${
+                incident.reviewed
+                  ? "bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-400 border-emerald-200 dark:border-emerald-600/40"
+                  : "bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-400 border-amber-200 dark:border-amber-600/40"
+              }`}>
+                {incident.reviewed ? "ตรวจสอบแล้ว" : "รอการตรวจสอบ"}
+              </span>
+            </div>
+            <p className="text-[11px] font-mono text-slate-500 dark:text-zinc-400 mt-0.5">
+              INCIDENT ID: <span className="text-red-600 dark:text-red-400 font-bold">{incident.id}</span>
+            </p>
+          </div>
+        </div>
+
+        <Link
+          href="/incidents"
+          className="inline-flex items-center gap-1.5 text-xs text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-white font-medium"
+        >
+          <span>ดูประวัติทั้งหมด</span>
+          <ExternalLink className="w-3.5 h-3.5" />
+        </Link>
+      </div>
+
+      {/* Main Grid: Left Evidence & Right Metadata */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        {/* Left Column: Visual Evidence Snapshot (7 cols) */}
+        <div className="lg:col-span-7 space-y-4">
+          <div className="bg-white dark:bg-zinc-950 border border-slate-200/90 dark:border-zinc-800 rounded-2xl p-4 space-y-3 shadow-sm">
+            <div className="flex items-center justify-between border-b border-slate-200 dark:border-zinc-800 pb-2.5">
+              <div className="flex items-center gap-2 text-xs font-bold text-slate-900 dark:text-white">
+                <Camera className="w-4 h-4 text-red-500" />
+                <span>ภาพหลักฐาน Snapshot (Visual Evidence)</span>
+              </div>
+              <span className="text-[10px] font-mono text-slate-500 dark:text-zinc-400">
+                {new Date(incident.timestamp).toLocaleString("th-TH")}
+              </span>
+            </div>
+
+            <div className="relative aspect-video bg-black rounded-xl overflow-hidden border border-zinc-800 flex items-center justify-center group shadow-inner">
+              {thumbUrl ? (
+                /* eslint-disable-next-line @next/next/no-img-element */
+                <img
+                  src={thumbUrl}
+                  alt="Incident Evidence"
+                  className="w-full h-full object-contain"
+                />
+              ) : (
+                <div className="flex flex-col items-center gap-2 text-zinc-600">
+                  <Camera className="w-8 h-8" />
+                  <span className="text-xs font-mono">ไม่มีภาพหลักฐาน Snapshot</span>
+                </div>
+              )}
+
+              {/* Confidence Overlay Badge */}
+              <div className="absolute bottom-3 left-3 bg-black/85 backdrop-blur-md px-3 py-1.5 rounded-lg border border-red-500/40 text-xs font-mono text-red-400 flex items-center gap-2">
+                <span className="w-2 h-2 rounded-full bg-red-500 animate-ping" />
+                <span>ความมั่นใจ AI: {(incident.confidence * 100).toFixed(1)}%</span>
+              </div>
+            </div>
+
+            {incident.track_ids && incident.track_ids.length > 0 && (
+              <div className="flex items-center gap-2 pt-1 text-xs">
+                <span className="text-slate-500 dark:text-zinc-400 font-mono text-[11px]">บุคคลที่ตรวจพบ (Track IDs):</span>
+                <div className="flex items-center gap-1.5 flex-wrap">
+                  {incident.track_ids.map(tid => (
+                    <span key={tid} className="px-2 py-0.5 rounded-md bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-600/30 text-red-700 dark:text-red-400 text-[10px] font-mono font-bold">
+                      ID #{tid}
+                    </span>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* Right Column: Incident Information & Review Form (5 cols) */}
+        <div className="lg:col-span-5 space-y-6">
+          {/* Metadata Card */}
+          <div className="bg-white dark:bg-zinc-950 border border-slate-200/90 dark:border-zinc-800 rounded-2xl p-5 space-y-4 shadow-sm">
+            <h2 className="text-xs font-mono uppercase tracking-widest text-slate-500 dark:text-zinc-400 font-semibold border-b border-slate-200 dark:border-zinc-800 pb-2">
+              ข้อมูลเหตุการณ์ (Incident Metadata)
+            </h2>
+
+            <div className="space-y-3 text-xs">
+              <div className="flex items-start justify-between gap-2">
+                <span className="text-slate-500 dark:text-zinc-400 flex items-center gap-1.5">
+                  <MapPin className="w-3.5 h-3.5 text-red-500 shrink-0" />
+                  <span>กล้อง / สถานที่:</span>
+                </span>
+                <div className="text-right">
+                  <div className="font-semibold text-slate-900 dark:text-white">{incident.camera_name}</div>
+                  <div className="text-[10px] text-slate-500 dark:text-zinc-400">{incident.location || "ไม่ได้ระบุ"}</div>
+                </div>
+              </div>
+
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-slate-500 dark:text-zinc-400 flex items-center gap-1.5">
+                  <Calendar className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                  <span>วันและเวลา:</span>
+                </span>
+                <span className="font-mono text-slate-800 dark:text-zinc-200">
+                  {new Date(incident.timestamp).toLocaleString("th-TH")}
+                </span>
+              </div>
+
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-slate-500 dark:text-zinc-400 flex items-center gap-1.5">
+                  <Activity className="w-3.5 h-3.5 text-red-500 shrink-0" />
+                  <span>ระดับความมั่นใจ (Confidence):</span>
+                </span>
+                <span className="font-mono font-bold text-red-600 dark:text-red-400 text-sm">
+                  {(incident.confidence * 100).toFixed(1)}%
+                </span>
+              </div>
+
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-slate-500 dark:text-zinc-400 flex items-center gap-1.5">
+                  <Cpu className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                  <span>โมเดล AI ที่ใช้:</span>
+                </span>
+                <span className="font-mono text-slate-800 dark:text-zinc-200">
+                  {incident.model_used || "BiGRU Fight Detection"}
+                </span>
+              </div>
+
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-slate-500 dark:text-zinc-400 flex items-center gap-1.5">
+                  <MailCheck className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+                  <span>การส่ง Email แจ้งเตือน:</span>
+                </span>
+                <span className={`font-mono text-[11px] font-bold ${incident.alert_sent ? "text-emerald-600 dark:text-emerald-400" : "text-slate-400 dark:text-zinc-500"}`}>
+                  {incident.alert_sent ? "ส่งแจ้งเตือนแล้ว" : "ยังไม่ได้ส่ง"}
+                </span>
+              </div>
+            </div>
+          </div>
+
+          {/* Audit & Review Form */}
+          <div className="bg-white dark:bg-zinc-950 border border-slate-200/90 dark:border-zinc-800 rounded-2xl p-5 space-y-4 shadow-sm">
+            <h2 className="text-xs font-mono uppercase tracking-widest text-slate-500 dark:text-zinc-400 font-semibold border-b border-slate-200 dark:border-zinc-800 pb-2 flex items-center gap-1.5">
+              <UserCheck className="w-3.5 h-3.5 text-red-500" />
+              <span>การตรวจสอบเหตุการณ์ (Audit & Review)</span>
+            </h2>
+
+            <form onSubmit={handleSaveReview} className="space-y-4">
+              <div className="flex items-center justify-between bg-slate-50 dark:bg-zinc-900 p-3 rounded-xl border border-slate-200 dark:border-zinc-800">
+                <div className="space-y-0.5">
+                  <div className="text-xs font-semibold text-slate-900 dark:text-white">สถานะการตรวจสอบ</div>
+                  <div className="text-[10px] text-slate-500 dark:text-zinc-400 font-mono">
+                    {reviewed ? "ระบุว่าเป็นเหตุการณ์ที่ผ่านการตรวจสอบแล้ว" : "ระบุว่ายังรอเจ้าหน้าที่ตรวจสอบ"}
+                  </div>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={reviewed}
+                  onChange={e => setReviewed(e.target.checked)}
+                  className="w-4 h-4 accent-red-600 rounded cursor-pointer"
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <label className="text-xs font-medium text-slate-700 dark:text-zinc-300 flex items-center gap-1.5">
+                  <FileText className="w-3.5 h-3.5 text-slate-400" />
+                  <span>บันทึกข้อความ / ข้อสังเกตของเจ้าหน้าที่:</span>
+                </label>
+                <textarea
+                  rows={3}
+                  value={reviewNote}
+                  onChange={e => setReviewNote(e.target.value)}
+                  placeholder="เช่น ยืนยันพบเหตุการณ์จริง ส่งเจ้าหน้าที่รปภ. เข้าไประงับเหตุแล้ว..."
+                  className="w-full bg-slate-50 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 text-slate-900 dark:text-white rounded-xl p-3 text-xs focus:outline-none focus:border-red-500/50 transition-colors resize-none"
+                />
+              </div>
+
+              {incident.reviewed_by && (
+                <div className="text-[10px] font-mono text-slate-500 dark:text-zinc-400">
+                  ตรวจสอบล่าสุดโดย: <span className="font-bold text-slate-700 dark:text-zinc-300">{incident.reviewed_by}</span>
+                </div>
+              )}
+
+              {saveSuccess && (
+                <div className="p-2.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-600/40 text-emerald-700 dark:text-emerald-400 text-xs flex items-center gap-2">
+                  <CheckCircle2 className="w-4 h-4" />
+                  <span>บันทึกผลการตรวจสอบเรียบร้อยแล้ว</span>
+                </div>
+              )}
+
+              <button
+                type="submit"
+                disabled={saving}
+                className="w-full py-2.5 bg-red-600 hover:bg-red-500 text-white rounded-xl text-xs font-semibold flex items-center justify-center gap-2 shadow-md shadow-red-500/10 transition-all disabled:opacity-50"
+              >
+                {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
+                <span>{saving ? "กำลังบันทึก..." : "บันทึกผลการตรวจสอบ"}</span>
+              </button>
+            </form>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
