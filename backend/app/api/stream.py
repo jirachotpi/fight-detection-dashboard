@@ -191,22 +191,21 @@ _stream_last_frame_pos: dict[str, int] = {}
 
 @router.post("/stop")
 async def stop_stream(session_id: str = Query(None), video_path: str = Query(None), clear_pos: bool = Query(False)):
-    """ยุติการสตรีมและประมวลผล AI ของวิดีโอนี้ทันที"""
+    """ยุติการสตรีมเฉพาะ session_id ที่ระบุ ป้องกันไม่ให้กระทบกับการทดสอบในแท็บอื่น"""
     cancelled_count = 0
     if session_id and session_id in _active_stream_cancellations:
         _active_stream_cancellations[session_id].set()
         _active_stream_cancellations.pop(session_id, None)
         cancelled_count += 1
-    else:
-        for s_id, ev in list(_active_stream_cancellations.items()):
-            ev.set()
-            cancelled_count += 1
-        _active_stream_cancellations.clear()
+        logger.info(f"🛑 Stopped specific stream session: {session_id} (clear_pos={clear_pos})")
+    elif not session_id:
+        logger.info("ℹ️ Stop requested without session_id — ignoring to protect other active tabs.")
+        return {"status": "ignored", "reason": "no_session_id_provided"}
 
-    if clear_pos:
-        _stream_last_frame_pos.clear()
+    if clear_pos and video_path:
+        clean_bn = os.path.basename(video_path.strip().replace("\\", "/"))
+        _stream_last_frame_pos.pop(clean_bn, None)
 
-    logger.info(f"🛑 Stopped and cancelled {cancelled_count} active stream sessions (clear_pos={clear_pos}).")
     return {"status": "stopped", "cancelled_sessions": cancelled_count}
 
 

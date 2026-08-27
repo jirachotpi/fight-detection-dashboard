@@ -58,6 +58,7 @@ declare global {
       modelId?: string;
     };
     __GLOBAL_TEST_SESSION?: {
+      sessionId: string | null;
       streamUrl: string | null;
       fileName: string | null;
       mode: "stream" | "report";
@@ -100,7 +101,8 @@ export default function TestPage() {
   const [streamReady, setStreamReady] = useState(false);
   const [playerSize, setPlayerSize] = useState<"compact" | "medium" | "large">("medium");
 
-  // Playback position tracking for seamless Resume from exact second
+  // Playback position tracking & Tab Isolation Session ID
+  const sessionIdRef = useRef<string | null>(null);
   const playStartTimeRef = useRef<number>(0);
   const accumulatedSecRef = useRef<number>(0);
 
@@ -185,12 +187,15 @@ export default function TestPage() {
     });
   }, []);
 
-  // ตัดการเชื่อมต่อและหยุด AI เฉพาะเมื่อผู้ใช้กด Refresh (F5) หรือปิดแท็บ/เบราว์เซอร์
+  // ตัดการเชื่อมต่อและหยุด AI เฉพาะเมื่อผู้ใช้กด Refresh (F5) หรือปิดแท็บ/เบราว์เซอร์ของเซสชันนี้เท่านั้น
   useEffect(() => {
     const handleBeforeUnload = () => {
+      const activeSessionId = sessionIdRef.current || window.__GLOBAL_TEST_SESSION?.sessionId;
       delete window.__GLOBAL_TEST_SESSION;
-      const apiUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
-      navigator.sendBeacon(`${apiUrl}/api/stream/stop`);
+      if (activeSessionId) {
+        const apiUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
+        navigator.sendBeacon(`${apiUrl}/api/stream/stop?session_id=${encodeURIComponent(activeSessionId)}&clear_pos=true`);
+      }
     };
 
     window.addEventListener("beforeunload", handleBeforeUnload);
@@ -203,9 +208,10 @@ export default function TestPage() {
   useEffect(() => {
     if (typeof window === "undefined") return;
     try {
-      // 1. หากเป็นการสลับหน้าภายใน SPA (เช่น ไปดูแดชบอร์ด แล้วกดกลับมา) ให้กู้คืนวิดีโอทันที
+      // 1. หากเป็นการสลับหน้าภายใน SPA ในแท็บเดิม ให้กู้คืนวิดีโอทันที
       if (window.__GLOBAL_TEST_SESSION) {
         const sess = window.__GLOBAL_TEST_SESSION;
+        if (sess.sessionId) sessionIdRef.current = sess.sessionId;
         if (sess.streamUrl) setStreamUrl(sess.streamUrl);
         if (sess.fileName) setFileName(sess.fileName);
         if (sess.mode) setMode(sess.mode);
@@ -221,7 +227,7 @@ export default function TestPage() {
         return;
       }
 
-      // 2. ถ้าเป็นการ Refresh/F5 (Hard Reload) ให้เคลียร์สถานะทั้งหมดและสั่งหยุด AI
+      // 2. ถ้าเป็นการ Refresh/F5 (Hard Reload) ในแท็บนี้ ให้เคลียร์สถานะเฉพาะแท็บนี้
       const navEntries = performance.getEntriesByType("navigation");
       const isReload = navEntries.length > 0 && (navEntries[0] as PerformanceNavigationTiming).type === "reload";
 
@@ -233,18 +239,16 @@ export default function TestPage() {
         sessionStorage.removeItem("test_loading");
         sessionStorage.removeItem("test_model_id");
         delete window.__GLOBAL_TEST_SESSION;
-        
-        const apiUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
-        fetch(`${apiUrl}/api/stream/stop`, { method: "POST" }).catch(() => {});
       }
     } catch {}
   }, []);
 
-  // บันทึก Session ลงใน Window Memory แบบ Real-time ตลอดเวลา (เพื่อให้อยู่ครบเมื่อสลับไปหน้าอื่น)
+  // บันทึก Session ลงใน Window Memory แบบ Real-time ตลอดเวลา (เพื่อให้อยู่ครบเมื่อสลับไปหน้าอื่นในแท็บเดียวกัน)
   useEffect(() => {
     if (typeof window === "undefined") return;
     if (streamUrl || fileName || result) {
       window.__GLOBAL_TEST_SESSION = {
+        sessionId: sessionIdRef.current,
         streamUrl,
         fileName,
         mode,
@@ -260,6 +264,7 @@ export default function TestPage() {
   }, [streamUrl, fileName, mode, selectedModelId, threshold, isPaused, capturedSnapshots, result]);
 
   function clearSession() {
+    const activeSessionId = sessionIdRef.current || window.__GLOBAL_TEST_SESSION?.sessionId;
     delete window.__GLOBAL_TEST_SESSION;
     delete window.__ACTIVE_TEST_TASK;
     sessionStorage.removeItem("test_stream_url");
@@ -277,13 +282,17 @@ export default function TestPage() {
     setStreamReady(false);
     playStartTimeRef.current = 0;
     accumulatedSecRef.current = 0;
+    sessionIdRef.current = null;
     
-    // สั่ง Backend ให้ยกเลิกการประมวลผล ล้างตำแหน่งเฟรม และปิดสตรีมทันที
-    const apiUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
-    fetch(`${apiUrl}/api/stream/stop?clear_pos=true`, { method: "POST" }).catch(() => {});
+    // สั่ง Backend ให้ยกเลิกเฉพาะ session นี้เท่านั้น
+    if (activeSessionId) {
+      const apiUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
+      fetch(`${apiUrl}/api/stream/stop?session_id=${encodeURIComponent(activeSessionId)}&clear_pos=true`, { method: "POST" }).catch(() => {});
+    }
   }
 
   function handleStopStream() {
+    const activeSessionId = sessionIdRef.current || window.__GLOBAL_TEST_SESSION?.sessionId;
     delete window.__GLOBAL_TEST_SESSION;
     setStreamUrl(null);
     setIsPaused(false);
@@ -291,11 +300,14 @@ export default function TestPage() {
     setActiveAlert(null);
     playStartTimeRef.current = 0;
     accumulatedSecRef.current = 0;
+    sessionIdRef.current = null;
     sessionStorage.removeItem("test_stream_url");
     
-    // สั่ง Backend ให้ยกเลิกการประมวลผล ล้างตำแหน่งเฟรม และปิดสตรีมทันที
-    const apiUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
-    fetch(`${apiUrl}/api/stream/stop?clear_pos=true`, { method: "POST" }).catch(() => {});
+    // สั่ง Backend ให้ยกเลิกเฉพาะ session นี้เท่านั้น
+    if (activeSessionId) {
+      const apiUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
+      fetch(`${apiUrl}/api/stream/stop?session_id=${encodeURIComponent(activeSessionId)}&clear_pos=true`, { method: "POST" }).catch(() => {});
+    }
   }
 
   function handleTogglePause() {
@@ -303,17 +315,21 @@ export default function TestPage() {
     if (isPaused) {
       // Resume: เริ่มเล่นต่อจากเฟรมและวินาทีเดิมทันที (Exact zero-skip frame resume)
       setIsPaused(false);
-      const newSessionId = `test_stream_${Date.now()}`;
+      const newSessionId = `test_stream_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
+      sessionIdRef.current = newSessionId;
       setStreamUrl(prev => {
         if (!prev) return null;
         const base = prev.split("&session_id=")[0].split("&start_sec=")[0].split("&t=")[0];
         return `${base}&session_id=${newSessionId}&t=${Date.now()}`;
       });
     } else {
-      // Pause: บันทึกสถานะหยุด และสั่ง Backend หยุดสตรีมโดยยังจำตำแหน่งเฟรมล่าสุดไว้ (clear_pos=false)
+      // Pause: บันทึกสถานะหยุด และสั่ง Backend หยุดสตรีม session นี้โดยยังจำตำแหน่งเฟรมล่าสุดไว้
       setIsPaused(true);
       setActiveAlert(null);
-      fetch(`${apiUrl}/api/stream/stop?clear_pos=false`, { method: "POST" }).catch(() => {});
+      const activeSessionId = sessionIdRef.current || window.__GLOBAL_TEST_SESSION?.sessionId;
+      if (activeSessionId) {
+        fetch(`${apiUrl}/api/stream/stop?session_id=${encodeURIComponent(activeSessionId)}&clear_pos=false`, { method: "POST" }).catch(() => {});
+      }
     }
   }
 
@@ -344,13 +360,12 @@ export default function TestPage() {
         if (!res.ok) throw new Error("ไม่สามารถอัปโหลดวิดีโอเพื่อเล่นสดได้");
         const data = await res.json();
         
-        const sessionId = `test_stream_${Date.now()}`;
+        const sessionId = `test_stream_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
+        sessionIdRef.current = sessionId;
         let url = `${apiUrl}/api/stream/video?video_path=${encodeURIComponent(data.video_path)}&threshold=${threshold}&session_id=${sessionId}`;
         if (selectedModelId) {
           url += `&model_id=${encodeURIComponent(selectedModelId)}`;
         }
-        url += `&t=${Date.now()}`;
-
         sessionStorage.removeItem("test_loading");
         return url;
       })();
