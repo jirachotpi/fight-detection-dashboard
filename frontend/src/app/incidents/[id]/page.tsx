@@ -80,7 +80,7 @@ export default function IncidentDetailPage({ params }: { params: Promise<{ id: s
   }
 
   // Generate thumbnail URL securely
-  const getThumbnailSrc = (path?: string) => {
+  const getThumbnailSrc = (path?: string | null) => {
     if (!path) return null;
     if (path.startsWith("http")) return path;
     const clean = path.replace(/\\/g, "/");
