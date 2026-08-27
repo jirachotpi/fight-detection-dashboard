@@ -159,50 +159,31 @@ export default function TestPage() {
     });
   }, []);
 
-  // Restore session & attach to background task on mount
+  // Cleanup running stream on component unmount
+  useEffect(() => {
+    return () => {
+      const apiUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
+      fetch(`${apiUrl}/api/stream/stop`, { method: "POST" }).catch(() => {});
+    };
+  }, []);
+
+  // Restore session state on mount (without auto-running background streams)
   useEffect(() => {
     if (typeof window === "undefined") return;
     try {
-      const savedUrl = sessionStorage.getItem("test_stream_url");
       const savedResult = sessionStorage.getItem("test_result");
       const savedMode = sessionStorage.getItem("test_mode") as "stream" | "report" | null;
       const savedFileName = sessionStorage.getItem("test_file_name");
       const savedModelId = sessionStorage.getItem("test_model_id");
-      const isStillLoading = sessionStorage.getItem("test_loading") === "true";
 
-      if (savedUrl) setStreamUrl(savedUrl);
       if (savedResult) setResult(JSON.parse(savedResult));
       if (savedMode) setMode(savedMode);
       if (savedFileName) setFileName(savedFileName);
       if (savedModelId) setSelectedModelId(savedModelId);
-
-      // Re-attach to background task if still running
-      if (window.__ACTIVE_TEST_TASK) {
-        setLoading(true);
-        setFileName(window.__ACTIVE_TEST_TASK.fileName);
-        setMode(window.__ACTIVE_TEST_TASK.mode);
-        if (window.__ACTIVE_TEST_TASK.modelId) {
-          setSelectedModelId(window.__ACTIVE_TEST_TASK.modelId);
-        }
-        window.__ACTIVE_TEST_TASK.promise
-          .then((res) => {
-            if (window.__ACTIVE_TEST_TASK?.mode === "stream") {
-              setStreamUrl(res);
-            } else {
-              setResult(res);
-            }
-          })
-          .catch((err) => {
-            setError(err instanceof Error ? err.message : "เกิดข้อผิดพลาดในการประมวลผลเบื้องหลัง");
-          })
-          .finally(() => {
-            setLoading(false);
-            sessionStorage.removeItem("test_loading");
-          });
-      } else if (isStillLoading) {
-        sessionStorage.removeItem("test_loading");
-        setLoading(false);
-      }
+      
+      // ล้าง stale stream url ออกจาก storage เพื่อป้องกันการแอบรัน AI ต่อเนื่องเมื่อผู้ใช้ Refresh หน้าจอ
+      sessionStorage.removeItem("test_stream_url");
+      sessionStorage.removeItem("test_loading");
     } catch {}
   }, []);
 
@@ -219,6 +200,12 @@ export default function TestPage() {
     setFile(null);
     setActiveAlert(null);
     setCapturedSnapshots([]);
+    setIsPaused(false);
+    setStreamReady(false);
+    
+    // สั่ง Backend ให้ยกเลิกการประมวลผลและปิดสตรีมทันที
+    const apiUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
+    fetch(`${apiUrl}/api/stream/stop`, { method: "POST" }).catch(() => {});
   }
 
   function handleStopStream() {
@@ -227,6 +214,10 @@ export default function TestPage() {
     setStreamReady(false);
     setActiveAlert(null);
     sessionStorage.removeItem("test_stream_url");
+    
+    // สั่ง Backend ให้ยกเลิกการประมวลผลและปิดสตรีมทันที
+    const apiUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
+    fetch(`${apiUrl}/api/stream/stop`, { method: "POST" }).catch(() => {});
   }
 
   function handleTogglePause() {
@@ -250,7 +241,6 @@ export default function TestPage() {
     sessionStorage.setItem("test_file_name", file.name);
     sessionStorage.setItem("test_mode", mode);
     sessionStorage.setItem("test_model_id", selectedModelId);
-    sessionStorage.setItem("test_loading", "true");
 
     if (mode === "stream") {
       const taskPromise = (async () => {
@@ -264,13 +254,13 @@ export default function TestPage() {
         if (!res.ok) throw new Error("ไม่สามารถอัปโหลดวิดีโอเพื่อเล่นสดได้");
         const data = await res.json();
         
-        let url = `${apiUrl}/api/stream/video?video_path=${encodeURIComponent(data.video_path)}&threshold=${threshold}`;
+        const sessionId = `test_stream_${Date.now()}`;
+        let url = `${apiUrl}/api/stream/video?video_path=${encodeURIComponent(data.video_path)}&threshold=${threshold}&session_id=${sessionId}`;
         if (selectedModelId) {
           url += `&model_id=${encodeURIComponent(selectedModelId)}`;
         }
         url += `&t=${Date.now()}`;
 
-        sessionStorage.setItem("test_stream_url", url);
         sessionStorage.removeItem("test_loading");
         return url;
       })();

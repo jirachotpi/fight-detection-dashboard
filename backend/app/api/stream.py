@@ -185,7 +185,35 @@ def _process_and_encode_frame(engine, frame: np.ndarray, is_yolo_only: bool = Fa
     return buffer.tobytes(), fight_events, annotated
 
 
-async def generate_video_stream(request: Request, video_path: str, model_path: str = None, threshold: float = 0.5):
+_active_stream_cancellations: dict[str, asyncio.Event] = {}
+
+
+@router.post("/stop")
+async def stop_stream(session_id: str = Query(None), video_path: str = Query(None)):
+    """ยุติการสตรีมและประมวลผล AI ของวิดีโอนี้ทันที"""
+    cancelled_count = 0
+    if session_id and session_id in _active_stream_cancellations:
+        _active_stream_cancellations[session_id].set()
+        _active_stream_cancellations.pop(session_id, None)
+        cancelled_count += 1
+    else:
+        for s_id, ev in list(_active_stream_cancellations.items()):
+            ev.set()
+            cancelled_count += 1
+        _active_stream_cancellations.clear()
+
+    logger.info(f"🛑 Stopped and cancelled {cancelled_count} active stream sessions.")
+    return {"status": "stopped", "cancelled_sessions": cancelled_count}
+
+
+async def generate_video_stream(
+    request: Request,
+    video_path: str,
+    model_path: str = None,
+    threshold: float = 0.5,
+    cancel_event: asyncio.Event = None,
+    session_id: str = None
+):
     is_yolo_only = (model_path == "yolo_only" or model_path == "none")
     if is_yolo_only:
         model_path = os.path.join(AI_ENGINE_DIR, "models", "fight_detection_final_BiGRU_gpu.pt")
@@ -216,9 +244,9 @@ async def generate_video_stream(request: Request, video_path: str, model_path: s
 
     try:
         while cap.isOpened():
-            # ตรวจสอบการตัดการเชื่อมต่อของ Client / เมื่อผู้ใช้กดหยุดหรือเปลี่ยนหน้า ให้ยุติการประมวลผลทันที
-            if await request.is_disconnected():
-                logger.info(f"Stream client disconnected. Stopping stream for: {video_basename}")
+            # ตรวจสอบว่ามีการสั่งยกเลิก/หยุด หรือผู้ใช้ตัดการเชื่อมต่อหรือไม่
+            if (cancel_event and cancel_event.is_set()) or await request.is_disconnected():
+                logger.info(f"Stream session {session_id} cancelled/disconnected. Stopping AI for: {video_basename}")
                 break
 
             t0 = time.time()
@@ -246,10 +274,18 @@ async def generate_video_stream(request: Request, video_path: str, model_path: s
             await asyncio.sleep(sleep_time)
     finally:
         cap.release()
+        if session_id and session_id in _active_stream_cancellations:
+            _active_stream_cancellations.pop(session_id, None)
 
 
 @router.get("/video")
-async def stream_video(request: Request, video_path: str = Query(...), model_id: str = Query(None), threshold: float = Query(0.5)):
+async def stream_video(
+    request: Request,
+    video_path: str = Query(...),
+    model_id: str = Query(None),
+    threshold: float = Query(0.5),
+    session_id: str = Query(None)
+):
     clean_path = video_path.strip().replace("\\", "/")
     filename = os.path.basename(clean_path)
     
@@ -285,8 +321,14 @@ async def stream_video(request: Request, video_path: str = Query(...), model_id:
                     model_path = p
                     break
 
+    # ลงทะเบียน Cancellation Event สำหรับ Session นี้
+    if not session_id:
+        session_id = uuid.uuid4().hex
+    cancel_event = asyncio.Event()
+    _active_stream_cancellations[session_id] = cancel_event
+
     return StreamingResponse(
-        generate_video_stream(request, resolved_path, model_path, threshold),
+        generate_video_stream(request, resolved_path, model_path, threshold, cancel_event, session_id),
         media_type="multipart/x-mixed-replace; boundary=frame"
     )
 
