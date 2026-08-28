@@ -219,54 +219,59 @@ export default function IncidentDetailPage({ params }: { params: Promise<{ id: s
               ข้อมูลเหตุการณ์ (Incident Metadata)
             </h2>
 
-            <div className="space-y-3 text-xs">
-              <div className="flex items-start justify-between gap-2">
-                <span className="text-slate-500 dark:text-zinc-400 flex items-center gap-1.5">
+            <div className="space-y-3.5 text-xs">
+              <div className="flex items-start justify-between gap-3">
+                <span className="text-slate-500 dark:text-zinc-400 flex items-center gap-1.5 shrink-0 whitespace-nowrap pt-0.5">
                   <MapPin className="w-3.5 h-3.5 text-red-500 shrink-0" />
                   <span>กล้อง / สถานที่:</span>
                 </span>
-                <div className="text-right">
-                  <div className="font-semibold text-slate-900 dark:text-white">{incident.camera_name}</div>
-                  <div className="text-[10px] text-slate-500 dark:text-zinc-400">{incident.location || "ไม่ได้ระบุ"}</div>
+                <div className="text-right min-w-0 flex-1">
+                  <div className="font-semibold text-slate-900 dark:text-white truncate" title={incident.camera_name}>{incident.camera_name}</div>
+                  <div className="text-[10px] text-slate-500 dark:text-zinc-400 truncate" title={incident.location || "ไม่ได้ระบุ"}>{incident.location || "ไม่ได้ระบุ"}</div>
                 </div>
               </div>
 
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-slate-500 dark:text-zinc-400 flex items-center gap-1.5">
+              <div className="flex items-center justify-between gap-3">
+                <span className="text-slate-500 dark:text-zinc-400 flex items-center gap-1.5 shrink-0 whitespace-nowrap">
                   <Calendar className="w-3.5 h-3.5 text-slate-400 shrink-0" />
                   <span>วันและเวลา:</span>
                 </span>
-                <span className="font-mono text-slate-800 dark:text-zinc-200">
+                <span className="font-mono text-slate-800 dark:text-zinc-200 text-right whitespace-nowrap">
                   {new Date(incident.timestamp).toLocaleString("th-TH")}
                 </span>
               </div>
 
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-slate-500 dark:text-zinc-400 flex items-center gap-1.5">
+              <div className="flex items-center justify-between gap-3">
+                <span className="text-slate-500 dark:text-zinc-400 flex items-center gap-1.5 shrink-0 whitespace-nowrap">
                   <Activity className="w-3.5 h-3.5 text-red-500 shrink-0" />
                   <span>ระดับความมั่นใจ (Confidence):</span>
                 </span>
-                <span className="font-mono font-bold text-red-600 dark:text-red-400 text-sm">
+                <span className="font-mono font-bold text-red-600 dark:text-red-400 text-sm whitespace-nowrap">
                   {(incident.confidence * 100).toFixed(1)}%
                 </span>
               </div>
 
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-slate-500 dark:text-zinc-400 flex items-center gap-1.5">
+              <div className="flex items-center justify-between gap-3">
+                <span className="text-slate-500 dark:text-zinc-400 flex items-center gap-1.5 shrink-0 whitespace-nowrap">
                   <Cpu className="w-3.5 h-3.5 text-slate-400 shrink-0" />
                   <span>โมเดล AI ที่ใช้:</span>
                 </span>
-                <span className="font-mono text-slate-800 dark:text-zinc-200">
-                  {incident.model_used || "BiGRU Fight Detection"}
-                </span>
+                <div className="min-w-0 flex-1 text-right">
+                  <span
+                    className="font-mono text-slate-800 dark:text-zinc-200 truncate inline-block max-w-[200px] sm:max-w-[250px] bg-slate-100 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 px-2 py-0.5 rounded-md text-[11px] align-middle"
+                    title={incident.model_used || "BiGRU Fight Detection"}
+                  >
+                    {incident.model_used || "BiGRU Fight Detection"}
+                  </span>
+                </div>
               </div>
 
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-slate-500 dark:text-zinc-400 flex items-center gap-1.5">
+              <div className="flex items-center justify-between gap-3">
+                <span className="text-slate-500 dark:text-zinc-400 flex items-center gap-1.5 shrink-0 whitespace-nowrap">
                   <MailCheck className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
                   <span>การส่ง Email แจ้งเตือน:</span>
                 </span>
-                <span className={`font-mono text-[11px] font-bold ${incident.alert_sent ? "text-emerald-600 dark:text-emerald-400" : "text-slate-400 dark:text-zinc-500"}`}>
+                <span className={`font-mono text-[11px] font-bold shrink-0 whitespace-nowrap ${incident.alert_sent ? "text-emerald-600 dark:text-emerald-400" : "text-slate-400 dark:text-zinc-500"}`}>
                   {incident.alert_sent ? "ส่งแจ้งเตือนแล้ว" : "ยังไม่ได้ส่ง"}
                 </span>
               </div>
