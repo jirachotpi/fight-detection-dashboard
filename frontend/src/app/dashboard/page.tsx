@@ -25,25 +25,48 @@ export default function DashboardPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const loadData = useCallback(async () => {
+  const loadData = useCallback(async (isRetry = false) => {
     try {
-      setError(null);
       const results = await Promise.allSettled([
         api.cameras.list(),
         api.incidents.stats(),
         api.incidents.list({ limit: 10 }),
       ]);
       
-      if (results[0].status === "fulfilled") setCameras(results[0].value);
-      if (results[1].status === "fulfilled") setStats(results[1].value);
-      if (results[2].status === "fulfilled") setRecentIncidents(results[2].value.items);
+      let hasAnySuccess = false;
+      if (results[0].status === "fulfilled") {
+        setCameras(results[0].value);
+        hasAnySuccess = true;
+      }
+      if (results[1].status === "fulfilled") {
+        setStats(results[1].value);
+        hasAnySuccess = true;
+      }
+      if (results[2].status === "fulfilled") {
+        setRecentIncidents(results[2].value?.items || []);
+        hasAnySuccess = true;
+      }
 
-      if (results.some(r => r.status === "rejected")) {
-        setError("บางข้อมูลไม่สามารถโหลดได้ (Some data failed to load)");
+      const rejections = results.filter(r => r.status === "rejected") as PromiseRejectedResult[];
+
+      if (rejections.length === 0) {
+        setError(null);
+      } else if (!isRetry && !hasAnySuccess) {
+        // ทำการลองใหม่อัตโนมัติ 1 ครั้ง (Auto-retry 1s) เพื่อรองรับช่วงเริ่มต้นระบบ
+        setTimeout(() => loadData(true), 1500);
+      } else if (rejections.length === results.length) {
+        setError("ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์ Backend ได้ กรุณาตรวจสอบว่าเซิร์ฟเวอร์กำลังทำงานอยู่ที่ Port 8000");
+      } else {
+        const errorDetails = rejections.map(r => r.reason?.message || "การเชื่อมต่อขัดข้อง").join(", ");
+        setError(`บางข้อมูลไม่สามารถโหลดได้: ${errorDetails}`);
       }
     } catch (err) {
       console.error("Failed to load dashboard data:", err);
-      setError("เกิดข้อผิดพลาดในการโหลดข้อมูล (Failed to load data)");
+      if (!isRetry) {
+        setTimeout(() => loadData(true), 1500);
+      } else {
+        setError("เกิดข้อผิดพลาดในการโหลดข้อมูล (Failed to load data)");
+      }
     } finally {
       setLoading(false);
     }
