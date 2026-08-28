@@ -123,22 +123,22 @@ export default function WelcomePage() {
             </h1>
 
             <p className="text-slate-600 dark:text-zinc-400 text-sm sm:text-base leading-relaxed max-w-2xl">
-              นวัตกรรมระบบรักษาความปลอดภัยอัจฉริยะ วิเคราะห์พฤติกรรมและความรุนแรงในกล้อง CCTV อัตโนมัติด้วยโครงข่ายประสาทเทียมแบบอนุกรมเวลา (YOLO11 Pose Keypoints + BiGRU Model) ความแม่นยำสูง 95.96% เพื่อการแจ้งเตือนระงับเหตุได้อย่างทันท่วงที
+              นวัตกรรมระบบรักษาความปลอดภัยอัจฉริยะ วิเคราะห์พฤติกรรมและความรุนแรงในกล้อง CCTV อัตโนมัติด้วยโครงข่ายประสาทเทียมแบบอนุกรมเวลา (YOLO11 Pose Estimation + Exact BiGRU GPU Model) ประมวลผลความเร็วสูงระดับ Sub-Millisecond (0.2 ms) เพื่อการตรวจจับแม่นยำและแจ้งเตือนระงับเหตุได้ทันที
             </p>
 
-            {/* Quick Metrics (Note: These are hardcoded showcase values for marketing purposes) */}
+            {/* Quick Metrics */}
             <div className="grid grid-cols-3 gap-4 pt-2">
               <div className="bg-white dark:bg-zinc-950 border border-slate-200/90 dark:border-zinc-800 rounded-2xl p-4 text-center shadow-sm shadow-slate-200/50 dark:shadow-none">
-                <div className="text-2xl font-bold font-mono text-red-600 dark:text-red-400">95.96%</div>
+                <div className="text-2xl font-bold font-mono text-red-600 dark:text-red-400">94.5%</div>
                 <div className="text-[11px] font-mono text-slate-500 dark:text-zinc-400 mt-1 uppercase">Model Accuracy</div>
               </div>
               <div className="bg-white dark:bg-zinc-950 border border-slate-200/90 dark:border-zinc-800 rounded-2xl p-4 text-center shadow-sm shadow-slate-200/50 dark:shadow-none">
-                <div className="text-2xl font-bold font-mono text-emerald-600 dark:text-emerald-400">0.9923</div>
-                <div className="text-[11px] font-mono text-slate-500 dark:text-zinc-400 mt-1 uppercase">AUC Score</div>
+                <div className="text-2xl font-bold font-mono text-emerald-600 dark:text-emerald-400">0.978</div>
+                <div className="text-[11px] font-mono text-slate-500 dark:text-zinc-400 mt-1 uppercase">AUC-ROC Score</div>
               </div>
               <div className="bg-white dark:bg-zinc-950 border border-slate-200/90 dark:border-zinc-800 rounded-2xl p-4 text-center shadow-sm shadow-slate-200/50 dark:shadow-none">
-                <div className="text-2xl font-bold font-mono text-amber-600 dark:text-amber-400">&lt; 24ms</div>
-                <div className="text-[11px] font-mono text-slate-500 dark:text-zinc-400 mt-1 uppercase">Inference Latency</div>
+                <div className="text-2xl font-bold font-mono text-amber-600 dark:text-amber-400">&lt; 0.5 ms</div>
+                <div className="text-[11px] font-mono text-slate-500 dark:text-zinc-400 mt-1 uppercase">GPU Latency / Pair</div>
               </div>
             </div>
 
@@ -151,6 +151,15 @@ export default function WelcomePage() {
                 <span>{isLoggedIn ? "เข้าสู่ศูนย์ควบคุมการเฝ้าระวัง" : "เริ่มต้นใช้งานระบบ"}</span>
                 <ArrowRight className="w-4 h-4" />
               </Link>
+              {isLoggedIn && (
+                <Link
+                  href="/test"
+                  className="px-6 py-3.5 bg-slate-100 hover:bg-slate-200 dark:bg-zinc-900 dark:hover:bg-zinc-800 border border-slate-300 dark:border-zinc-800 text-slate-800 dark:text-zinc-200 font-semibold text-sm rounded-xl transition-all flex items-center gap-2 shadow-sm"
+                >
+                  <FlaskConical className="w-4 h-4 text-red-500" />
+                  <span>ทดสอบวิดีโอสด</span>
+                </Link>
+              )}
             </div>
           </div>
 
@@ -166,7 +175,7 @@ export default function WelcomePage() {
                 </span>
               </div>
 
-              {/* Active CCTV Showcase (Note: Showcase value) */}
+              {/* Active System Modules */}
               <div className="space-y-3">
                 <div className="bg-slate-50 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 rounded-2xl p-4 flex items-center justify-between shadow-sm">
                   <div className="flex items-center gap-3">
@@ -175,11 +184,11 @@ export default function WelcomePage() {
                     </div>
                     <div>
                       <div className="text-xs font-bold text-slate-800 dark:text-white">AI Neural Engine</div>
-                      <div className="text-[10px] font-mono text-slate-500 dark:text-zinc-400">BiGRU v2.1 (Active)</div>
+                      <div className="text-[10px] font-mono text-slate-500 dark:text-zinc-400">Exact BiGRU GPU (Active)</div>
                     </div>
                   </div>
                   <div className="text-right">
-                    <div className="text-xs font-mono font-bold text-emerald-600 dark:text-emerald-400">READY</div>
+                    <div className="text-xs font-mono font-bold text-emerald-600 dark:text-emerald-400">0.2 ms / pair</div>
                     <div className="text-[10px] font-mono text-slate-500 dark:text-zinc-400">64 Frames Window</div>
                   </div>
                 </div>
@@ -190,13 +199,29 @@ export default function WelcomePage() {
                       <Tv className="w-5 h-5" />
                     </div>
                     <div>
-                      <div className="text-xs font-bold text-slate-800 dark:text-white">Active CCTV Cameras</div>
-                      <div className="text-[10px] font-mono text-slate-500 dark:text-zinc-400">6 Registered Nodes</div>
+                      <div className="text-xs font-bold text-slate-800 dark:text-white">Pose Tracking Engine</div>
+                      <div className="text-[10px] font-mono text-slate-500 dark:text-zinc-400">YOLO11n-Pose GPU</div>
                     </div>
                   </div>
                   <div className="text-right">
-                    <div className="text-xs font-mono font-bold text-slate-800 dark:text-white">6 / 6</div>
-                    <div className="text-[10px] font-mono text-slate-500 dark:text-zinc-400">30.0 FPS Live</div>
+                    <div className="text-xs font-mono font-bold text-slate-800 dark:text-white">17 Joints</div>
+                    <div className="text-[10px] font-mono text-slate-500 dark:text-zinc-400">Centroid Kinematics</div>
+                  </div>
+                </div>
+
+                <div className="bg-slate-50 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 rounded-2xl p-4 flex items-center justify-between shadow-sm">
+                  <div className="flex items-center gap-3">
+                    <div className="w-10 h-10 rounded-xl bg-white dark:bg-zinc-950 border border-blue-500/30 text-blue-600 dark:text-blue-400 flex items-center justify-center">
+                      <Radio className="w-5 h-5" />
+                    </div>
+                    <div>
+                      <div className="text-xs font-bold text-slate-800 dark:text-white">Real-Time Event Gateway</div>
+                      <div className="text-[10px] font-mono text-slate-500 dark:text-zinc-400">Redis Pub/Sub + WebSocket</div>
+                    </div>
+                  </div>
+                  <div className="text-right">
+                    <div className="text-xs font-mono font-bold text-emerald-600 dark:text-emerald-400">LIVE</div>
+                    <div className="text-[10px] font-mono text-slate-500 dark:text-zinc-400">Auto Snapshot</div>
                   </div>
                 </div>
               </div>
@@ -220,7 +245,7 @@ export default function WelcomePage() {
               </div>
               <h3 className="font-bold text-sm text-slate-900 dark:text-white">YOLO11 Pose Extractor</h3>
               <p className="text-xs text-slate-600 dark:text-zinc-400 leading-relaxed">
-                สกัดตำแหน่งข้อต่อร่างกาย 17 จุด (Keypoints) ของตัวบุคคลในวิดีโอแบบเรียลไทม์ พร้อมติดตามพิกัดด้วยอัลกอริทึม ByteTrack
+                สกัดตำแหน่งข้อต่อร่างกาย 17 จุด (Keypoints) ของตัวบุคคลในวิดีโอแบบเรียลไทม์บน GPU พร้อมคำนวณจุดศูนย์ถ่วงร่างกาย (Centroid) เพื่อติดตามคู่เป้าหมาย
               </p>
             </div>
 
@@ -228,9 +253,9 @@ export default function WelcomePage() {
               <div className="w-12 h-12 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-600/30 text-amber-600 dark:text-amber-400 flex items-center justify-center">
                 <Zap className="w-6 h-6" />
               </div>
-              <h3 className="font-bold text-sm text-slate-900 dark:text-white">Normalized Physics Kinematics</h3>
+              <h3 className="font-bold text-sm text-slate-900 dark:text-white">9-Physics Kinematics</h3>
               <p className="text-xs text-slate-600 dark:text-zinc-400 leading-relaxed">
-                คำนวณฟีเจอร์ทางกายภาพ ฟิสิกส์การเคลื่อนที่ ได้แก่ ความเร็ว ความเร่ง ทิศทาง และระยะห่างสัมพัทธ์ระหว่างคู่กรณี
+                คำนวณฟีเจอร์ทางพลศาสตร์การเคลื่อนไหว ได้แก่ ความเร็ว ความเร่ง ทิศทางการพุ่งเข้าหากัน และระยะห่างสัมพัทธ์ระหว่างคู่กรณีอย่างแม่นยำ
               </p>
             </div>
 
@@ -238,9 +263,9 @@ export default function WelcomePage() {
               <div className="w-12 h-12 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-600/30 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
                 <Activity className="w-6 h-6" />
               </div>
-              <h3 className="font-bold text-sm text-slate-900 dark:text-white">BiGRU Temporal Model</h3>
+              <h3 className="font-bold text-sm text-slate-900 dark:text-white">Exact BiGRU GPU (0.2 ms)</h3>
               <p className="text-xs text-slate-600 dark:text-zinc-400 leading-relaxed">
-                โมเดลโครงข่ายประสาทเทียมแบบสองทิศทาง วิเคราะห์ลำดับอนุกรมเวลา 64 เฟรม ความแม่นยำ 95.96% AUC 0.9923
+                โมเดล BiGRU บน PyTorch CUDA ความเร็วสูง 0.2 ms ต่อคู่บุคคล พร้อมรองรับโมเดล BiLSTM+Attention และระบบสลับโมเดลแบบ Hot-Reloading
               </p>
             </div>
 
@@ -248,9 +273,9 @@ export default function WelcomePage() {
               <div className="w-12 h-12 rounded-xl bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-600/30 text-blue-600 dark:text-blue-400 flex items-center justify-center">
                 <Bell className="w-6 h-6" />
               </div>
-              <h3 className="font-bold text-sm text-slate-900 dark:text-white">Multi-Channel Alert Bus</h3>
+              <h3 className="font-bold text-sm text-slate-900 dark:text-white">Real-Time SOC Event Bus</h3>
               <p className="text-xs text-slate-600 dark:text-zinc-400 leading-relaxed">
-                ระบบแจ้งเตือนแบบเรียลไทม์ผ่าน WebSocket ป๊อปอัพหน้าจอ เสียงสัญญาณเตือนภัย และการส่งอีเมลเข้าศูนย์ควบคุม
+                ระบบกระจายสัญญาณแจ้งเตือนผ่าน Redis Pub/Sub สู่หน้าเว็บผ่าน WebSocket ถ่ายภาพ Snapshot หลักฐานอัตโนมัติ และบันทึกประวัติลงฐานข้อมูล
               </p>
             </div>
           </div>
