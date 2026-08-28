@@ -23,27 +23,78 @@ export default function IncidentsPage() {
   const [incidents, setIncidents] = useState<Incident[]>([]);
   const [cameras, setCameras] = useState<Camera[]>([]);
   const [total, setTotal] = useState(0);
-  const [page, setPage] = useState(1);
+  const [page, setPage] = useState<number>(() => {
+    if (typeof window !== "undefined") {
+      const urlParams = new URLSearchParams(window.location.search);
+      const p = urlParams.get("page");
+      if (p && parseInt(p) > 0) return parseInt(p);
+      const savedPage = sessionStorage.getItem("incidents_page");
+      if (savedPage && parseInt(savedPage) > 0) return parseInt(savedPage);
+    }
+    return 1;
+  });
   const [totalPages, setTotalPages] = useState(1);
   const [loading, setLoading] = useState(true);
-  const [filters, setFilters] = useState({
-    camera_id: "",
-    reviewed: "",
-    start_date: "",
-    end_date: "",
+  const [filters, setFilters] = useState(() => {
+    if (typeof window !== "undefined") {
+      const urlParams = new URLSearchParams(window.location.search);
+      const savedFilters = sessionStorage.getItem("incidents_filters");
+      let initialFilters = {
+        camera_id: urlParams.get("camera_id") || "",
+        reviewed: urlParams.get("reviewed") || "",
+        start_date: urlParams.get("start_date") || "",
+        end_date: urlParams.get("end_date") || "",
+      };
+      if (savedFilters && !urlParams.get("camera_id") && !urlParams.get("reviewed") && !urlParams.get("start_date") && !urlParams.get("end_date")) {
+        try {
+          initialFilters = JSON.parse(savedFilters);
+        } catch {}
+      }
+      return initialFilters;
+    }
+    return {
+      camera_id: "",
+      reviewed: "",
+      start_date: "",
+      end_date: "",
+    };
   });
 
   const isFilterActive = Boolean(filters.camera_id || filters.reviewed || filters.start_date || filters.end_date);
 
   function handleResetFilters() {
-    setFilters({
+    const resetF = {
       camera_id: "",
       reviewed: "",
       start_date: "",
       end_date: "",
-    });
+    };
+    setFilters(resetF);
     setPage(1);
+    if (typeof window !== "undefined") {
+      sessionStorage.removeItem("incidents_page");
+      sessionStorage.removeItem("incidents_filters");
+      window.history.replaceState(null, "", window.location.pathname);
+    }
   }
+
+  // ซิงก์ตำแหน่งหน้าและตัวกรองไปยัง sessionStorage และ URL Search Params
+  useEffect(() => {
+    if (typeof window !== "undefined") {
+      sessionStorage.setItem("incidents_page", String(page));
+      sessionStorage.setItem("incidents_filters", JSON.stringify(filters));
+      
+      const qs = new URLSearchParams();
+      if (page > 1) qs.set("page", String(page));
+      if (filters.camera_id) qs.set("camera_id", filters.camera_id);
+      if (filters.reviewed) qs.set("reviewed", filters.reviewed);
+      if (filters.start_date) qs.set("start_date", filters.start_date);
+      if (filters.end_date) qs.set("end_date", filters.end_date);
+      
+      const newUrl = window.location.pathname + (qs.toString() ? `?${qs.toString()}` : "");
+      window.history.replaceState(null, "", newUrl);
+    }
+  }, [page, filters]);
 
   async function loadData() {
     setLoading(true);
