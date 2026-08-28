@@ -118,6 +118,20 @@ export default function IncidentDetailPage({ params }: { params: Promise<{ id: s
     );
   }
 
+  function handleBack() {
+    if (
+      typeof window !== "undefined" &&
+      window.history.length > 1 &&
+      document.referrer &&
+      document.referrer.startsWith(window.location.origin) &&
+      !document.referrer.endsWith(window.location.pathname)
+    ) {
+      router.back();
+    } else {
+      router.push("/incidents");
+    }
+  }
+
   const thumbUrl = getThumbnailSrc(incident.thumbnail_path);
 
   return (
@@ -126,7 +140,7 @@ export default function IncidentDetailPage({ params }: { params: Promise<{ id: s
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-200 dark:border-zinc-800 pb-4">
         <div className="flex items-center gap-3">
           <button
-            onClick={() => router.back()}
+            onClick={handleBack}
             className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 hover:border-slate-300 dark:hover:border-zinc-700 text-slate-700 dark:text-zinc-300 rounded-xl text-xs font-semibold transition-all shadow-sm group cursor-pointer"
             title="กลับไปยังหน้ารายการเหตุการณ์หน้าที่เปิดล่าสุด"
           >
