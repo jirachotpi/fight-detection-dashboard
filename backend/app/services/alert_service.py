@@ -9,11 +9,11 @@ import logging
 logger = logging.getLogger(__name__)
 
 
-async def send_fight_alert_email(incident: dict, thumbnail_bytes: bytes = None):
+async def send_fight_alert_email(incident: dict, thumbnail_bytes: bytes = None) -> bool:
     """ส่ง Email แจ้งเตือนเมื่อตรวจพบการทะเลาะ"""
-    if not settings.alert_email_list or not settings.SMTP_USER:
+    if not settings.alert_email_list or not settings.SMTP_USER or not settings.SMTP_HOST:
         logger.info("Email alert skipped (SMTP not configured)")
-        return
+        return False
 
     try:
         msg = MIMEMultipart("related")
@@ -85,6 +85,8 @@ async def send_fight_alert_email(incident: dict, thumbnail_bytes: bytes = None):
         await asyncio.to_thread(_send_email_sync)
 
         logger.info(f"Alert email sent to {settings.alert_email_list}")
+        return True
     except Exception as e:
         logger.error(f"Failed to send alert email: {e}")
+        return False
 

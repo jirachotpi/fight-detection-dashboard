@@ -103,15 +103,16 @@ async def receive_fight_event(
             "timestamp": timestamp
         }
 
-        # Send email alert (async, non-blocking)
-        if settings.alert_email_list:
-            asyncio.create_task(
-                send_fight_alert_email(alert_data, thumbnail_bytes)
-            )
-            await db.incidents.update_one(
-                {"_id": result.inserted_id},
-                {"$set": {"alert_sent": True}}
-            )
+        # Send email alert (async, non-blocking) only if SMTP is configured
+        if settings.alert_email_list and settings.SMTP_USER and settings.SMTP_HOST:
+            async def _send_and_update(inc_id, adata, thumb):
+                success = await send_fight_alert_email(adata, thumb)
+                if success:
+                    await db.incidents.update_one(
+                        {"_id": inc_id},
+                        {"$set": {"alert_sent": True}}
+                    )
+            asyncio.create_task(_send_and_update(result.inserted_id, alert_data, thumbnail_bytes))
 
         # WebSocket broadcast
         ws_event = {

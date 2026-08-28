@@ -118,7 +118,7 @@ async def _record_stream_incident(fight_events: list[dict], annotated_frame: np.
             "thumbnail_path": f"thumbnails/{snapshot_filename}",
             "clip_path": None,
             "model_used": model_used,
-            "alert_sent": True,
+            "alert_sent": False,
             "reviewed": False,
             "reviewed_by": None,
             "review_note": None,
