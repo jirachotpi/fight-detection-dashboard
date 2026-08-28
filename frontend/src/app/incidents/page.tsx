@@ -15,7 +15,8 @@ import {
   ChevronRight,
   Eye,
   AlertTriangle,
-  MailCheck
+  MailCheck,
+  RotateCcw
 } from "lucide-react";
 
 export default function IncidentsPage() {
@@ -31,6 +32,18 @@ export default function IncidentsPage() {
     start_date: "",
     end_date: "",
   });
+
+  const isFilterActive = Boolean(filters.camera_id || filters.reviewed || filters.start_date || filters.end_date);
+
+  function handleResetFilters() {
+    setFilters({
+      camera_id: "",
+      reviewed: "",
+      start_date: "",
+      end_date: "",
+    });
+    setPage(1);
+  }
 
   async function loadData() {
     setLoading(true);
@@ -81,57 +94,97 @@ export default function IncidentsPage() {
       </div>
 
       {/* Filter Bar */}
-      <div className="bg-white dark:bg-zinc-950 border border-slate-200/90 dark:border-zinc-800 rounded-2xl p-4 space-y-3 shadow-sm shadow-slate-200/50 dark:shadow-none">
-        <div className="flex items-center gap-2 text-xs font-mono text-slate-600 dark:text-zinc-400 uppercase">
-          <Filter className="w-3.5 h-3.5 text-red-600 dark:text-red-400" />
-          <span>กรองรายการ (Filter Parameters)</span>
+      <div className="bg-white dark:bg-zinc-950 border border-slate-200/90 dark:border-zinc-800 rounded-2xl p-5 space-y-4 shadow-sm shadow-slate-200/50 dark:shadow-none">
+        <div className="flex items-center justify-between border-b border-slate-100 dark:border-zinc-800/80 pb-3">
+          <div className="flex items-center gap-2 text-xs font-mono font-bold text-slate-700 dark:text-zinc-300 uppercase">
+            <Filter className="w-4 h-4 text-red-600 dark:text-red-400" />
+            <span>กรองรายการ (Filter Parameters)</span>
+          </div>
+          {isFilterActive && (
+            <button
+              onClick={handleResetFilters}
+              className="inline-flex items-center gap-1.5 text-xs text-red-600 dark:text-red-400 hover:text-red-700 dark:hover:text-red-300 bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-600/30 px-2.5 py-1 rounded-lg transition-colors font-medium cursor-pointer"
+            >
+              <RotateCcw className="w-3 h-3" />
+              <span>ล้างตัวกรอง (Reset)</span>
+            </button>
+          )}
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-          <div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          {/* Filter 1: Camera */}
+          <div className="space-y-1.5">
+            <label className="text-[11px] font-medium text-slate-600 dark:text-zinc-400 flex items-center gap-1.5">
+              <Video className="w-3.5 h-3.5 text-slate-400 dark:text-zinc-500 shrink-0" />
+              <span>กล้อง CCTV (Camera)</span>
+            </label>
             <select
               value={filters.camera_id}
               onChange={e => { setFilters(f => ({ ...f, camera_id: e.target.value })); setPage(1); }}
-              className="w-full bg-slate-50 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 text-slate-900 dark:text-white rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-red-500/50"
+              className="w-full bg-slate-50 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 text-slate-900 dark:text-white rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-red-500/50 hover:border-slate-300 dark:hover:border-zinc-700 transition-colors"
             >
-              <option value="">กล้องทั้งหมด (All Cameras)</option>
+              <option value="">ทั้งหมด (All Cameras)</option>
               {cameras.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
             </select>
           </div>
 
-          <div>
+          {/* Filter 2: Review Status */}
+          <div className="space-y-1.5">
+            <label className="text-[11px] font-medium text-slate-600 dark:text-zinc-400 flex items-center gap-1.5">
+              <CheckCircle2 className="w-3.5 h-3.5 text-slate-400 dark:text-zinc-500 shrink-0" />
+              <span>สถานะการตรวจสอบ (Status)</span>
+            </label>
             <select
               value={filters.reviewed}
               onChange={e => { setFilters(f => ({ ...f, reviewed: e.target.value })); setPage(1); }}
-              className="w-full bg-slate-50 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 text-slate-900 dark:text-white rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-red-500/50"
+              className="w-full bg-slate-50 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 text-slate-900 dark:text-white rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-red-500/50 hover:border-slate-300 dark:hover:border-zinc-700 transition-colors"
             >
-              <option value="">สถานะทั้งหมด (All Status)</option>
+              <option value="">ทั้งหมด (All Status)</option>
               <option value="false">รอการตรวจสอบ (Unreviewed)</option>
               <option value="true">ตรวจสอบแล้ว (Reviewed)</option>
             </select>
           </div>
 
-          <div>
+          {/* Filter 3: Start Date */}
+          <div className="space-y-1.5">
+            <label className="text-[11px] font-medium text-slate-600 dark:text-zinc-400 flex items-center gap-1.5">
+              <Calendar className="w-3.5 h-3.5 text-slate-400 dark:text-zinc-500 shrink-0" />
+              <span>ตั้งแต่วันที่ (From Date)</span>
+            </label>
             <input
               type="date"
               value={filters.start_date}
               onChange={e => { setFilters(f => ({ ...f, start_date: e.target.value })); setPage(1); }}
-              className="w-full bg-slate-50 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 text-slate-900 dark:text-white rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-red-500/50"
+              className="w-full bg-slate-50 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 text-slate-900 dark:text-white rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-red-500/50 hover:border-slate-300 dark:hover:border-zinc-700 transition-colors"
             />
           </div>
 
-          <div>
+          {/* Filter 4: End Date */}
+          <div className="space-y-1.5">
+            <label className="text-[11px] font-medium text-slate-600 dark:text-zinc-400 flex items-center gap-1.5">
+              <Calendar className="w-3.5 h-3.5 text-slate-400 dark:text-zinc-500 shrink-0" />
+              <span>ถึงวันที่ (To Date)</span>
+            </label>
             <input
               type="date"
               value={filters.end_date}
               onChange={e => { setFilters(f => ({ ...f, end_date: e.target.value })); setPage(1); }}
-              className="w-full bg-slate-50 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 text-slate-900 dark:text-white rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-red-500/50"
+              className="w-full bg-slate-50 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 text-slate-900 dark:text-white rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-red-500/50 hover:border-slate-300 dark:hover:border-zinc-700 transition-colors"
             />
           </div>
         </div>
 
-        <div className="text-[11px] font-mono text-slate-600 dark:text-zinc-400">
-          พบข้อมูลทั้งหมด {total} รายการ
+        {/* Filter Summary Footer */}
+        <div className="flex items-center justify-between pt-2 border-t border-slate-100 dark:border-zinc-800/80 text-[11px] font-mono text-slate-500 dark:text-zinc-400">
+          <div className="flex items-center gap-2">
+            <span>พบข้อมูลที่ตรงตามเงื่อนไข:</span>
+            <span className="font-bold text-slate-900 dark:text-white font-mono bg-slate-100 dark:bg-zinc-900 px-2 py-0.5 rounded border border-slate-200 dark:border-zinc-800">
+              {total} รายการ
+            </span>
+          </div>
+          {isFilterActive && (
+            <span className="text-amber-600 dark:text-amber-400 font-medium">กำลังใช้งานเงื่อนไขตัวกรอง</span>
+          )}
         </div>
       </div>
 
