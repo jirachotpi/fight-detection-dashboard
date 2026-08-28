@@ -204,15 +204,35 @@ export default function TestPage() {
     };
   }, []);
 
-  // Restore session state on mount (คงสถานะวิดีโอเมื่อสลับหน้าไปมาในเมนู SPA)
+  // Restore session state on mount (คงสถานะวิดีโอเมื่อสลับหน้าไปมาในเมนู SPA หรือกดย้อนกลับมาจากหน้ารายละเอียด)
   useEffect(() => {
     if (typeof window === "undefined") return;
     try {
-      // 1. หากเป็นการสลับหน้าภายใน SPA ในแท็บเดิม ให้กู้คืนวิดีโอทันที
+      // 1. ถ้าเป็นการ Refresh/F5 (Hard Reload) ในแท็บนี้ ให้เคลียร์สถานะเฉพาะแท็บนี้
+      const navEntries = performance.getEntriesByType("navigation");
+      const isReload = navEntries.length > 0 && (navEntries[0] as PerformanceNavigationTiming).type === "reload";
+
+      if (isReload) {
+        sessionStorage.removeItem("test_stream_url");
+        sessionStorage.removeItem("test_session_id");
+        sessionStorage.removeItem("test_result");
+        sessionStorage.removeItem("test_mode");
+        sessionStorage.removeItem("test_file_name");
+        sessionStorage.removeItem("test_loading");
+        sessionStorage.removeItem("test_model_id");
+        sessionStorage.removeItem("test_threshold");
+        sessionStorage.removeItem("test_is_paused");
+        sessionStorage.removeItem("test_snapshots");
+        sessionStorage.removeItem("test_play_start_time");
+        sessionStorage.removeItem("test_accumulated_sec");
+        delete window.__GLOBAL_TEST_SESSION;
+        return;
+      }
+
+      // 2. กู้คืนจาก Window Memory ก่อน
       if (window.__GLOBAL_TEST_SESSION) {
         const sess = window.__GLOBAL_TEST_SESSION;
         if (sess.sessionId) sessionIdRef.current = sess.sessionId;
-        if (sess.streamUrl) setStreamUrl(sess.streamUrl);
         if (sess.fileName) setFileName(sess.fileName);
         if (sess.mode) setMode(sess.mode);
         if (sess.selectedModelId) setSelectedModelId(sess.selectedModelId);
@@ -224,26 +244,52 @@ export default function TestPage() {
         if (sess.result) setResult(sess.result);
         if (sess.playStartTime) playStartTimeRef.current = sess.playStartTime;
         if (sess.accumulatedSec) accumulatedSecRef.current = sess.accumulatedSec;
+        if (sess.streamUrl) {
+          const base = sess.streamUrl.split("&t=")[0];
+          setStreamUrl(`${base}&t=${Date.now()}`);
+        }
         return;
       }
 
-      // 2. ถ้าเป็นการ Refresh/F5 (Hard Reload) ในแท็บนี้ ให้เคลียร์สถานะเฉพาะแท็บนี้
-      const navEntries = performance.getEntriesByType("navigation");
-      const isReload = navEntries.length > 0 && (navEntries[0] as PerformanceNavigationTiming).type === "reload";
+      // 3. กู้คืนจาก sessionStorage หากสลับหน้าหรือย้อนกลับมา
+      const savedStreamUrl = sessionStorage.getItem("test_stream_url");
+      const savedFileName = sessionStorage.getItem("test_file_name");
+      const savedSessionId = sessionStorage.getItem("test_session_id");
+      const savedMode = sessionStorage.getItem("test_mode") as "stream" | "report" | null;
+      const savedModelId = sessionStorage.getItem("test_model_id");
+      const savedThreshold = sessionStorage.getItem("test_threshold");
+      const savedIsPaused = sessionStorage.getItem("test_is_paused");
+      const savedSnapshots = sessionStorage.getItem("test_snapshots");
+      const savedStartTime = sessionStorage.getItem("test_play_start_time");
+      const savedAccumulated = sessionStorage.getItem("test_accumulated_sec");
+      const savedResult = sessionStorage.getItem("test_result");
 
-      if (isReload) {
-        sessionStorage.removeItem("test_stream_url");
-        sessionStorage.removeItem("test_result");
-        sessionStorage.removeItem("test_mode");
-        sessionStorage.removeItem("test_file_name");
-        sessionStorage.removeItem("test_loading");
-        sessionStorage.removeItem("test_model_id");
-        delete window.__GLOBAL_TEST_SESSION;
+      if (savedSessionId) sessionIdRef.current = savedSessionId;
+      if (savedFileName) setFileName(savedFileName);
+      if (savedMode) setMode(savedMode);
+      if (savedModelId) setSelectedModelId(savedModelId);
+      if (savedThreshold) setThreshold(parseFloat(savedThreshold));
+      if (savedIsPaused) setIsPaused(savedIsPaused === "true");
+      if (savedStartTime) playStartTimeRef.current = parseInt(savedStartTime, 10);
+      if (savedAccumulated) accumulatedSecRef.current = parseFloat(savedAccumulated);
+      if (savedSnapshots) {
+        try {
+          setCapturedSnapshots(JSON.parse(savedSnapshots));
+        } catch {}
+      }
+      if (savedResult) {
+        try {
+          setResult(JSON.parse(savedResult));
+        } catch {}
+      }
+      if (savedStreamUrl) {
+        const base = savedStreamUrl.split("&t=")[0];
+        setStreamUrl(`${base}&t=${Date.now()}`);
       }
     } catch {}
   }, []);
 
-  // บันทึก Session ลงใน Window Memory แบบ Real-time ตลอดเวลา (เพื่อให้อยู่ครบเมื่อสลับไปหน้าอื่นในแท็บเดียวกัน)
+  // บันทึก Session ลงใน Window Memory และ SessionStorage แบบ Real-time ตลอดเวลา
   useEffect(() => {
     if (typeof window === "undefined") return;
     if (streamUrl || fileName || result) {
@@ -260,6 +306,18 @@ export default function TestPage() {
         accumulatedSec: accumulatedSecRef.current,
         result
       };
+
+      if (streamUrl) sessionStorage.setItem("test_stream_url", streamUrl);
+      if (sessionIdRef.current) sessionStorage.setItem("test_session_id", sessionIdRef.current);
+      if (fileName) sessionStorage.setItem("test_file_name", fileName);
+      sessionStorage.setItem("test_mode", mode);
+      if (selectedModelId) sessionStorage.setItem("test_model_id", selectedModelId);
+      sessionStorage.setItem("test_threshold", String(threshold));
+      sessionStorage.setItem("test_is_paused", String(isPaused));
+      sessionStorage.setItem("test_snapshots", JSON.stringify(capturedSnapshots));
+      sessionStorage.setItem("test_play_start_time", String(playStartTimeRef.current));
+      sessionStorage.setItem("test_accumulated_sec", String(accumulatedSecRef.current));
+      if (result) sessionStorage.setItem("test_result", JSON.stringify(result));
     }
   }, [streamUrl, fileName, mode, selectedModelId, threshold, isPaused, capturedSnapshots, result]);
 
@@ -268,16 +326,23 @@ export default function TestPage() {
     delete window.__GLOBAL_TEST_SESSION;
     delete window.__ACTIVE_TEST_TASK;
     sessionStorage.removeItem("test_stream_url");
+    sessionStorage.removeItem("test_session_id");
     sessionStorage.removeItem("test_result");
     sessionStorage.removeItem("test_mode");
     sessionStorage.removeItem("test_file_name");
     sessionStorage.removeItem("test_loading");
     sessionStorage.removeItem("test_model_id");
+    sessionStorage.removeItem("test_threshold");
+    sessionStorage.removeItem("test_is_paused");
+    sessionStorage.removeItem("test_snapshots");
+    sessionStorage.removeItem("test_play_start_time");
+    sessionStorage.removeItem("test_accumulated_sec");
     setStreamUrl(null);
     setResult(null);
     setFile(null);
     setActiveAlert(null);
     setCapturedSnapshots([]);
+    setPreviewSnapshot(null);
     setIsPaused(false);
     setStreamReady(false);
     playStartTimeRef.current = 0;
@@ -294,6 +359,18 @@ export default function TestPage() {
   function handleStopStream() {
     const activeSessionId = sessionIdRef.current || window.__GLOBAL_TEST_SESSION?.sessionId;
     delete window.__GLOBAL_TEST_SESSION;
+    sessionStorage.removeItem("test_stream_url");
+    sessionStorage.removeItem("test_session_id");
+    sessionStorage.removeItem("test_result");
+    sessionStorage.removeItem("test_mode");
+    sessionStorage.removeItem("test_file_name");
+    sessionStorage.removeItem("test_loading");
+    sessionStorage.removeItem("test_model_id");
+    sessionStorage.removeItem("test_threshold");
+    sessionStorage.removeItem("test_is_paused");
+    sessionStorage.removeItem("test_snapshots");
+    sessionStorage.removeItem("test_play_start_time");
+    sessionStorage.removeItem("test_accumulated_sec");
     setStreamUrl(null);
     setIsPaused(false);
     setStreamReady(false);
@@ -303,7 +380,6 @@ export default function TestPage() {
     playStartTimeRef.current = 0;
     accumulatedSecRef.current = 0;
     sessionIdRef.current = null;
-    sessionStorage.removeItem("test_stream_url");
     
     // สั่ง Backend ให้ยกเลิกเฉพาะ session นี้เท่านั้น
     if (activeSessionId) {
