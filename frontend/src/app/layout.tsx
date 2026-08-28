@@ -41,7 +41,10 @@ export default function RootLayout({
           })();
         `}} />
       </head>
-      <body className={`${promptFont.className} min-h-full flex flex-col bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 selection:bg-red-500 selection:text-white transition-colors duration-200`}>
+      <body
+        suppressHydrationWarning
+        className={`${promptFont.className} min-h-full flex flex-col bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 selection:bg-red-500 selection:text-white transition-colors duration-200`}
+      >
         <ThemeProvider>
           <DashboardLayout>{children}</DashboardLayout>
         </ThemeProvider>
