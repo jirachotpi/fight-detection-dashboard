@@ -75,7 +75,7 @@ export default function LoginPage() {
             </span>
           </div>
           <div>
-            <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-white">FIGHT DETECTION SOC</h1>
+            <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-white">FIGHT DETECTION</h1>
             <p className="text-xs text-slate-500 dark:text-zinc-400 mt-1 uppercase tracking-widest font-mono">Real-time CCTV Monitoring System</p>
           </div>
         </div>
