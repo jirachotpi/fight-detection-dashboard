@@ -298,6 +298,8 @@ export default function TestPage() {
     setIsPaused(false);
     setStreamReady(false);
     setActiveAlert(null);
+    setCapturedSnapshots([]);
+    setPreviewSnapshot(null);
     playStartTimeRef.current = 0;
     accumulatedSecRef.current = 0;
     sessionIdRef.current = null;
@@ -341,6 +343,9 @@ export default function TestPage() {
     setFileName(file.name);
     setIsPaused(false);
     setStreamReady(false);
+    setCapturedSnapshots([]);
+    setPreviewSnapshot(null);
+    setActiveAlert(null);
     accumulatedSecRef.current = 0;
     playStartTimeRef.current = Date.now();
 
