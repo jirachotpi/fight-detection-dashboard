@@ -123,7 +123,7 @@ export default function WelcomePage() {
             </h1>
 
             <p className="text-slate-600 dark:text-zinc-400 text-sm sm:text-base leading-relaxed max-w-2xl">
-              นวัตกรรมระบบรักษาความปลอดภัยอัจฉริยะ วิเคราะห์พฤติกรรมและความรุนแรงในกล้อง CCTV อัตโนมัติด้วยโครงข่ายประสาทเทียมแบบอนุกรมเวลา (YOLO11 Pose Estimation + Exact BiGRU GPU Model) ประมวลผลความเร็วสูงระดับ Sub-Millisecond (0.2 ms) เพื่อการตรวจจับแม่นยำและแจ้งเตือนระงับเหตุได้ทันที
+              นวัตกรรมระบบรักษาความปลอดภัยอัจฉริยะ วิเคราะห์พฤติกรรมและความรุนแรงในกล้อง CCTV อัตโนมัติด้วยโครงข่ายประสาทเทียมแบบอนุกรมเวลา (YOLO11 Pose Estimation + BiGRU Fight Detection Neural Engine) ประมวลผลความเร็วสูงระดับ Sub-Millisecond (0.2 ms) เพื่อการตรวจจับแม่นยำและแจ้งเตือนระงับเหตุได้ทันที
             </p>
 
             {/* Quick Metrics */}
@@ -184,7 +184,7 @@ export default function WelcomePage() {
                     </div>
                     <div>
                       <div className="text-xs font-bold text-slate-800 dark:text-white">AI Neural Engine</div>
-                      <div className="text-[10px] font-mono text-slate-500 dark:text-zinc-400">Exact BiGRU GPU (Active)</div>
+                      <div className="text-[10px] font-mono text-slate-500 dark:text-zinc-400">BiGRU Fight Detection Engine (Active)</div>
                     </div>
                   </div>
                   <div className="text-right">
@@ -263,9 +263,9 @@ export default function WelcomePage() {
               <div className="w-12 h-12 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-600/30 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
                 <Activity className="w-6 h-6" />
               </div>
-              <h3 className="font-bold text-sm text-slate-900 dark:text-white">Exact BiGRU GPU (0.2 ms)</h3>
+              <h3 className="font-bold text-sm text-slate-900 dark:text-white">BiGRU Fight Detection Engine</h3>
               <p className="text-xs text-slate-600 dark:text-zinc-400 leading-relaxed">
-                โมเดล BiGRU บน PyTorch CUDA ความเร็วสูง 0.2 ms ต่อคู่บุคคล พร้อมรองรับโมเดล BiLSTM+Attention และระบบสลับโมเดลแบบ Hot-Reloading
+                โครงข่ายประสาทเทียมตรวจจับการทะเลาะวิวาทบน PyTorch CUDA ความเร็วสูง 0.2 ms ต่อคู่บุคคล พร้อมรองรับโมเดล BiLSTM+Attention และระบบสลับโมเดลแบบ Hot-Reloading
               </p>
             </div>
 
