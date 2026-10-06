@@ -226,10 +226,12 @@ class VideoSemanticIndexer:
                     # รวบรวม Tags สำหรับการสืบค้น
                     for t in color_top_info[1]:
                         segment_tags.add(t)
-                        segment_tags.add(f"เสื้อ{t}")
+                        if not t.startswith("เสื้อ") and not t.startswith("กางเกง"):
+                            segment_tags.add(f"เสื้อ{t}")
                     for t in color_bot_info[1]:
                         segment_tags.add(t)
-                        segment_tags.add(f"กางเกง{t}")
+                        if not t.startswith("เสื้อ") and not t.startswith("กางเกง"):
+                            segment_tags.add(f"กางเกง{t}")
 
                     # ตรวจจับท่าทางเบื้องต้นจากความกว้างหรืออัตราส่วน
                     aspect_ratio = bw / max(bh, 1)
@@ -289,3 +291,8 @@ class VideoSemanticIndexer:
         cap.release()
         logger.info(f"✅ Indexed video {video_id}: Total {len(segments)} semantic segments created.")
         return segments
+
+
+# Aliases for backward/flexible compatibility
+SemanticVideoIndexer = VideoSemanticIndexer
+semantic_indexer = VideoSemanticIndexer
