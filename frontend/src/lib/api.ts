@@ -168,5 +168,6 @@ export const api = {
         method: "POST",
         body: JSON.stringify({ recipient }),
       }),
+    getHealth: () => request<import("@/types").SystemHealth>("/api/system/health"),
   },
 };

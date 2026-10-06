@@ -102,3 +102,61 @@ export interface SystemSettings {
   dashboard_url: string;
   is_enabled: boolean;
 }
+
+export interface SystemHealth {
+  status: string;
+  timestamp: string;
+  cpu: {
+    percent: number;
+    logical_cores: number;
+    physical_cores: number;
+  };
+  memory: {
+    total_gb: number;
+    used_gb: number;
+    free_gb: number;
+    percent: number;
+  };
+  gpu: {
+    is_available: boolean;
+    name: string;
+    vram_total_gb: number;
+    vram_used_gb: number;
+    vram_percent: number;
+    gpu_utilization_percent: number;
+    status: string;
+  };
+  storage: {
+    total_gb: number;
+    used_gb: number;
+    free_gb: number;
+    percent: number;
+    clips_size_mb: number;
+    clips_count: number;
+    thumbnails_size_mb: number;
+    thumbnails_count: number;
+  };
+  ai_engine: {
+    status: string;
+    active_model_name: string;
+    active_model_arch: string;
+    active_model_filename: string;
+    pose_model: string;
+    tracker: string;
+    device: string;
+    estimated_latency_ms: number;
+    cached_engines: number;
+  };
+  streaming: {
+    active_sessions: number;
+    target_fps: number;
+    pipeline_fps: number;
+    cameras_online: number;
+    cameras_total: number;
+  };
+  system: {
+    uptime_seconds: number;
+    uptime_formatted: string;
+    db_status: string;
+  };
+}

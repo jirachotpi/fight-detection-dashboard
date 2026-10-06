@@ -20,8 +20,10 @@ import {
   Download,
   Loader2
 } from "lucide-react";
+import { useLanguage } from "@/components/LanguageProvider";
 
 export default function IncidentsPage() {
+  const { language, t } = useLanguage();
   const [incidents, setIncidents] = useState<Incident[]>([]);
   const [cameras, setCameras] = useState<Camera[]>([]);
   const [total, setTotal] = useState(0);
@@ -217,7 +219,7 @@ export default function IncidentsPage() {
         <div>
           <h1 className="text-xl font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2">
             <ClipboardList className="w-5 h-5 text-red-500" />
-            <span>ประวัติและบันทึกการตรวจพบเหตุการณ์ทั้งหมด</span>
+            <span>{language === "th" ? "ประวัติและบันทึกการตรวจพบเหตุการณ์ทั้งหมด" : "Fight Incident Logs & History"}</span>
           </h1>
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 font-mono">INCIDENT LOGS & AUDIT TRAIL</p>
         </div>
@@ -226,17 +228,17 @@ export default function IncidentsPage() {
           onClick={exportToCsv}
           disabled={exporting || total === 0}
           className="inline-flex items-center gap-2 px-4 py-2 bg-white dark:bg-zinc-900 hover:bg-slate-50 dark:hover:bg-zinc-800 border border-slate-200 dark:border-zinc-800 hover:border-slate-300 dark:hover:border-zinc-700 text-slate-700 dark:text-zinc-200 rounded-xl text-xs font-semibold shadow-sm transition-all disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer self-start sm:self-auto"
-          title="ดาวน์โหลดประวัติเหตุการณ์เป็นไฟล์ CSV"
+          title={language === "th" ? "ดาวน์โหลดประวัติเหตุการณ์เป็นไฟล์ CSV" : "Download incidents history as CSV"}
         >
           {exporting ? (
             <>
               <Loader2 className="w-4 h-4 animate-spin text-red-500" />
-              <span>กำลังส่งออก CSV...</span>
+              <span>{language === "th" ? "กำลังส่งออก CSV..." : "Exporting CSV..."}</span>
             </>
           ) : (
             <>
               <Download className="w-4 h-4 text-emerald-500" />
-              <span>ส่งออกข้อมูล (Export CSV)</span>
+              <span>{language === "th" ? "ส่งออกข้อมูล (Export CSV)" : "Export CSV"}</span>
             </>
           )}
         </button>

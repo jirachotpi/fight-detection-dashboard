@@ -4,6 +4,8 @@ import { useState, useEffect, useCallback } from "react";
 import { api } from "@/lib/api";
 import type { Camera, Incident, Stats, WSEvent } from "@/types";
 import { useWebSocket } from "@/lib/useWebSocket";
+import { useLanguage } from "@/components/LanguageProvider";
+import SystemHealthMonitor from "@/components/SystemHealthMonitor";
 import Link from "next/link";
 import {
   Video,
@@ -18,15 +20,18 @@ import {
   Tv,
   Play,
   X,
-  ExternalLink
+  ExternalLink,
+  Cpu
 } from "lucide-react";
 
 export default function DashboardPage() {
+  const { language, t } = useLanguage();
   const [cameras, setCameras] = useState<Camera[]>([]);
   const [stats, setStats] = useState<Stats | null>(null);
   const [recentIncidents, setRecentIncidents] = useState<Incident[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [showHealth, setShowHealth] = useState(true);
 
   // Live Stream Modal State
   const [activeStreamCam, setActiveStreamCam] = useState<Camera | null>(null);
@@ -76,35 +81,37 @@ export default function DashboardPage() {
       if (rejections.length === 0) {
         setError(null);
       } else if (!isRetry && !hasAnySuccess) {
-        // ทำการลองใหม่อัตโนมัติ 1 ครั้ง (Auto-retry 1s) เพื่อรองรับช่วงเริ่มต้นระบบ
         setTimeout(() => loadData(true), 1500);
       } else if (rejections.length === results.length) {
-        setError("ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์ Backend ได้ กรุณาตรวจสอบว่าเซิร์ฟเวอร์กำลังทำงานอยู่ที่ Port 8000");
+        setError(language === "th" 
+          ? "ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์ Backend ได้ กรุณาตรวจสอบว่าเซิร์ฟเวอร์กำลังทำงานอยู่ที่ Port 8000"
+          : "Cannot connect to backend server. Please verify backend is running on Port 8000."
+        );
       } else {
-        const errorDetails = rejections.map(r => r.reason?.message || "การเชื่อมต่อขัดข้อง").join(", ");
-        setError(`บางข้อมูลไม่สามารถโหลดได้: ${errorDetails}`);
+        const errorDetails = rejections.map(r => r.reason?.message || "connection error").join(", ");
+        setError(`${language === "th" ? "บางข้อมูลไม่สามารถโหลดได้" : "Some data failed to load"}: ${errorDetails}`);
       }
     } catch (err) {
       console.error("Failed to load dashboard data:", err);
       if (!isRetry) {
         setTimeout(() => loadData(true), 1500);
       } else {
-        setError("เกิดข้อผิดพลาดในการโหลดข้อมูล (Failed to load data)");
+        setError(language === "th" ? "เกิดข้อผิดพลาดในการโหลดข้อมูล" : "Failed to load dashboard data");
       }
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [language]);
 
   useEffect(() => {
     loadData();
-  }, []);
+  }, [loadData]);
 
   // Poll every 30s
   useEffect(() => {
-    const t = setInterval(loadData, 30000);
-    return () => clearInterval(t);
-  }, []);
+    const tInterval = setInterval(loadData, 30000);
+    return () => clearInterval(tInterval);
+  }, [loadData]);
 
   const handleWsEvent = useCallback((event: WSEvent) => {
     if (event.type === "fight_detected") {
@@ -124,7 +131,7 @@ export default function DashboardPage() {
       <div className="flex items-center justify-center h-64">
         <div className="flex items-center gap-3 text-slate-400 text-sm font-mono animate-pulse">
           <Activity className="w-5 h-5 text-red-500 animate-spin" />
-          <span>กำลังเชื่อมต่อฐานข้อมูลศูนย์ปฏิบัติการ...</span>
+          <span>{language === "th" ? "กำลังเชื่อมต่อฐานข้อมูลศูนย์ปฏิบัติการ..." : "Connecting to SOC Database..."}</span>
         </div>
       </div>
     );
@@ -139,29 +146,48 @@ export default function DashboardPage() {
             <span>{error}</span>
           </div>
           <button onClick={() => loadData()} className="bg-white border border-red-200 hover:bg-red-50 text-red-700 px-3 py-1.5 rounded-lg transition-colors font-medium">
-            ลองใหม่ (Retry)
+            {t.btn_retry}
           </button>
         </div>
       )}
 
-      {/* Title */}
-      <div className="flex items-center justify-between">
+      {/* Title & Telemetry Toggle */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
           <h1 className="text-xl font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2">
             <Radio className="w-5 h-5 text-red-500 animate-pulse" />
-            <span>ศูนย์ควบคุมระบบเฝ้าระวังแบบเรียลไทม์</span>
+            <span>{t.dash_title}</span>
           </h1>
-          <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 font-mono">SOC LIVE OPERATIONS & MONITORING</p>
+          <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 font-mono">{t.dash_subtitle}</p>
         </div>
+
+        <button
+          onClick={() => setShowHealth(!showHealth)}
+          className={`px-3 py-2 rounded-xl border text-xs font-medium transition-all flex items-center gap-2 shadow-sm self-start sm:self-auto ${
+            showHealth
+              ? "bg-red-50 dark:bg-red-950/40 border-red-200 dark:border-red-800 text-red-700 dark:text-red-400 font-semibold"
+              : "bg-white dark:bg-zinc-950 border-slate-200 dark:border-zinc-800 text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-white"
+          }`}
+        >
+          <Cpu className="w-4 h-4 text-red-500" />
+          <span>{showHealth ? t.health_view_toggle_hide : t.health_view_toggle_show}</span>
+        </button>
       </div>
+
+      {/* Real-time System Health Monitoring Dashboard (Live GPU, RAM, CPU, Storage, AI Telemetry) */}
+      {showHealth && (
+        <div className="animate-in fade-in duration-300">
+          <SystemHealthMonitor />
+        </div>
+      )}
 
       {/* Metrics Row */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         {[
-          { label: "เหตุการณ์วันนี้", value: stats?.today_incidents ?? 0, icon: AlertOctagon, color: "text-red-700 dark:text-red-400", border: "border-red-200/90 dark:border-red-600/30", bg: "bg-red-50/80 dark:bg-red-950/30" },
-          { label: "รอการตรวจสอบ", value: stats?.unreviewed_incidents ?? 0, icon: Clock, color: "text-amber-700 dark:text-amber-400", border: "border-amber-200/90 dark:border-amber-500/30", bg: "bg-amber-50/80 dark:bg-amber-950/30" },
-          { label: "สถานะกล้องออนไลน์", value: `${stats?.cameras_online ?? 0}/${stats?.cameras_total ?? 0}`, icon: Video, color: "text-emerald-700 dark:text-emerald-400", border: "border-emerald-200/90 dark:border-emerald-500/30", bg: "bg-emerald-50/80 dark:bg-emerald-950/30" },
-          { label: "เหตุการณ์สะสมทั้งหมด", value: stats?.total_incidents ?? 0, icon: ShieldAlert, color: "text-blue-700 dark:text-blue-400", border: "border-blue-200/90 dark:border-blue-500/30", bg: "bg-blue-50/80 dark:bg-blue-950/30" },
+          { label: t.dash_today_incidents, value: stats?.today_incidents ?? 0, icon: AlertOctagon, color: "text-red-700 dark:text-red-400", border: "border-red-200/90 dark:border-red-600/30", bg: "bg-red-50/80 dark:bg-red-950/30" },
+          { label: t.dash_pending_review, value: stats?.unreviewed_incidents ?? 0, icon: Clock, color: "text-amber-700 dark:text-amber-400", border: "border-amber-200/90 dark:border-amber-500/30", bg: "bg-amber-50/80 dark:bg-amber-950/30" },
+          { label: t.dash_cameras_online, value: `${stats?.cameras_online ?? 0}/${stats?.cameras_total ?? 0}`, icon: Video, color: "text-emerald-700 dark:text-emerald-400", border: "border-emerald-200/90 dark:border-emerald-500/30", bg: "bg-emerald-50/80 dark:bg-emerald-950/30" },
+          { label: t.dash_total_incidents, value: stats?.total_incidents ?? 0, icon: ShieldAlert, color: "text-blue-700 dark:text-blue-400", border: "border-blue-200/90 dark:border-blue-500/30", bg: "bg-blue-50/80 dark:bg-blue-950/30" },
         ].map(s => {
           const Icon = s.icon;
           return (
@@ -182,11 +208,11 @@ export default function DashboardPage() {
       <div className="space-y-3">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <h2 className="text-sm font-bold text-slate-900 dark:text-white uppercase tracking-wider">กล้อง CCTV ในระบบ</h2>
+            <h2 className="text-sm font-bold text-slate-900 dark:text-white uppercase tracking-wider">{t.dash_cctv_units}</h2>
             <span className="text-[11px] font-mono text-slate-500 dark:text-zinc-400">({cameras.length} UNITS)</span>
           </div>
           <Link href="/cameras" className="text-xs text-red-600 dark:text-red-400 hover:text-red-700 dark:hover:text-red-300 font-medium flex items-center gap-1 transition-colors">
-            <span>จัดการกล้องทั้งหมด</span>
+            <span>{t.dash_manage_cameras}</span>
             <ChevronRight className="w-3.5 h-3.5" />
           </Link>
         </div>
@@ -196,10 +222,10 @@ export default function DashboardPage() {
             <div className="w-12 h-12 rounded-2xl bg-slate-100 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 text-slate-400 dark:text-zinc-600 mx-auto flex items-center justify-center">
               <Video className="w-6 h-6" />
             </div>
-            <p className="text-sm text-slate-600 dark:text-zinc-400">ยังไม่มีการลงทะเบียนกล้อง CCTV ในระบบ</p>
+            <p className="text-sm text-slate-600 dark:text-zinc-400">{t.dash_no_cameras}</p>
             <Link href="/cameras" className="inline-flex items-center gap-2 text-xs text-red-700 dark:text-red-400 hover:text-red-800 dark:hover:text-red-300 font-medium border border-red-200 dark:border-red-600/30 bg-red-50 dark:bg-red-950/30 px-4 py-2 rounded-xl">
               <Plus className="w-4 h-4" />
-              <span>เพิ่มกล้องแรก</span>
+              <span>{t.dash_add_first_cam}</span>
             </Link>
           </div>
         ) : (
@@ -210,7 +236,7 @@ export default function DashboardPage() {
                   <div className="flex items-start justify-between">
                     <div>
                       <h3 className="font-bold text-sm text-slate-900 dark:text-white truncate">{camera.name}</h3>
-                      <p className="text-slate-500 dark:text-zinc-400 text-xs mt-0.5">{camera.location || "ไม่ได้ระบุสถานที่"}</p>
+                      <p className="text-slate-500 dark:text-zinc-400 text-xs mt-0.5">{camera.location || (language === "th" ? "ไม่ได้ระบุสถานที่" : "Unspecified location")}</p>
                     </div>
                     <span className={`px-2 py-0.5 rounded-full text-[10px] font-mono border ${
                       camera.status === "online" ? "bg-emerald-50 dark:bg-emerald-950/50 border-emerald-200 dark:border-emerald-600/50 text-emerald-700 dark:text-emerald-400 font-medium" : "bg-slate-100 dark:bg-zinc-900 border-slate-200 dark:border-zinc-800 text-slate-500 dark:text-zinc-400"
@@ -226,13 +252,13 @@ export default function DashboardPage() {
                     <Tv className="w-8 h-8 text-zinc-700 group-hover:scale-110 transition-transform" />
                     <div className="absolute top-2 left-2 bg-black/80 backdrop-blur-md px-2 py-1 rounded text-[10px] font-mono text-zinc-400 flex items-center gap-1.5">
                       <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-                      <span>LIVE</span>
+                      <span>{t.dash_live_badge}</span>
                     </div>
                     <div className="absolute inset-0 bg-black/60 backdrop-blur-[2px] opacity-0 group-hover:opacity-100 transition-opacity flex flex-col items-center justify-center gap-1.5 text-white">
                       <div className="w-10 h-10 rounded-full bg-red-600/90 flex items-center justify-center shadow-lg group-hover:scale-105 transition-transform">
                         <Play className="w-4 h-4 fill-current ml-0.5" />
                       </div>
-                      <span className="text-[11px] font-medium tracking-wide">คลิกเพื่อดูภาพสด & AI</span>
+                      <span className="text-[11px] font-medium tracking-wide">{t.dash_click_preview}</span>
                     </div>
                   </div>
                 </div>
@@ -243,9 +269,9 @@ export default function DashboardPage() {
                   </span>
                   <button
                     onClick={() => handleStartLiveModal(camera)}
-                    className="text-xs text-red-600 dark:text-red-400 hover:text-red-700 dark:hover:text-red-300 font-medium flex items-center gap-1"
+                    className="text-xs text-red-600 dark:text-red-400 hover:text-red-700 dark:hover:text-red-300 font-medium flex items-center gap-1 cursor-pointer"
                   >
-                    <span>เปิดสตรีมสด</span>
+                    <span>{t.dash_open_stream}</span>
                     <ChevronRight className="w-3.5 h-3.5" />
                   </button>
                 </div>
@@ -258,7 +284,7 @@ export default function DashboardPage() {
               <div className="w-10 h-10 rounded-xl bg-slate-100 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 flex items-center justify-center group-hover:border-slate-300 dark:group-hover:border-zinc-700 transition-colors mb-2">
                 <Plus className="w-5 h-5" />
               </div>
-              <span className="text-xs font-medium">เพิ่มกล้องใหม่</span>
+              <span className="text-xs font-medium">{t.dash_add_new_cam}</span>
             </Link>
           </div>
         )}
@@ -267,16 +293,16 @@ export default function DashboardPage() {
       {/* Incidents Table Section */}
       <div className="space-y-3">
         <div className="flex items-center justify-between">
-          <h2 className="text-sm font-bold text-slate-900 dark:text-white uppercase tracking-wider">บันทึกการตรวจพบเหตุการณ์ล่าสุด</h2>
+          <h2 className="text-sm font-bold text-slate-900 dark:text-white uppercase tracking-wider">{t.dash_recent_incidents}</h2>
           <Link href="/incidents" className="text-xs text-red-600 dark:text-red-400 hover:text-red-700 dark:hover:text-red-300 font-medium flex items-center gap-1 transition-colors">
-            <span>ดูประวัติทั้งหมด</span>
+            <span>{t.dash_view_all_history}</span>
             <ChevronRight className="w-3.5 h-3.5" />
           </Link>
         </div>
 
         {recentIncidents.length === 0 ? (
           <div className="bg-white dark:bg-zinc-950 border border-slate-200 dark:border-zinc-800 rounded-2xl p-8 text-center text-xs text-slate-500 dark:text-zinc-400 font-mono shadow-sm">
-            ไม่พบเหตุการณ์ทะเลาะวิวาทในช่วงเวลานี้
+            {t.dash_no_recent_incidents}
           </div>
         ) : (
           <div className="bg-white dark:bg-zinc-950 border border-slate-200/90 dark:border-zinc-800 rounded-2xl overflow-hidden shadow-sm shadow-slate-200/50 dark:shadow-none">
@@ -284,18 +310,18 @@ export default function DashboardPage() {
               <table className="w-full text-xs text-left">
                 <thead className="bg-slate-100/90 dark:bg-zinc-900 border-b border-slate-200/90 dark:border-zinc-800 text-slate-600 dark:text-zinc-400 font-mono uppercase text-[10px]">
                   <tr>
-                    <th className="px-4 py-3">วันและเวลา</th>
-                    <th className="px-4 py-3">กล้องและสถานที่</th>
-                    <th className="px-4 py-3 text-center">ค่าความมั่นใจ (Confidence)</th>
-                    <th className="px-4 py-3 text-center">สถานะการตรวจสอบ</th>
-                    <th className="px-4 py-3 text-right">ดำเนินการ</th>
+                    <th className="px-4 py-3">{t.dash_col_datetime}</th>
+                    <th className="px-4 py-3">{t.dash_col_camera}</th>
+                    <th className="px-4 py-3 text-center">{t.dash_col_confidence}</th>
+                    <th className="px-4 py-3 text-center">{t.dash_col_status}</th>
+                    <th className="px-4 py-3 text-right">{t.dash_col_actions}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-200/80 dark:divide-zinc-800/80">
                   {recentIncidents.map((inc, i) => (
                     <tr key={inc.id} className={`hover:bg-slate-50/80 dark:hover:bg-zinc-900/60 transition-colors ${i === 0 ? "bg-red-50/60 dark:bg-red-950/20" : ""}`}>
                       <td className="px-4 py-3 text-slate-700 dark:text-zinc-300 font-mono whitespace-nowrap">
-                        {new Date(inc.timestamp).toLocaleString("th-TH")}
+                        {new Date(inc.timestamp).toLocaleString(language === "th" ? "th-TH" : "en-US")}
                       </td>
                       <td className="px-4 py-3">
                         <div className="text-slate-900 dark:text-white font-medium">{inc.camera_name}</div>
@@ -313,12 +339,12 @@ export default function DashboardPage() {
                             : "bg-amber-50 dark:bg-amber-950/50 text-amber-700 dark:text-amber-400 border border-amber-200 dark:border-amber-600/40 font-medium"
                         }`}>
                           {inc.reviewed ? <CheckCircle2 className="w-3 h-3" /> : <Clock className="w-3 h-3" />}
-                          <span>{inc.reviewed ? "ตรวจสอบแล้ว" : "รอการตรวจสอบ"}</span>
+                          <span>{inc.reviewed ? t.dash_status_reviewed : t.dash_status_pending}</span>
                         </span>
                       </td>
                       <td className="px-4 py-3 text-right font-mono">
                         <Link href={`/incidents/${inc.id}`} className="text-red-600 dark:text-red-400 hover:text-red-700 dark:hover:text-red-300 font-medium">
-                          ดูรายละเอียด
+                          {t.dash_btn_view_details}
                         </Link>
                       </td>
                     </tr>
@@ -342,11 +368,11 @@ export default function DashboardPage() {
                   <h2 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
                     <span>{activeStreamCam.name}</span>
                     <span className="text-[10px] font-mono uppercase bg-red-100 dark:bg-red-950/80 text-red-700 dark:text-red-400 border border-red-200 dark:border-red-800 px-2 py-0.5 rounded-md">
-                      LIVE AI STREAM
+                      {t.dash_modal_live_stream}
                     </span>
                   </h2>
                   <p className="text-xs text-slate-500 dark:text-zinc-400 font-mono mt-0.5">
-                    {activeStreamCam.location || "ตำแหน่งกล้อง"} • เกณฑ์ตรวจจับ: {(activeStreamCam.threshold * 100).toFixed(0)}%
+                    {activeStreamCam.location || (language === "th" ? "ตำแหน่งกล้อง" : "Camera location")} • Threshold: {(activeStreamCam.threshold * 100).toFixed(0)}%
                   </p>
                 </div>
               </div>
@@ -356,7 +382,7 @@ export default function DashboardPage() {
                   className="flex items-center gap-1.5 px-3 py-1.5 bg-slate-100 dark:bg-zinc-800 hover:bg-slate-200 dark:hover:bg-zinc-700 text-slate-700 dark:text-zinc-200 rounded-lg text-xs font-medium transition-all"
                 >
                   <ExternalLink className="w-3.5 h-3.5" />
-                  <span>ไปที่ห้องทดสอบเชิงลึก</span>
+                  <span>{t.dash_modal_goto_test}</span>
                 </Link>
                 <button
                   onClick={handleCloseLiveModal}
@@ -377,21 +403,8 @@ export default function DashboardPage() {
               />
               <div className="absolute top-3 left-3 bg-black/70 backdrop-blur-md px-2.5 py-1 rounded-md text-[11px] font-mono text-emerald-400 border border-emerald-500/30 flex items-center gap-1.5">
                 <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-                <span>REAL-TIME POSE &amp; FIGHT CLASSIFIER ACTIVE</span>
+                <span>{t.dash_modal_ai_active}</span>
               </div>
-            </div>
-
-            {/* Modal Footer */}
-            <div className="px-6 py-3 border-t border-slate-200 dark:border-zinc-800 bg-slate-50 dark:bg-zinc-900 flex items-center justify-between text-xs text-slate-600 dark:text-zinc-400">
-              <span className="font-mono text-[11px]">
-                หากตรวจพบเหตุการณ์ต่อสู้ ระบบจะบันทึก Snapshot และสร้างประวัติในหน้า Incident อัตโนมัติ
-              </span>
-              <button
-                onClick={handleCloseLiveModal}
-                className="px-4 py-1.5 bg-slate-200 dark:bg-zinc-800 hover:bg-slate-300 dark:hover:bg-zinc-700 text-slate-800 dark:text-zinc-200 rounded-lg text-xs font-medium transition-colors"
-              >
-                ปิดหน้าต่าง (Close)
-              </button>
             </div>
           </div>
         </div>

@@ -3,6 +3,7 @@ import { Prompt } from "next/font/google";
 import "./globals.css";
 import DashboardLayout from "@/components/DashboardLayout";
 import { ThemeProvider } from "@/components/ThemeProvider";
+import { LanguageProvider } from "@/components/LanguageProvider";
 
 const promptFont = Prompt({
   weight: ["300", "400", "500", "600", "700"],
@@ -46,7 +47,9 @@ export default function RootLayout({
         className={`${promptFont.className} min-h-full flex flex-col bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 selection:bg-red-500 selection:text-white transition-colors duration-200`}
       >
         <ThemeProvider>
-          <DashboardLayout>{children}</DashboardLayout>
+          <LanguageProvider>
+            <DashboardLayout>{children}</DashboardLayout>
+          </LanguageProvider>
         </ThemeProvider>
       </body>
     </html>

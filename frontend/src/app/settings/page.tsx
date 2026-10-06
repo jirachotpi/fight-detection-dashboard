@@ -3,6 +3,8 @@
 import { useState, useEffect } from "react";
 import { api } from "@/lib/api";
 import type { AIModel } from "@/types";
+import { useLanguage } from "@/components/LanguageProvider";
+import SystemHealthMonitor from "@/components/SystemHealthMonitor";
 import {
   Sliders,
   Cpu,
@@ -25,6 +27,7 @@ import {
 } from "lucide-react";
 
 export default function SettingsPage() {
+  const { language, t } = useLanguage();
   const [models, setModels] = useState<AIModel[]>([]);
   const [loading, setLoading] = useState(true);
   const [uploading, setUploading] = useState(false);
@@ -228,10 +231,13 @@ export default function SettingsPage() {
       <div>
         <h1 className="text-xl font-bold text-slate-900 dark:text-white flex items-center gap-2">
           <Sliders className="w-5 h-5 text-red-500" />
-          <span>ตั้งค่าระบบและจัดการโมเดล AI (Model Engine & System Settings)</span>
+          <span>{language === "th" ? "ตั้งค่าระบบและจัดการโมเดล AI (Model Engine & System Settings)" : "System Settings & AI Model Registry"}</span>
         </h1>
-        <p className="text-xs text-slate-500 dark:text-zinc-400 mt-1 font-mono">MODEL DEPLOYMENT & ALERTS CONFIGURATION</p>
+        <p className="text-xs text-slate-500 dark:text-zinc-400 mt-1 font-mono">MODEL DEPLOYMENT, HARDWARE TELEMETRY & ALERTS CONFIGURATION</p>
       </div>
+
+      {/* Real-time System Telemetry Panel */}
+      <SystemHealthMonitor />
 
       {/* Model List Section */}
       <div className="bg-white dark:bg-zinc-950 border border-slate-200/90 dark:border-zinc-800 rounded-2xl p-6 space-y-4 shadow-sm shadow-slate-200/50 dark:shadow-none">

@@ -28,6 +28,7 @@ import {
 } from "lucide-react";
 import { useWebSocket } from "@/lib/useWebSocket";
 import { useCallback } from "react";
+import { useLanguage } from "@/components/LanguageProvider";
 
 const SOURCE_TYPES = [
   { value: "rtsp",   label: "RTSP (IP Camera)",       placeholder: "rtsp://192.168.1.100:554/stream" },
@@ -37,6 +38,7 @@ const SOURCE_TYPES = [
 ];
 
 export default function CamerasPage() {
+  const { language, t } = useLanguage();
   const [cameras, setCameras] = useState<Camera[]>([]);
   const [loading, setLoading] = useState(true);
   const [showAdd, setShowAdd] = useState(false);
@@ -184,7 +186,7 @@ export default function CamerasPage() {
         <div>
           <h1 className="text-xl font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2">
             <Video className="w-5 h-5 text-red-500" />
-            <span>จัดการการลงทะเบียนกล้อง CCTV</span>
+            <span>{language === "th" ? "จัดการการลงทะเบียนกล้อง CCTV" : "CCTV Camera Node Management"}</span>
           </h1>
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 font-mono">CCTV NODES & STREAM MANAGEMENT</p>
         </div>
@@ -192,22 +194,22 @@ export default function CamerasPage() {
           <button
             onClick={handleQuickAddWebcam}
             disabled={addingWebcam}
-            className="flex items-center gap-1.5 px-3.5 py-2 bg-slate-900 dark:bg-zinc-900 hover:bg-slate-800 dark:hover:bg-zinc-850 text-slate-100 dark:text-zinc-200 border border-slate-700/80 dark:border-zinc-700 rounded-xl text-xs font-semibold transition-all shadow-sm disabled:opacity-50"
-            title="เพิ่มและเปิดดูกล้องเว็บแคมของเครื่องนี้ทันที"
+            className="flex items-center gap-1.5 px-3.5 py-2 bg-slate-900 dark:bg-zinc-900 hover:bg-slate-800 dark:hover:bg-zinc-850 text-slate-100 dark:text-zinc-200 border border-slate-700/80 dark:border-zinc-700 rounded-xl text-xs font-semibold transition-all shadow-sm disabled:opacity-50 cursor-pointer"
+            title={language === "th" ? "เพิ่มและเปิดดูกล้องเว็บแคมของเครื่องนี้ทันที" : "Quickly connect and preview local webcam"}
           >
             {addingWebcam ? (
               <Loader2 className="w-3.5 h-3.5 animate-spin text-emerald-400" />
             ) : (
               <CameraIcon className="w-3.5 h-3.5 text-emerald-400" />
             )}
-            <span>⚡ เชื่อมต่อ Webcam เครื่องนี้ (Index 0)</span>
+            <span>{language === "th" ? "⚡ เชื่อมต่อ Webcam เครื่องนี้ (Index 0)" : "⚡ Quick Connect Webcam (Index 0)"}</span>
           </button>
           <button
             onClick={() => setShowAdd(true)}
-            className="flex items-center gap-2 px-4 py-2 bg-gradient-to-r from-red-600 to-red-700 hover:from-red-500 hover:to-red-600 text-white rounded-xl text-xs font-semibold transition-all shadow-sm"
+            className="flex items-center gap-2 px-4 py-2 bg-gradient-to-r from-red-600 to-red-700 hover:from-red-500 hover:to-red-600 text-white rounded-xl text-xs font-semibold transition-all shadow-sm cursor-pointer"
           >
             <Plus className="w-4 h-4" />
-            <span>เพิ่มกล้องใหม่</span>
+            <span>{language === "th" ? "เพิ่มกล้องใหม่" : "Register Camera"}</span>
           </button>
         </div>
       </div>

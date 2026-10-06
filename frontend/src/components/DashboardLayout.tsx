@@ -7,6 +7,7 @@ import { clearToken } from "@/lib/api";
 import { useWebSocket } from "@/lib/useWebSocket";
 import type { WSEvent } from "@/types";
 import { useTheme } from "@/components/ThemeProvider";
+import { useLanguage } from "@/components/LanguageProvider";
 import {
   ShieldAlert,
   LayoutDashboard,
@@ -24,26 +25,28 @@ import {
   Sun,
   Moon,
   Volume2,
-  VolumeX
+  VolumeX,
+  Languages
 } from "lucide-react";
-
-const NAV = [
-  { href: "/dashboard", label: "แดชบอร์ดสด",    icon: LayoutDashboard, roles: ["admin", "viewer"] },
-  { href: "/incidents", label: "ประวัติเหตุการณ์", icon: ClipboardList,   roles: ["admin", "viewer"] },
-  { href: "/cameras",   label: "จัดการกล้อง",   icon: Video,           roles: ["admin"] },
-  { href: "/test",      label: "ทดสอบวิดีโอ",   icon: FlaskConical,    roles: ["admin", "viewer"] },
-  { href: "/settings",  label: "ตั้งค่าระบบ",     icon: Sliders,         roles: ["admin"] },
-];
 
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const pathname = usePathname();
   const { theme, toggleTheme } = useTheme();
+  const { language, toggleLanguage, t } = useLanguage();
   const [user, setUser] = useState<{ username: string; role: string } | null>(null);
   const [alerts, setAlerts] = useState<Array<{ id: number; camera_name: string; confidence: number; incident_id: string; timestamp: string }>>([]);
   const [unread, setUnread] = useState(0);
   const [currentTime, setCurrentTime] = useState("");
   const [soundEnabled, setSoundEnabled] = useState(true);
+
+  const NAV = [
+    { href: "/dashboard", label: t.nav_dashboard,    icon: LayoutDashboard, roles: ["admin", "viewer"] },
+    { href: "/incidents", label: t.nav_incidents,    icon: ClipboardList,   roles: ["admin", "viewer"] },
+    { href: "/cameras",   label: t.nav_cameras,      icon: Video,           roles: ["admin"] },
+    { href: "/test",      label: t.nav_test,         icon: FlaskConical,    roles: ["admin", "viewer"] },
+    { href: "/settings",  label: t.nav_settings,     icon: Sliders,         roles: ["admin"] },
+  ];
 
   useEffect(() => {
     const savedSound = localStorage.getItem("sound_enabled");
@@ -205,7 +208,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
       <div className="h-screen flex items-center justify-center bg-white dark:bg-black">
         <div className="flex flex-col items-center gap-3">
           <ShieldAlert className="w-8 h-8 text-red-500 animate-pulse" />
-          <span className="text-xs font-mono text-slate-500 dark:text-zinc-500">AUTHENTICATING...</span>
+          <span className="text-xs font-mono text-slate-500 dark:text-zinc-500">{t.nav_authenticating}</span>
         </div>
       </div>
     );
@@ -235,7 +238,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
         {/* Navigation */}
         <nav className="flex-1 p-3 space-y-1 overflow-y-auto">
           <div className="text-[10px] font-mono uppercase tracking-widest text-slate-400 dark:text-zinc-500 px-3 mb-2">
-            Main Operations
+            {t.nav_main_ops}
           </div>
           {filteredNav.map(item => {
             const Icon = item.icon;
@@ -276,7 +279,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
             className="w-full flex items-center justify-center gap-2 px-3 py-2 text-xs text-slate-600 dark:text-zinc-400 hover:text-red-600 dark:hover:text-red-400 hover:bg-red-50 dark:hover:bg-zinc-900 border border-slate-200 dark:border-zinc-800 rounded-xl transition-all"
           >
             <LogOut className="w-3.5 h-3.5" />
-            <span>ออกจากระบบ</span>
+            <span>{t.nav_logout}</span>
           </button>
         </div>
       </aside>
@@ -288,14 +291,14 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
           <div className="flex items-center gap-4">
             <div className="flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-50 dark:bg-zinc-950 border border-emerald-200 dark:border-zinc-800 text-[11px] font-mono text-emerald-700 dark:text-emerald-400 font-medium">
               <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
-              SYSTEM LIVE
+              {t.nav_system_live}
             </div>
             <div className="text-xs font-mono text-slate-500 dark:text-zinc-400 hidden sm:block">
               {currentTime}
             </div>
           </div>
 
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2.5">
             {/* Audio Alarm Siren Toggle */}
             <button
               onClick={toggleSound}
@@ -304,7 +307,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                   ? "bg-emerald-50 dark:bg-emerald-950/40 border-emerald-300 dark:border-emerald-800 text-emerald-700 dark:text-emerald-400 font-medium"
                   : "bg-slate-100 dark:bg-zinc-900 border-slate-200 dark:border-zinc-800 text-slate-400 dark:text-zinc-500 hover:text-slate-600 dark:hover:text-zinc-300"
               }`}
-              title={soundEnabled ? "เสียงไซเรนเตือนภัย: เปิดอยู่ (คลิกเพื่อปิด)" : "เสียงไซเรนเตือนภัย: ปิดอยู่ (คลิกเพื่อเปิด)"}
+              title={soundEnabled ? t.nav_siren_on : t.nav_siren_off}
             >
               {soundEnabled ? (
                 <Volume2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
@@ -316,19 +319,32 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
               </span>
             </button>
 
+            {/* Language Switcher Button (TH / EN) */}
+            <button
+              onClick={toggleLanguage}
+              className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-slate-100 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 text-slate-700 dark:text-zinc-300 hover:text-red-600 dark:hover:text-red-400 transition-all shadow-sm font-mono text-xs"
+              title={language === "th" ? "Switch to English (สลับเป็นภาษาอังกฤษ)" : "เปลี่ยนเป็นภาษาไทย (Switch to Thai)"}
+            >
+              <Languages className="w-3.5 h-3.5 text-slate-500 dark:text-zinc-400" />
+              <span className={language === "th" ? "text-red-600 dark:text-red-400 font-bold" : "text-slate-400"}>TH</span>
+              <span className="text-slate-300 dark:text-zinc-700">/</span>
+              <span className={language === "en" ? "text-red-600 dark:text-red-400 font-bold" : "text-slate-400"}>EN</span>
+            </button>
+
             {/* Theme Toggle Button */}
             <button
               onClick={toggleTheme}
               className="p-2 rounded-xl bg-slate-100 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 text-slate-700 dark:text-zinc-300 hover:text-amber-500 dark:hover:text-amber-400 transition-all shadow-sm"
-              title={theme === "dark" ? "เปลี่ยนเป็นโหมดสว่าง (Light Mode)" : "เปลี่ยนเป็นโหมดมืด (Dark Mode)"}
+              title={theme === "dark" ? t.theme_light : t.theme_dark}
             >
               {theme === "dark" ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
             </button>
 
+            {/* Notification Bell Button */}
             <button
               onClick={() => setUnread(0)}
               className="relative p-2 rounded-xl bg-slate-100 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 text-slate-700 dark:text-zinc-300 hover:text-slate-900 dark:hover:text-white transition-all shadow-sm"
-              title="การแจ้งเตือน"
+              title={t.nav_notifications}
             >
               <Bell className="w-4 h-4" />
               {unread > 0 && (
@@ -358,7 +374,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
             <div className="flex items-start justify-between gap-2 pl-2">
               <div className="flex items-center gap-2 text-red-600 dark:text-red-400 font-bold text-xs">
                 <AlertTriangle className="w-4 h-4 animate-bounce" />
-                <span>ตรวจพบการทะเลาะวิวาท!</span>
+                <span>{t.alert_fight_detected}</span>
               </div>
               <button
                 onClick={() => dismissAlert(alert.id)}
@@ -371,7 +387,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
             <div className="mt-2 pl-2 space-y-1 text-xs">
               <div className="text-slate-900 dark:text-slate-200 font-medium">{alert.camera_name}</div>
               <div className="flex items-center justify-between text-slate-500 dark:text-slate-400 font-mono text-[11px]">
-                <span>CONFIDENCE</span>
+                <span>{t.alert_confidence}</span>
                 <span className="text-red-600 dark:text-red-400 font-bold">{(alert.confidence * 100).toFixed(1)}%</span>
               </div>
               <div className="text-[10px] text-slate-400 dark:text-slate-500 font-mono">{alert.timestamp}</div>
@@ -384,7 +400,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                 rel="noopener noreferrer"
                 className="inline-flex items-center gap-1.5 text-xs text-red-600 dark:text-red-400 hover:text-red-700 dark:hover:text-red-300 font-medium transition-colors"
               >
-                <span>ดูรายละเอียดเหตุการณ์</span>
+                <span>{t.alert_view_incident}</span>
                 <ExternalLink className="w-3 h-3" />
               </Link>
             </div>

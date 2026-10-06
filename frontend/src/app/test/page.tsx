@@ -30,6 +30,7 @@ import {
   ExternalLink,
   X
 } from "lucide-react";
+import { useLanguage } from "@/components/LanguageProvider";
 
 interface Detection {
   frame: number;
@@ -81,6 +82,7 @@ declare global {
 }
 
 export default function TestPage() {
+  const { language, t } = useLanguage();
   const [file, setFile] = useState<File | null>(null);
   const [fileName, setFileName] = useState<string>("");
   const [sourceType, setSourceType] = useState<"file" | "camera">("file");
@@ -552,7 +554,7 @@ export default function TestPage() {
         <div>
           <h1 className="text-xl font-bold text-slate-900 dark:text-white flex items-center gap-2">
             <FlaskConical className="w-5 h-5 text-red-500" />
-            <span>ห้องทดสอบวิเคราะห์วิดีโอ (Video Test Laboratory)</span>
+            <span>{language === "th" ? "ห้องทดสอบวิเคราะห์วิดีโอ (Video Test Laboratory)" : "Video AI Inference Laboratory"}</span>
           </h1>
           <p className="text-xs text-slate-500 dark:text-zinc-400 mt-1 font-mono">REAL-TIME VIDEO STREAMING & AI INFERENCE</p>
         </div>
@@ -561,10 +563,10 @@ export default function TestPage() {
           <button
             type="button"
             onClick={clearSession}
-            className="px-3.5 py-2 bg-white dark:bg-zinc-950 border border-slate-200 dark:border-zinc-800 hover:border-red-500/50 text-slate-600 dark:text-zinc-400 hover:text-red-500 dark:hover:text-red-400 rounded-xl text-xs font-medium transition-all flex items-center gap-1.5 shadow-sm"
+            className="px-3.5 py-2 bg-white dark:bg-zinc-950 border border-slate-200 dark:border-zinc-800 hover:border-red-500/50 text-slate-600 dark:text-zinc-400 hover:text-red-500 dark:hover:text-red-400 rounded-xl text-xs font-medium transition-all flex items-center gap-1.5 shadow-sm cursor-pointer"
           >
             <RefreshCw className="w-3.5 h-3.5" />
-            <span>เริ่มทดสอบใหม่</span>
+            <span>{language === "th" ? "เริ่มทดสอบใหม่" : "New Test Session"}</span>
           </button>
         )}
       </div>

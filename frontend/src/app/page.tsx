@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { api, setToken } from "@/lib/api";
 import { useTheme } from "@/components/ThemeProvider";
+import { useLanguage } from "@/components/LanguageProvider";
 import {
   ShieldAlert,
   Lock,
@@ -22,11 +23,13 @@ import {
   Tv,
   LayoutDashboard,
   Sun,
-  Moon
+  Moon,
+  Languages
 } from "lucide-react";
 
 export default function WelcomePage() {
   const router = useRouter();
+  const { language, toggleLanguage, t } = useLanguage();
   const [isLoggedIn, setIsLoggedIn] = useState(false);
   const [userRole, setUserRole] = useState("");
   const [stats, setStats] = useState<{
@@ -90,15 +93,28 @@ export default function WelcomePage() {
             </div>
           </Link>
 
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2.5">
+            {/* Language Switcher Button (TH / EN) */}
+            <button
+              onClick={toggleLanguage}
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-zinc-900 border border-slate-300 dark:border-zinc-800 text-slate-700 dark:text-zinc-300 hover:text-red-600 dark:hover:text-red-400 transition-all shadow-sm font-mono text-xs"
+              title={language === "th" ? "Switch to English" : "เปลี่ยนเป็นภาษาไทย"}
+            >
+              <Languages className="w-3.5 h-3.5 text-slate-400" />
+              <span className={language === "th" ? "text-red-600 dark:text-red-400 font-bold" : "text-slate-400"}>TH</span>
+              <span className="text-slate-300 dark:text-zinc-700">/</span>
+              <span className={language === "en" ? "text-red-600 dark:text-red-400 font-bold" : "text-slate-400"}>EN</span>
+            </button>
+
             {/* Theme Toggle Button */}
             <button
               onClick={toggleTheme}
               className="p-2 rounded-xl bg-slate-100 dark:bg-zinc-900 border border-slate-300 dark:border-zinc-800 text-slate-600 dark:text-zinc-400 hover:text-amber-500 dark:hover:text-amber-400 transition-all shadow-sm"
-              title={theme === "dark" ? "เปลี่ยนเป็นโหมดสว่าง (Light Mode)" : "เปลี่ยนเป็นโหมดมืด (Dark Mode)"}
+              title={theme === "dark" ? t.theme_light : t.theme_dark}
             >
               {theme === "dark" ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
             </button>
+
             {isLoggedIn ? (
               <>
                 <Link
@@ -106,14 +122,14 @@ export default function WelcomePage() {
                   className="px-4 py-2 bg-slate-900 dark:bg-zinc-900 hover:bg-slate-800 border border-slate-800 dark:border-zinc-800 text-slate-300 rounded-xl text-xs font-medium transition-all flex items-center gap-2"
                 >
                   <FlaskConical className="w-4 h-4 text-red-400" />
-                  <span>ห้องทดสอบวิดีโอ</span>
+                  <span>{t.nav_test}</span>
                 </Link>
                 <Link
                   href="/dashboard"
                   className="px-4 py-2 bg-gradient-to-r from-red-600 to-red-700 hover:from-red-500 hover:to-red-600 text-white rounded-xl text-xs font-semibold transition-all flex items-center gap-2 shadow-md"
                 >
                   <LayoutDashboard className="w-4 h-4" />
-                  <span>ศูนย์ควบคุม (Dashboard)</span>
+                  <span>{t.nav_dashboard}</span>
                 </Link>
               </>
             ) : (
@@ -122,7 +138,7 @@ export default function WelcomePage() {
                 className="px-4 py-2 bg-gradient-to-r from-red-600 to-red-700 hover:from-red-500 hover:to-red-600 text-white rounded-xl text-xs font-semibold transition-all flex items-center gap-2 shadow-md"
               >
                 <Lock className="w-4 h-4" />
-                <span>เข้าสู่ระบบ</span>
+                <span>{t.login_submit}</span>
               </Link>
             )}
           </div>
