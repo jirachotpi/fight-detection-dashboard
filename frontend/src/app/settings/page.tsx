@@ -13,7 +13,15 @@ import {
   Layers,
   ShieldCheck,
   Loader2,
-  AlertCircle
+  AlertCircle,
+  Send,
+  Key,
+  AtSign,
+  Eye,
+  EyeOff,
+  Bell,
+  ExternalLink,
+  Check
 } from "lucide-react";
 
 export default function SettingsPage() {
@@ -25,11 +33,42 @@ export default function SettingsPage() {
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [activatingId, setActivatingId] = useState<string | null>(null);
 
-  // Form states
+  // Form states for Model Upload
   const [displayName, setDisplayName] = useState("");
   const [architecture, setArchitecture] = useState<string>("BiGRU");
   const [accuracy, setAccuracy] = useState("");
   const [file, setFile] = useState<File | null>(null);
+
+  // System SMTP Alert Settings State
+  const [smtpSettings, setSmtpSettings] = useState<{
+    smtp_host: string;
+    smtp_port: number;
+    smtp_user: string;
+    smtp_password: string;
+    smtp_from: string;
+    alert_emails: string;
+    has_password: boolean;
+    dashboard_url: string;
+    is_enabled: boolean;
+  }>({
+    smtp_host: "smtp.gmail.com",
+    smtp_port: 465,
+    smtp_user: "",
+    smtp_password: "",
+    smtp_from: "",
+    alert_emails: "",
+    has_password: false,
+    dashboard_url: "http://localhost:3000",
+    is_enabled: true
+  });
+  const [showPassword, setShowPassword] = useState(false);
+  const [smtpLoading, setSmtpLoading] = useState(true);
+  const [savingSmtp, setSavingSmtp] = useState(false);
+  const [smtpSaveSuccess, setSmtpSaveSuccess] = useState("");
+  const [smtpSaveError, setSmtpSaveError] = useState("");
+  const [testingEmail, setTestingEmail] = useState(false);
+  const [testResult, setTestResult] = useState<{ ok: boolean; message: string } | null>(null);
+  const [testRecipient, setTestRecipient] = useState("");
 
   async function loadModels() {
     try {
@@ -42,8 +81,35 @@ export default function SettingsPage() {
     }
   }
 
+  async function loadSystemSettings() {
+    try {
+      const data = await api.system.getSettings();
+      setSmtpSettings({
+        smtp_host: data.smtp_host || "smtp.gmail.com",
+        smtp_port: data.smtp_port || 465,
+        smtp_user: data.smtp_user || "",
+        smtp_password: "",
+        smtp_from: data.smtp_from || "",
+        alert_emails: (data.alert_emails || []).join(", "),
+        has_password: data.has_password,
+        dashboard_url: data.dashboard_url || "http://localhost:3000",
+        is_enabled: data.is_enabled ?? true
+      });
+      if (data.alert_emails && data.alert_emails.length > 0) {
+        setTestRecipient(data.alert_emails[0]);
+      } else if (data.smtp_user) {
+        setTestRecipient(data.smtp_user);
+      }
+    } catch (err) {
+      console.error("Failed to load system settings:", err);
+    } finally {
+      setSmtpLoading(false);
+    }
+  }
+
   useEffect(() => {
     loadModels();
+    loadSystemSettings();
   }, []);
 
   async function handleActivate(id: string) {
@@ -98,6 +164,61 @@ export default function SettingsPage() {
       setUploadError(err instanceof Error ? err.message : "อัปโหลดไม่สำเร็จ");
     } finally {
       setUploading(false);
+    }
+  }
+
+  async function handleSaveSmtp(e: React.FormEvent) {
+    e.preventDefault();
+    setSavingSmtp(true);
+    setSmtpSaveError("");
+    setSmtpSaveSuccess("");
+    setTestResult(null);
+
+    try {
+      const emailList = smtpSettings.alert_emails
+        .split(",")
+        .map(e => e.trim())
+        .filter(Boolean);
+
+      const payload: any = {
+        smtp_host: smtpSettings.smtp_host,
+        smtp_port: Number(smtpSettings.smtp_port),
+        smtp_user: smtpSettings.smtp_user,
+        smtp_from: smtpSettings.smtp_from || smtpSettings.smtp_user,
+        alert_emails: emailList,
+        dashboard_url: smtpSettings.dashboard_url,
+        is_enabled: smtpSettings.is_enabled
+      };
+      if (smtpSettings.smtp_password && smtpSettings.smtp_password.trim()) {
+        payload.smtp_password = smtpSettings.smtp_password.trim();
+      }
+
+      await api.system.updateSettings(payload);
+      setSmtpSaveSuccess("บันทึกการตั้งค่าระบบและ Email Alert ลงฐานข้อมูลสำเร็จแล้ว!");
+      await loadSystemSettings();
+    } catch (err: unknown) {
+      setSmtpSaveError(err instanceof Error ? err.message : "บันทึกการตั้งค่าไม่สำเร็จ");
+    } finally {
+      setSavingSmtp(false);
+    }
+  }
+
+  async function handleTestEmail() {
+    setTestingEmail(true);
+    setTestResult(null);
+    setSmtpSaveError("");
+    setSmtpSaveSuccess("");
+
+    try {
+      const res = await api.system.testEmail(testRecipient || undefined);
+      setTestResult({ ok: true, message: res.message });
+    } catch (err: unknown) {
+      setTestResult({
+        ok: false,
+        message: err instanceof Error ? err.message : "ทดสอบส่งอีเมลล้มเหลว"
+      });
+    } finally {
+      setTestingEmail(false);
     }
   }
 
@@ -158,9 +279,18 @@ export default function SettingsPage() {
 
                   <p className="text-[11px] text-slate-500 dark:text-zinc-400 font-mono">{m.filename} ({m.file_size_mb} MB)</p>
 
-                  <div className="flex items-center gap-4 text-xs text-slate-600 dark:text-zinc-400 pt-1">
+                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-600 dark:text-zinc-400 pt-1">
                     {m.metrics?.accuracy && (
                       <span>Accuracy: <strong className="text-emerald-600 dark:text-emerald-400 font-mono">{(m.metrics.accuracy * 100).toFixed(2)}%</strong></span>
+                    )}
+                    {m.metrics?.f1_fight && (
+                      <span>F1-Score: <strong className="text-purple-600 dark:text-purple-400 font-mono">{(m.metrics.f1_fight * 100).toFixed(2)}%</strong></span>
+                    )}
+                    {m.metrics?.recall_fight && (
+                      <span>Recall: <strong className="text-amber-600 dark:text-amber-400 font-mono">{(m.metrics.recall_fight * 100).toFixed(2)}%</strong></span>
+                    )}
+                    {m.metrics?.precision_fight && (
+                      <span>Precision: <strong className="text-cyan-600 dark:text-cyan-400 font-mono">{(m.metrics.precision_fight * 100).toFixed(2)}%</strong></span>
                     )}
                     {m.metrics?.auc_roc && (
                       <span>AUC: <strong className="text-blue-600 dark:text-blue-400 font-mono">{m.metrics.auc_roc}</strong></span>
@@ -304,23 +434,237 @@ export default function SettingsPage() {
         </form>
       </div>
 
-      {/* SMTP Info Section */}
-      <div className="bg-white dark:bg-zinc-950 border border-slate-200/90 dark:border-zinc-800 rounded-2xl p-6 space-y-3 shadow-sm shadow-slate-200/50 dark:shadow-none">
-        <h2 className="text-sm font-bold text-slate-900 dark:text-white uppercase tracking-wider flex items-center gap-2 border-b border-slate-200 dark:border-zinc-800 pb-3">
-          <Mail className="w-4 h-4 text-red-500" />
-          <span>คำแนะนำการตั้งค่า Email Alert (SMTP Configuration Guide)</span>
-        </h2>
-        <p className="text-xs text-slate-600 dark:text-zinc-400 leading-relaxed">
-          การตั้งค่านี้ต้องแก้ไขในไฟล์ <code className="text-red-500 font-bold">backend/.env</code> ของ Backend โดยตรง:
-        </p>
+      {/* Email Alert Settings Section */}
+      <div className="bg-white dark:bg-zinc-950 border border-slate-200/90 dark:border-zinc-800 rounded-2xl p-6 space-y-6 shadow-sm shadow-slate-200/50 dark:shadow-none">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-200 dark:border-zinc-800 pb-4">
+          <div className="flex items-center gap-3">
+            <div className="w-9 h-9 rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800/40 flex items-center justify-center text-red-600 dark:text-red-400">
+              <Mail className="w-5 h-5" />
+            </div>
+            <div>
+              <h2 className="text-sm font-bold text-slate-900 dark:text-white uppercase tracking-wider flex items-center gap-2">
+                <span>ระบบแจ้งเตือนทางอีเมลอัตโนมัติ (Email Alert &amp; SMTP Settings)</span>
+              </h2>
+              <p className="text-xs text-slate-500 dark:text-zinc-400 mt-0.5">
+                ส่งภาพ Snapshot และรายละเอียดเหตุการณ์เมื่อ AI ตรวจพบการต่อสู้ บันทึกเข้าฐานข้อมูลทันทีโดยไม่ต้องแก้ไขโค้ด
+              </p>
+            </div>
+          </div>
 
-        <div className="bg-slate-900 dark:bg-black p-4 rounded-xl border border-slate-800 dark:border-zinc-800 font-mono text-xs text-slate-300 dark:text-zinc-300 space-y-1 overflow-x-auto">
-          <p className="text-slate-500 dark:text-zinc-500"># GMAIL SMTP CONFIGURATION</p>
-          <p><span className="text-blue-400">SMTP_HOST</span>=smtp.gmail.com</p>
-          <p><span className="text-blue-400">SMTP_PORT</span>=465</p>
-          <p><span className="text-blue-400">SMTP_USER</span>=your-email@gmail.com</p>
-          <p><span className="text-blue-400">SMTP_PASSWORD</span>=your-gmail-app-password</p>
-          <p><span className="text-blue-400">ALERT_EMAILS</span>=officer1@example.com,officer2@example.com</p>
+          <label className="flex items-center gap-2.5 cursor-pointer bg-slate-50 dark:bg-zinc-900 px-3.5 py-2 rounded-xl border border-slate-200 dark:border-zinc-800 text-xs font-medium">
+            <input
+              type="checkbox"
+              checked={smtpSettings.is_enabled}
+              onChange={(e) => setSmtpSettings(prev => ({ ...prev, is_enabled: e.target.checked }))}
+              className="accent-red-600 w-4 h-4 rounded"
+            />
+            <span className={smtpSettings.is_enabled ? "text-slate-900 dark:text-white font-semibold" : "text-slate-400"}>
+              {smtpSettings.is_enabled ? "เปิดใช้งานระบบแจ้งเตือน" : "ปิดการแจ้งเตือน"}
+            </span>
+          </label>
+        </div>
+
+        {smtpLoading ? (
+          <div className="py-8 text-center text-xs text-slate-400 font-mono animate-pulse">
+            กำลังโหลดข้อมูลการตั้งค่าระบบ...
+          </div>
+        ) : (
+          <form onSubmit={handleSaveSmtp} className="space-y-5">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <div className="sm:col-span-2">
+                <label className="block text-xs font-medium text-slate-700 dark:text-zinc-300 mb-1">
+                  SMTP Host (Server) *
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={smtpSettings.smtp_host}
+                  onChange={(e) => setSmtpSettings(prev => ({ ...prev, smtp_host: e.target.value }))}
+                  placeholder="smtp.gmail.com"
+                  className="w-full bg-slate-50 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 text-slate-900 dark:text-white rounded-xl px-3 py-2 text-xs font-mono focus:outline-none focus:border-red-500/50"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-slate-700 dark:text-zinc-300 mb-1">
+                  SMTP Port *
+                </label>
+                <select
+                  value={smtpSettings.smtp_port}
+                  onChange={(e) => setSmtpSettings(prev => ({ ...prev, smtp_port: Number(e.target.value) }))}
+                  className="w-full bg-slate-50 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 text-slate-900 dark:text-white rounded-xl px-3 py-2 text-xs font-mono focus:outline-none focus:border-red-500/50"
+                >
+                  <option value={465}>465 (SSL - แนะนำสำหรับ Gmail)</option>
+                  <option value={587}>587 (TLS / STARTTLS)</option>
+                  <option value={25}>25 (Standard Port)</option>
+                </select>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-xs font-medium text-slate-700 dark:text-zinc-300 mb-1">
+                  บัญชีผู้ส่ง (Username / Gmail) *
+                </label>
+                <div className="relative">
+                  <AtSign className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-2.5" />
+                  <input
+                    type="email"
+                    required
+                    value={smtpSettings.smtp_user}
+                    onChange={(e) => setSmtpSettings(prev => ({ ...prev, smtp_user: e.target.value }))}
+                    placeholder="your-email@gmail.com"
+                    className="w-full bg-slate-50 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 text-slate-900 dark:text-white rounded-xl pl-8 pr-3 py-2 text-xs focus:outline-none focus:border-red-500/50"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-slate-700 dark:text-zinc-300 mb-1 flex items-center justify-between">
+                  <span>รหัสผ่าน App Password *</span>
+                  {smtpSettings.has_password && (
+                    <span className="text-[10px] text-emerald-600 dark:text-emerald-400 font-medium flex items-center gap-1">
+                      <Check className="w-3 h-3" />
+                      <span>มีรหัสผ่านบันทึกอยู่</span>
+                    </span>
+                  )}
+                </label>
+                <div className="relative">
+                  <Key className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-2.5" />
+                  <input
+                    type={showPassword ? "text" : "password"}
+                    value={smtpSettings.smtp_password}
+                    onChange={(e) => setSmtpSettings(prev => ({ ...prev, smtp_password: e.target.value }))}
+                    placeholder={smtpSettings.has_password ? "•••••••••••••••• (กรอกใหม่หากต้องการเปลี่ยน)" : "รหัสผ่าน App Password 16 หลัก"}
+                    className="w-full bg-slate-50 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 text-slate-900 dark:text-white rounded-xl pl-8 pr-9 py-2 text-xs font-mono focus:outline-none focus:border-red-500/50"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword(p => !p)}
+                    className="absolute right-3 top-2.5 text-slate-400 hover:text-slate-600 dark:hover:text-zinc-300"
+                  >
+                    {showPassword ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-xs font-medium text-slate-700 dark:text-zinc-300 mb-1 flex items-center justify-between">
+                <span>รายชื่ออีเมลผู้รับการแจ้งเตือน (Alert Recipient Emails)</span>
+                <span className="text-[10px] text-slate-400 font-mono">คั่นด้วยเครื่องหมายจุลภาค (,)</span>
+              </label>
+              <textarea
+                rows={2}
+                value={smtpSettings.alert_emails}
+                onChange={(e) => setSmtpSettings(prev => ({ ...prev, alert_emails: e.target.value }))}
+                placeholder="officer1@company.com, security_room@cctv.com"
+                className="w-full bg-slate-50 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 text-slate-900 dark:text-white rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-red-500/50"
+              />
+            </div>
+
+            {/* Status Feedback Messages */}
+            {smtpSaveError && (
+              <div className="bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800/50 text-red-600 dark:text-red-400 px-3.5 py-2.5 rounded-xl text-xs flex items-center gap-2">
+                <AlertCircle className="w-4 h-4 shrink-0" />
+                <span>{smtpSaveError}</span>
+              </div>
+            )}
+
+            {smtpSaveSuccess && (
+              <div className="bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/50 text-emerald-600 dark:text-emerald-400 px-3.5 py-2.5 rounded-xl text-xs flex items-center gap-2">
+                <CheckCircle2 className="w-4 h-4 shrink-0" />
+                <span>{smtpSaveSuccess}</span>
+              </div>
+            )}
+
+            {testResult && (
+              <div className={`p-3.5 rounded-xl text-xs flex items-start gap-2 border ${
+                testResult.ok
+                  ? "bg-emerald-50 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-800/50 text-emerald-700 dark:text-emerald-300"
+                  : "bg-red-50 dark:bg-red-950/40 border-red-200 dark:border-red-800/50 text-red-700 dark:text-red-300"
+              }`}>
+                {testResult.ok ? (
+                  <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-500 mt-0.5" />
+                ) : (
+                  <AlertCircle className="w-4 h-4 shrink-0 text-red-500 mt-0.5" />
+                )}
+                <div>
+                  <div className="font-semibold">{testResult.ok ? "ทดสอบส่งอีเมลสำเร็จ" : "การทดสอบส่งอีเมลล้มเหลว"}</div>
+                  <div className="mt-0.5 leading-relaxed">{testResult.message}</div>
+                </div>
+              </div>
+            )}
+
+            {/* Action Buttons & Quick Test Bar */}
+            <div className="pt-2 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 border-t border-slate-100 dark:border-zinc-900">
+              <div className="flex items-center gap-2">
+                <input
+                  type="email"
+                  value={testRecipient}
+                  onChange={(e) => setTestRecipient(e.target.value)}
+                  placeholder="อีเมลสำหรับรับข้อความทดสอบ"
+                  className="bg-slate-50 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 text-slate-900 dark:text-white rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-red-500/50 w-64"
+                />
+                <button
+                  type="button"
+                  onClick={handleTestEmail}
+                  disabled={testingEmail || !smtpSettings.smtp_user || (!smtpSettings.smtp_password && !smtpSettings.has_password)}
+                  className="px-3.5 py-2 bg-slate-100 dark:bg-zinc-900 hover:bg-slate-200 dark:hover:bg-zinc-800 text-slate-800 dark:text-zinc-200 rounded-xl text-xs font-semibold transition-all border border-slate-200 dark:border-zinc-800 flex items-center gap-1.5 disabled:opacity-50"
+                  title="ทดสอบส่งอีเมลไปยังที่อยู่ที่ระบุทันที"
+                >
+                  {testingEmail ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <Send className="w-3.5 h-3.5" />
+                  )}
+                  <span>ทดสอบส่งอีเมล</span>
+                </button>
+              </div>
+
+              <button
+                type="submit"
+                disabled={savingSmtp}
+                className="px-6 py-2 bg-gradient-to-r from-red-600 to-red-700 hover:from-red-500 hover:to-red-600 text-white text-xs font-semibold rounded-xl transition-all shadow-md flex items-center justify-center gap-2 disabled:opacity-50"
+              >
+                {savingSmtp ? (
+                  <>
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    <span>กำลังบันทึก...</span>
+                  </>
+                ) : (
+                  <>
+                    <Check className="w-3.5 h-3.5" />
+                    <span>บันทึกการตั้งค่าระบบ</span>
+                  </>
+                )}
+              </button>
+            </div>
+          </form>
+        )}
+
+        {/* Gmail Setup Instructions Accordion */}
+        <div className="bg-slate-50 dark:bg-zinc-900/60 p-4 rounded-xl border border-slate-200/60 dark:border-zinc-800 text-xs text-slate-600 dark:text-zinc-400 space-y-2">
+          <div className="font-semibold text-slate-800 dark:text-zinc-200 flex items-center gap-2">
+            <ShieldCheck className="w-4 h-4 text-emerald-500" />
+            <span>คำแนะนำ: วิธีรับ App Password สำหรับ Gmail ใน 3 ขั้นตอน</span>
+          </div>
+          <ol className="list-decimal list-inside space-y-1 text-[11px] leading-relaxed text-slate-500 dark:text-zinc-400">
+            <li>เปิดใช้งานระบบยืนยันตัวตน 2 ขั้นตอน (2-Step Verification) ในบัญชี Google Account</li>
+            <li>
+              เข้าสู่หน้าสร้างรหัสผ่านแอป:{" "}
+              <a
+                href="https://myaccount.google.com/apppasswords"
+                target="_blank"
+                rel="noreferrer"
+                className="text-red-600 dark:text-red-400 hover:underline inline-flex items-center gap-1 font-mono"
+              >
+                <span>myaccount.google.com/apppasswords</span>
+                <ExternalLink className="w-3 h-3" />
+              </a>
+            </li>
+            <li>ตั้งชื่อแอป เช่น &quot;CCTV Alert&quot; แล้วนำรหัสผ่าน 16 ตัวอักษรที่ระบบสร้างให้ มาวางในช่อง &quot;รหัสผ่าน App Password&quot; ด้านบน</li>
+          </ol>
         </div>
       </div>
     </div>

@@ -154,4 +154,19 @@ export const api = {
       });
     },
   },
+
+  // ─── System Settings ──────────────────────────────
+  system: {
+    getSettings: () => request<import("@/types").SystemSettings>("/api/system/settings"),
+    updateSettings: (data: Partial<import("@/types").SystemSettings> & { smtp_password?: string }) =>
+      request<{ ok: boolean; message: string; settings: import("@/types").SystemSettings }>("/api/system/settings", {
+        method: "PUT",
+        body: JSON.stringify(data),
+      }),
+    testEmail: (recipient?: string) =>
+      request<{ ok: boolean; message: string }>("/api/system/test-email", {
+        method: "POST",
+        body: JSON.stringify({ recipient }),
+      }),
+  },
 };

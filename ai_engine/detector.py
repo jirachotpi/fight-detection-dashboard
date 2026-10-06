@@ -27,14 +27,7 @@ logger = logging.getLogger(__name__)
 SEQUENCE_LENGTH = int(os.getenv("SEQUENCE_LENGTH", 64))
 NUM_FEATURES = int(os.getenv("NUM_FEATURES", 9))
 
-import tensorflow as tf
-# Configure TensorFlow to use CPU for BiGRU inference (instant, <1ms)
-# to avoid 30-minute PTX JIT compilation on NVIDIA Blackwell (RTX 50-series).
-# PyTorch YOLO Pose runs natively with full CUDA acceleration on the GPU.
-try:
-    tf.config.set_visible_devices([], 'GPU')
-except Exception:
-    pass
+# TensorFlow is lazily imported only if a legacy .keras / .h5 model is loaded
 
 import torch
 import torch.nn as nn
@@ -45,11 +38,11 @@ class ExactBiGRU(nn.Module):
         super().__init__()
         self.gru1_fwd = nn.GRUCell(input_dim, hidden_dim)
         self.gru1_bwd = nn.GRUCell(input_dim, hidden_dim)
-        self.bn1 = nn.BatchNorm1d(hidden_dim * 2)
+        self.bn1 = nn.BatchNorm1d(hidden_dim * 2, eps=1e-3)
         
         self.gru2_fwd = nn.GRUCell(hidden_dim * 2, hidden_dim)
         self.gru2_bwd = nn.GRUCell(hidden_dim * 2, hidden_dim)
-        self.bn2 = nn.BatchNorm1d(hidden_dim * 2)
+        self.bn2 = nn.BatchNorm1d(hidden_dim * 2, eps=1e-3)
         
         self.fc1 = nn.Linear(hidden_dim * 2, 32)
         self.relu = nn.ReLU()
@@ -142,6 +135,8 @@ class FightDetectionEngine:
 
         self.track_history: dict[int, deque] = {}
         self.kp_history: dict[int, deque] = {}
+        self.prob_history: dict[str, deque] = {}  # pair_key -> deque for Moving Average Temporal Smoothing
+        self.smoothing_window: int = int(os.getenv("SMOOTHING_WINDOW", "7"))
         self.fight_cooldown: dict[str, int] = {}  # pair → frames remaining debounce
         self._last_results = None
 
@@ -250,6 +245,15 @@ class FightDetectionEngine:
             if tid in self.kp_history:
                 del self.kp_history[tid]
 
+        for pkey in list(self.prob_history.keys()):
+            p_parts = pkey.split("-")
+            if len(p_parts) == 2:
+                try:
+                    if int(p_parts[0]) not in current_ids or int(p_parts[1]) not in current_ids:
+                        del self.prob_history[pkey]
+                except ValueError:
+                    pass
+
         # ลด cooldown
         for key in list(self.fight_cooldown.keys()):
             self.fight_cooldown[key] -= 1
@@ -307,7 +311,14 @@ class FightDetectionEngine:
                 with torch.inference_mode():
                     probs = self.fight_model(batch_tensor).cpu().numpy().flatten()
                 for idx, (id1, id2, pair_key) in enumerate(candidate_pairs):
-                    prob = float(probs[idx])
+                    raw_prob = float(probs[idx])
+                    if self.smoothing_window > 1:
+                        if pair_key not in self.prob_history:
+                            self.prob_history[pair_key] = deque(maxlen=self.smoothing_window)
+                        self.prob_history[pair_key].append(raw_prob)
+                        prob = float(np.mean(self.prob_history[pair_key]))
+                    else:
+                        prob = raw_prob
                     if prob > self.conf_threshold:
                         fight_events.append({
                             "track_ids": [id1, id2],
@@ -321,7 +332,14 @@ class FightDetectionEngine:
                     logits = self.fight_model(batch_tensor)
                     probs = F.softmax(logits, dim=-1)[:, 1].cpu().numpy()
                 for idx, (id1, id2, pair_key) in enumerate(candidate_pairs):
-                    prob = float(probs[idx])
+                    raw_prob = float(probs[idx])
+                    if self.smoothing_window > 1:
+                        if pair_key not in self.prob_history:
+                            self.prob_history[pair_key] = deque(maxlen=self.smoothing_window)
+                        self.prob_history[pair_key].append(raw_prob)
+                        prob = float(np.mean(self.prob_history[pair_key]))
+                    else:
+                        prob = raw_prob
                     if prob > self.conf_threshold:
                         fight_events.append({
                             "track_ids": [id1, id2],
@@ -336,7 +354,14 @@ class FightDetectionEngine:
                 except Exception:
                     batch_preds = self.fight_model.predict(batch_in, verbose=0)
                 for idx, (id1, id2, pair_key) in enumerate(candidate_pairs):
-                    prob = float(batch_preds[idx][0])
+                    raw_prob = float(batch_preds[idx][0])
+                    if self.smoothing_window > 1:
+                        if pair_key not in self.prob_history:
+                            self.prob_history[pair_key] = deque(maxlen=self.smoothing_window)
+                        self.prob_history[pair_key].append(raw_prob)
+                        prob = float(np.mean(self.prob_history[pair_key]))
+                    else:
+                        prob = raw_prob
                     if prob > self.conf_threshold:
                         fight_events.append({
                             "track_ids": [id1, id2],

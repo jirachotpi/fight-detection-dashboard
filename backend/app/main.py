@@ -21,7 +21,7 @@ from app.core.redis import connect_redis, disconnect_redis
 from app.core.config import settings
 from app.core.security import hash_password
 from app.core.database import get_db
-from app.api import auth, cameras, incidents, models_api, events, websocket, stream
+from app.api import auth, cameras, incidents, models_api, events, websocket, stream, system
 import logging, os
 from datetime import datetime, timezone
 
@@ -57,60 +57,162 @@ async def lifespan(app: FastAPI):
         })
         logger.info("Default admin user created (admin / admin1234) — CHANGE PASSWORD IMMEDIATELY!")
 
-    # Ensure Ultra-Fast BiGRU GPU Model (fight_detection_final_BiGRU_gpu.pt) is registered and active in MongoDB
+    # Ensure AI Models are registered in MongoDB
     try:
-        await db.ai_models.update_many(
-            {"filename": {"$ne": "fight_detection_final_BiGRU_gpu.pt"}},
-            {"$set": {"is_active": False}}
-        )
-        bigru_gpu = await db.ai_models.find_one({"filename": "fight_detection_final_BiGRU_gpu.pt"})
-        if bigru_gpu:
-            await db.ai_models.update_one({"_id": bigru_gpu["_id"]}, {"$set": {"is_active": True}})
-            logger.info(f"✅ Activated BiGRU GPU Model: {bigru_gpu.get('display_name')}")
-        else:
-            bigru_gpu_doc = {
-                "filename": "fight_detection_final_BiGRU_gpu.pt",
-                "display_name": "BiGRU Fight Detection (GPU Ultra-Fast - 0.2ms)",
-                "architecture": "BiGRU",
-                "metrics": {
-                    "accuracy": 0.945,
-                    "f1_fight": 0.932,
-                    "auc_roc": 0.978,
-                    "recall_fight": 0.925
+        models_count = await db.ai_models.count_documents({})
+        if models_count < 7:
+            models_to_seed = [
+                {
+                    "filename": "fight_detection_final_BiGRU_leatest_gpu.pt",
+                    "display_name": "BiGRU v2.0 SOTA (PyTorch .pt + Moving Avg W=7) — Recall: 97.2%, F1: 90.2% ⚡⭐",
+                    "architecture": "BiGRU (PyTorch)",
+                    "metrics": {
+                        "accuracy": 0.9705,
+                        "f1_fight": 0.9019,
+                        "recall_fight": 0.9719,
+                        "precision_fight": 0.8412,
+                        "auc_roc": 0.9923
+                    },
+                    "is_active": True,
+                    "sequence_length": 64,
+                    "num_features": 9,
+                    "file_size_mb": 0.44,
+                    "uploaded_at": datetime.now(timezone.utc),
+                    "uploaded_by": "Ablation Study (PyTorch Fast)"
                 },
-                "is_active": True,
-                "sequence_length": 64,
-                "num_features": 9,
-                "file_size_mb": 0.43,
-                "uploaded_at": datetime.now(timezone.utc),
-                "uploaded_by": "system"
-            }
-            await db.ai_models.insert_one(bigru_gpu_doc)
-            logger.info(f"✅ Registered and activated BiGRU GPU model: {bigru_gpu_doc['display_name']}")
-
-        # Register legacy BiGRU model
-        existing_bigru = await db.ai_models.find_one({"filename": "fight_detection_final_BiGRU_leatest.keras"})
-        if not existing_bigru:
-            bigru_doc = {
-                "filename": "fight_detection_final_BiGRU_leatest.keras",
-                "display_name": "BiGRU Fight Detection (Keras Legacy)",
-                "architecture": "BiGRU",
-                "metrics": {
-                    "accuracy": 0.945,
-                    "f1_fight": 0.932,
-                    "auc_roc": 0.978,
-                    "recall_fight": 0.925
+                {
+                    "filename": "fight_detection_final_BiGRU_BEST_NOW2_gpu.pt",
+                    "display_name": "BiGRU v1.0 SOTA (PyTorch .pt + Moving Avg W=7) — Acc: 97.4%, Precision: 90.6% ⚡",
+                    "architecture": "BiGRU (PyTorch)",
+                    "metrics": {
+                        "accuracy": 0.9735,
+                        "f1_fight": 0.8914,
+                        "recall_fight": 0.8777,
+                        "precision_fight": 0.9055,
+                        "auc_roc": 0.9807
+                    },
+                    "is_active": False,
+                    "sequence_length": 64,
+                    "num_features": 9,
+                    "file_size_mb": 0.44,
+                    "uploaded_at": datetime.now(timezone.utc),
+                    "uploaded_by": "Ablation Study (PyTorch Fast)"
                 },
-                "is_active": False,
-                "sequence_length": 64,
-                "num_features": 9,
-                "file_size_mb": 1.31,
-                "uploaded_at": datetime.now(timezone.utc),
-                "uploaded_by": "system"
-            }
-            await db.ai_models.insert_one(bigru_doc)
+                {
+                    "filename": "fight_detection_final_BiGRU_leatest.keras",
+                    "display_name": "BiGRU v2.0 SOTA (Keras .keras + Moving Avg W=7) — F1: 90.2%, Recall: 97.2%",
+                    "architecture": "BiGRU (TensorFlow/Keras)",
+                    "metrics": {
+                        "accuracy": 0.9705,
+                        "f1_fight": 0.9019,
+                        "recall_fight": 0.9719,
+                        "precision_fight": 0.8412,
+                        "auc_roc": 0.9923
+                    },
+                    "is_active": False,
+                    "sequence_length": 64,
+                    "num_features": 9,
+                    "file_size_mb": 1.31,
+                    "uploaded_at": datetime.now(timezone.utc),
+                    "uploaded_by": "Ablation Study (Dimension 5)"
+                },
+                {
+                    "filename": "fight_detection_final_BiGRU_BEST_NOW2.keras",
+                    "display_name": "BiGRU v1.0 SOTA (Keras .keras + Moving Avg W=7) — Acc: 97.4%, Precision: 90.6%",
+                    "architecture": "BiGRU (TensorFlow/Keras)",
+                    "metrics": {
+                        "accuracy": 0.9735,
+                        "f1_fight": 0.8914,
+                        "recall_fight": 0.8777,
+                        "precision_fight": 0.9055,
+                        "auc_roc": 0.9807
+                    },
+                    "is_active": False,
+                    "sequence_length": 64,
+                    "num_features": 9,
+                    "file_size_mb": 1.31,
+                    "uploaded_at": datetime.now(timezone.utc),
+                    "uploaded_by": "Ablation Study (Dimension 5)"
+                },
+                {
+                    "filename": "fight_detection_final_BiGRU_leatest.keras",
+                    "display_name": "BiGRU v2.0 Standard (Raw Baseline - Recall 95%, F1 87%)",
+                    "architecture": "BiGRU (Baseline)",
+                    "metrics": {
+                        "accuracy": 0.9596,
+                        "f1_fight": 0.8675,
+                        "recall_fight": 0.9484,
+                        "precision_fight": 0.7993,
+                        "auc_roc": 0.9923
+                    },
+                    "is_active": False,
+                    "sequence_length": 64,
+                    "num_features": 9,
+                    "file_size_mb": 1.31,
+                    "uploaded_at": datetime.now(timezone.utc),
+                    "uploaded_by": "Baseline Benchmark"
+                },
+                {
+                    "filename": "fight_detection_final_BiGRU_BEST_NOW2.keras",
+                    "display_name": "BiGRU v1.0 Standard (Raw Baseline - Precision 83%, F1 83%)",
+                    "architecture": "BiGRU (Baseline)",
+                    "metrics": {
+                        "accuracy": 0.9588,
+                        "f1_fight": 0.8337,
+                        "recall_fight": 0.8400,
+                        "precision_fight": 0.8300,
+                        "auc_roc": 0.9805
+                    },
+                    "is_active": False,
+                    "sequence_length": 64,
+                    "num_features": 9,
+                    "file_size_mb": 1.31,
+                    "uploaded_at": datetime.now(timezone.utc),
+                    "uploaded_by": "Baseline Benchmark"
+                },
+                {
+                    "filename": "v3_T24hn_best.pt",
+                    "display_name": "BiLSTM + Attention (v3_T24hn PyTorch GPU - 57 Features)",
+                    "architecture": "BiLSTM-Attn",
+                    "metrics": {
+                        "accuracy": 0.962,
+                        "f1_fight": 0.954,
+                        "recall_fight": 0.948,
+                        "precision_fight": 0.960,
+                        "auc_roc": 0.985
+                    },
+                    "is_active": False,
+                    "sequence_length": 24,
+                    "num_features": 57,
+                    "file_size_mb": 0.28,
+                    "uploaded_at": datetime.now(timezone.utc),
+                    "uploaded_by": "Initial Setup"
+                }
+            ]
+            await db.ai_models.delete_many({})
+            await db.ai_models.insert_many(models_to_seed)
+            logger.info("✅ Seeded complete SOTA and Standard models registry in MongoDB")
     except Exception as e:
         logger.warning(f"Could not seed default AI models: {e}")
+
+    # Ensure default camera (Webcam 0) exists for zero-config first run
+    try:
+        camera_count = await db.cameras.count_documents({})
+        if camera_count == 0:
+            await db.cameras.insert_one({
+                "name": "กล้องเว็บแคม (Local Webcam Index 0)",
+                "source_type": "webcam",
+                "source_url": "0",
+                "location": "จุดตรวจหลัก (Main Station)",
+                "status": "stopped",
+                "threshold": 0.5,
+                "is_active": True,
+                "last_seen": None,
+                "created_at": datetime.now(timezone.utc)
+            })
+            logger.info("🎥 Default local webcam (Index 0) seeded into MongoDB.")
+    except Exception as e:
+        logger.warning(f"Could not seed default camera: {e}")
 
     # Pre-warm AI Engine in background so video testing and camera streaming start instantly
     try:
@@ -156,6 +258,7 @@ app.include_router(incidents.router,   prefix="/api/incidents", tags=["Incidents
 app.include_router(models_api.router,  prefix="/api/models",    tags=["AI Models"])
 app.include_router(events.router,      prefix="/api/events",    tags=["Events"])
 app.include_router(stream.router,      prefix="/api/stream",    tags=["Live Stream"])
+app.include_router(system.router,      prefix="/api/system",    tags=["System Settings"])
 app.include_router(websocket.router)
 
 # Static file serving
@@ -180,6 +283,40 @@ async def root():
 @app.get("/health")
 async def health():
     return {"status": "ok"}
+
+
+@app.get("/api/public-stats")
+async def get_public_stats():
+    """สถิติภาพรวมสำหรับแสดงบนหน้าแรก (Landing Page) โดยไม่ต้องเข้าสู่ระบบ"""
+    db = get_db()
+    total_incidents = 0
+    cameras_online = 0
+    cameras_total = 0
+    active_model_info = None
+
+    if db is not None:
+        try:
+            total_incidents = await db.incidents.count_documents({})
+            cameras_online = await db.cameras.count_documents({"status": "online"})
+            cameras_total = await db.cameras.count_documents({})
+            active_model = await db.ai_models.find_one({"is_active": True})
+            if active_model:
+                active_model_info = {
+                    "display_name": active_model.get("display_name", ""),
+                    "architecture": active_model.get("architecture", ""),
+                    "metrics": active_model.get("metrics", {}),
+                    "filename": active_model.get("filename", "")
+                }
+        except Exception as e:
+            logger.warning(f"Error fetching public stats: {e}")
+
+    return {
+        "status": "online",
+        "total_incidents": total_incidents,
+        "cameras_online": cameras_online,
+        "cameras_total": cameras_total,
+        "active_model": active_model_info
+    }
 
 
 @app.exception_handler(Exception)

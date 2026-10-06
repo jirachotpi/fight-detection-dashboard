@@ -59,10 +59,10 @@ def get_engine(model_path: str = None, threshold: float = 0.5):
             if hasattr(engine, "fight_model") and engine.fight_model is not None:
                 if getattr(engine, "is_bigru_gpu", False):
                     with torch.inference_mode():
-                        engine.fight_model(torch.zeros((1, 64, 9), dtype=torch.float32, device="cuda"))
+                        engine.fight_model(torch.zeros((1, 64, 9), dtype=torch.float32, device=engine.device))
                 elif getattr(engine, "is_pytorch", False):
                     with torch.inference_mode():
-                        engine.fight_model(torch.zeros((1, 24, 57), dtype=torch.float32, device="cuda"))
+                        engine.fight_model(torch.zeros((1, 24, 57), dtype=torch.float32, device=engine.device))
                 else:
                     engine.fight_model(np.zeros((1, 64, 9), dtype=np.float32), training=False)
         except Exception as e:
@@ -83,7 +83,7 @@ from collections import deque
 import asyncio
 
 
-async def _record_stream_incident(fight_events: list[dict], annotated_frame: np.ndarray, video_name: str):
+async def _record_stream_incident(fight_events: list[dict], annotated_frame: np.ndarray, video_name: str, camera_info: dict = None):
     """บันทึกภาพ Snapshot และ Incident ลง MongoDB พร้อมกระจายแจ้งเตือน Real-Time ผ่าน WebSocket"""
     try:
         from app.core.database import get_db
@@ -109,10 +109,14 @@ async def _record_stream_incident(fight_events: list[dict], annotated_frame: np.
 
         # 2. บันทึกข้อมูลเหตุการณ์ลง MongoDB
         now_iso = datetime.now(timezone.utc)
+        cam_id = camera_info.get("camera_id") if camera_info else None
+        cam_name = camera_info.get("camera_name") if camera_info else f"วิดีโอทดสอบ ({video_name[:25]})"
+        loc = camera_info.get("location") if (camera_info and camera_info.get("location")) else "เครื่องเล่นทดสอบวิดีโอสด"
+
         incident_doc = {
-            "camera_id": None,
-            "camera_name": f"วิดีโอทดสอบ ({video_name[:25]})",
-            "location": "เครื่องเล่นทดสอบวิดีโอสด",
+            "camera_id": cam_id,
+            "camera_name": cam_name,
+            "location": loc,
             "confidence": round(float(max_conf), 4),
             "track_ids": all_tracks,
             "thumbnail_path": f"thumbnails/{snapshot_filename}",
@@ -216,7 +220,8 @@ async def generate_video_stream(
     threshold: float = 0.5,
     cancel_event: asyncio.Event = None,
     session_id: str = None,
-    start_sec: float = 0.0
+    start_sec: float = 0.0,
+    camera_info: dict = None
 ):
     is_yolo_only = (model_path == "yolo_only" or model_path == "none")
     if is_yolo_only:
@@ -227,12 +232,21 @@ async def generate_video_stream(
     engine = get_engine(model_path, threshold)
     engine.reset_state()
 
-    cap = cv2.VideoCapture(video_path)
+    is_live = str(video_path).startswith(("rtsp://", "http://", "https://")) or str(video_path).isdigit()
+    if str(video_path).isdigit():
+        cap = cv2.VideoCapture(int(video_path))
+    else:
+        if str(video_path).startswith("rtsp://"):
+            os.environ["OPENCV_FFMPEG_CAPTURE_OPTIONS"] = "rtsp_transport;tcp"
+            cap = cv2.VideoCapture(video_path, cv2.CAP_FFMPEG)
+        else:
+            cap = cv2.VideoCapture(video_path)
+
     if not cap.isOpened():
         logger.error(f"Cannot open video for stream: {video_path}")
         return
 
-    video_basename = os.path.basename(video_path)
+    video_basename = os.path.basename(video_path) if not is_live else f"live_camera_{session_id or 'feed'}"
 
     # อ่าน FPS ดั้งเดิมของไฟล์วิดีโอ (ถ้าค่าเพี้ยน กำหนดเป็นมาตรฐาน 30 FPS)
     raw_fps = cap.get(cv2.CAP_PROP_FPS)
@@ -241,34 +255,35 @@ async def generate_video_stream(
     else:
         video_fps = float(raw_fps)
 
-    # คำนวณตำแหน่ง Frame ที่ต้องเล่นต่ออย่างแม่นยำ 100% (Zero-skip Frame-accurate seeking)
-    total_frames = int(cap.get(cv2.CAP_PROP_FRAME_COUNT) or 999999)
-    target_frame = 0
-    if start_sec > 0.0:
-        target_frame = int(start_sec * video_fps)
-    elif video_basename in _stream_last_frame_pos:
-        target_frame = _stream_last_frame_pos[video_basename]
+    # คำนวณตำแหน่ง Frame ที่ต้องเล่นต่ออย่างแม่นยำ 100% (เฉพาะไฟล์วิดีโอบันทึก ไม่ข้ามสำหรับกล้องสด)
+    if not is_live:
+        total_frames = int(cap.get(cv2.CAP_PROP_FRAME_COUNT) or 999999)
+        target_frame = 0
+        if start_sec > 0.0:
+            target_frame = int(start_sec * video_fps)
+        elif video_basename in _stream_last_frame_pos:
+            target_frame = _stream_last_frame_pos[video_basename]
 
-    if target_frame > 0:
-        target_frame = min(target_frame, total_frames - 1)
-        # 1. ข้ามไปยัง Keyframe ก่อนหน้าจุดเป้าหมาย
-        cap.set(cv2.CAP_PROP_POS_FRAMES, target_frame)
-        actual_pos = int(cap.get(cv2.CAP_PROP_POS_FRAMES))
-
-        # 2. ป้องกันปัญหา Keyframe Snap ข้ามตอน: ถ้ากระโดดเลย target ให้ถอยกลับมาแล้วอ่านไล่ไปถึงเป้าหมายพอดี
-        if actual_pos > target_frame:
-            safe_rewind = max(0, target_frame - 60)
-            cap.set(cv2.CAP_PROP_POS_FRAMES, safe_rewind)
+        if target_frame > 0:
+            target_frame = min(target_frame, total_frames - 1)
+            # 1. ข้ามไปยัง Keyframe ก่อนหน้าจุดเป้าหมาย
+            cap.set(cv2.CAP_PROP_POS_FRAMES, target_frame)
             actual_pos = int(cap.get(cv2.CAP_PROP_POS_FRAMES))
-            while actual_pos < target_frame:
-                cap.grab()
-                actual_pos += 1
-        elif actual_pos < target_frame:
-            while actual_pos < target_frame:
-                cap.grab()
-                actual_pos += 1
 
-        logger.info(f"⏩ Resumed at EXACT Frame {target_frame}/{total_frames} ({target_frame / video_fps:.2f}s) for {video_basename}")
+            # 2. ป้องกันปัญหา Keyframe Snap ข้ามตอน: ถ้ากระโดดเลย target ให้ถอยกลับมาแล้วอ่านไล่ไปถึงเป้าหมายพอดี
+            if actual_pos > target_frame:
+                safe_rewind = max(0, target_frame - 60)
+                cap.set(cv2.CAP_PROP_POS_FRAMES, safe_rewind)
+                actual_pos = int(cap.get(cv2.CAP_PROP_POS_FRAMES))
+                while actual_pos < target_frame:
+                    cap.grab()
+                    actual_pos += 1
+            elif actual_pos < target_frame:
+                while actual_pos < target_frame:
+                    cap.grab()
+                    actual_pos += 1
+
+            logger.info(f"⏩ Resumed at EXACT Frame {target_frame}/{total_frames} ({target_frame / video_fps:.2f}s) for {video_basename}")
 
     frame_delay = 1.0 / video_fps
     last_incident_capture_time = 0.0
@@ -302,7 +317,7 @@ async def generate_video_stream(
                 max_conf = max(e.get("confidence", 0.0) for e in fight_events)
                 if max_conf >= threshold:
                     last_incident_capture_time = t0
-                    asyncio.create_task(_record_stream_incident(fight_events, annotated.copy(), video_basename))
+                    asyncio.create_task(_record_stream_incident(fight_events, annotated.copy(), video_basename, camera_info))
 
             yield (b"--frame\r\n"
                    b"Content-Type: image/jpeg\r\n\r\n" + frame_bytes + b"\r\n")
@@ -327,18 +342,40 @@ async def stream_video(
     start_sec: float = Query(0.0)
 ):
     clean_path = video_path.strip().replace("\\", "/")
-    filename = os.path.basename(clean_path)
     
-    # Always resolve target file securely inside UPLOADS_DIR
-    resolved_path = os.path.abspath(os.path.join(settings.UPLOADS_DIR, filename))
-    uploads_dir = os.path.abspath(settings.UPLOADS_DIR)
-
-    # C-02 Security Fix: ป้องกัน Path Traversal — ตรวจสอบว่า path อยู่ภายใน UPLOADS_DIR เท่านั้น
-    if not resolved_path.startswith(uploads_dir + os.sep) and resolved_path != uploads_dir:
-        raise HTTPException(status_code=403, detail="Access denied: path outside allowed directory")
-    if not os.path.exists(resolved_path):
-        logger.error(f"Stream video not found: {resolved_path} (from video_path: {video_path})")
-        raise HTTPException(status_code=404, detail="Video file not found")
+    # 1. Direct Live Stream (RTSP, HTTP/HTTPS, or local webcam index)
+    if clean_path.startswith(("rtsp://", "http://", "https://")) or clean_path.isdigit():
+        resolved_path = clean_path
+    else:
+        # 2. Check if video_path is a registered Camera ID or Camera Name
+        from app.core.database import get_db
+        from bson import ObjectId
+        db = get_db()
+        cam = None
+        if ObjectId.is_valid(clean_path):
+            cam = await db.cameras.find_one({"_id": ObjectId(clean_path)})
+        if not cam:
+            cam = await db.cameras.find_one({"name": clean_path})
+            
+        cam_info = None
+        if cam and cam.get("source_url"):
+            resolved_path = cam["source_url"]
+            cam_info = {
+                "camera_id": str(cam["_id"]),
+                "camera_name": cam.get("name", "กล้องวงจรปิด"),
+                "location": cam.get("location", "")
+            }
+        else:
+            # 3. Local uploaded video file inside UPLOADS_DIR
+            filename = os.path.basename(clean_path)
+            candidate = os.path.abspath(os.path.join(settings.UPLOADS_DIR, filename))
+            uploads_dir = os.path.abspath(settings.UPLOADS_DIR)
+            if not candidate.startswith(uploads_dir + os.sep) and candidate != uploads_dir:
+                raise HTTPException(status_code=403, detail="Access denied: path outside allowed directory")
+            if not os.path.exists(candidate):
+                logger.error(f"Stream video not found: {candidate} (from video_path: {video_path})")
+                raise HTTPException(status_code=404, detail="Video file not found")
+            resolved_path = candidate
 
     model_path = None
     if model_id == "yolo_only" or model_id == "none":
@@ -368,7 +405,7 @@ async def stream_video(
     _active_stream_cancellations[session_id] = cancel_event
 
     return StreamingResponse(
-        generate_video_stream(request, resolved_path, model_path, threshold, cancel_event, session_id, start_sec),
+        generate_video_stream(request, resolved_path, model_path, threshold, cancel_event, session_id, start_sec, cam_info),
         media_type="multipart/x-mixed-replace; boundary=frame"
     )
 

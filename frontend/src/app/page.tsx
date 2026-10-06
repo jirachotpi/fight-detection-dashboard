@@ -29,6 +29,23 @@ export default function WelcomePage() {
   const router = useRouter();
   const [isLoggedIn, setIsLoggedIn] = useState(false);
   const [userRole, setUserRole] = useState("");
+  const [stats, setStats] = useState<{
+    status: string;
+    total_incidents: number;
+    cameras_online: number;
+    cameras_total: number;
+    active_model: {
+      display_name: string;
+      architecture: string;
+      metrics: {
+        accuracy?: number;
+        auc_roc?: number;
+        recall_fight?: number;
+        f1_fight?: number;
+      };
+      filename: string;
+    } | null;
+  } | null>(null);
 
   const { theme, toggleTheme } = useTheme();
 
@@ -43,6 +60,14 @@ export default function WelcomePage() {
         } catch {}
       }
     }
+
+    const apiUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
+    fetch(`${apiUrl}/api/public-stats`)
+      .then(res => res.ok ? res.json() : null)
+      .then(data => {
+        if (data) setStats(data);
+      })
+      .catch(() => {});
   }, []);
 
   return (
@@ -129,11 +154,19 @@ export default function WelcomePage() {
             {/* Quick Metrics */}
             <div className="grid grid-cols-3 gap-4 pt-2">
               <div className="bg-white dark:bg-zinc-950 border border-slate-200/90 dark:border-zinc-800 rounded-2xl p-4 text-center shadow-sm shadow-slate-200/50 dark:shadow-none">
-                <div className="text-2xl font-bold font-mono text-red-600 dark:text-red-400">94.5%</div>
+                <div className="text-2xl font-bold font-mono text-red-600 dark:text-red-400">
+                  {stats?.active_model?.metrics?.accuracy
+                    ? `${(stats.active_model.metrics.accuracy * 100).toFixed(1)}%`
+                    : "97.1%"}
+                </div>
                 <div className="text-[11px] font-mono text-slate-500 dark:text-zinc-400 mt-1 uppercase">Model Accuracy</div>
               </div>
               <div className="bg-white dark:bg-zinc-950 border border-slate-200/90 dark:border-zinc-800 rounded-2xl p-4 text-center shadow-sm shadow-slate-200/50 dark:shadow-none">
-                <div className="text-2xl font-bold font-mono text-emerald-600 dark:text-emerald-400">0.978</div>
+                <div className="text-2xl font-bold font-mono text-emerald-600 dark:text-emerald-400">
+                  {stats?.active_model?.metrics?.auc_roc
+                    ? stats.active_model.metrics.auc_roc.toFixed(4)
+                    : "0.9923"}
+                </div>
                 <div className="text-[11px] font-mono text-slate-500 dark:text-zinc-400 mt-1 uppercase">AUC-ROC Score</div>
               </div>
               <div className="bg-white dark:bg-zinc-950 border border-slate-200/90 dark:border-zinc-800 rounded-2xl p-4 text-center shadow-sm shadow-slate-200/50 dark:shadow-none">
@@ -179,23 +212,31 @@ export default function WelcomePage() {
               <div className="space-y-3">
                 <div className="bg-slate-50 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 rounded-2xl p-4 flex items-center justify-between shadow-sm">
                   <div className="flex items-center gap-3">
-                    <div className="w-10 h-10 rounded-xl bg-white dark:bg-zinc-950 border border-red-500/30 text-red-500 dark:text-red-400 flex items-center justify-center">
+                    <div className="w-10 h-10 rounded-xl bg-white dark:bg-zinc-950 border border-red-500/30 text-red-500 dark:text-red-400 flex items-center justify-center shrink-0">
                       <Cpu className="w-5 h-5" />
                     </div>
-                    <div>
-                      <div className="text-xs font-bold text-slate-800 dark:text-white">AI Neural Engine</div>
-                      <div className="text-[10px] font-mono text-slate-500 dark:text-zinc-400">BiGRU Fight Detection Engine (Active)</div>
+                    <div className="min-w-0">
+                      <div className="text-xs font-bold text-slate-800 dark:text-white truncate">AI Neural Engine (Active)</div>
+                      <div className="text-[10px] font-mono text-slate-500 dark:text-zinc-400 truncate max-w-[200px]" title={stats?.active_model?.display_name}>
+                        {stats?.active_model?.display_name || "BiGRU v2.0 PyTorch SOTA + Moving Avg"}
+                      </div>
                     </div>
                   </div>
-                  <div className="text-right">
-                    <div className="text-xs font-mono font-bold text-emerald-600 dark:text-emerald-400">0.2 ms / pair</div>
-                    <div className="text-[10px] font-mono text-slate-500 dark:text-zinc-400">64 Frames Window</div>
+                  <div className="text-right shrink-0">
+                    <div className="text-xs font-mono font-bold text-emerald-600 dark:text-emerald-400">
+                      {stats?.active_model?.metrics?.recall_fight 
+                        ? `Recall ${(stats.active_model.metrics.recall_fight * 100).toFixed(1)}%` 
+                        : "0.2 ms / pair"}
+                    </div>
+                    <div className="text-[10px] font-mono text-slate-500 dark:text-zinc-400">
+                      {stats?.active_model?.architecture || "PyTorch Engine"}
+                    </div>
                   </div>
                 </div>
 
                 <div className="bg-slate-50 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 rounded-2xl p-4 flex items-center justify-between shadow-sm">
                   <div className="flex items-center gap-3">
-                    <div className="w-10 h-10 rounded-xl bg-white dark:bg-zinc-950 border border-emerald-500/30 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
+                    <div className="w-10 h-10 rounded-xl bg-white dark:bg-zinc-950 border border-emerald-500/30 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
                       <Tv className="w-5 h-5" />
                     </div>
                     <div>
@@ -203,7 +244,7 @@ export default function WelcomePage() {
                       <div className="text-[10px] font-mono text-slate-500 dark:text-zinc-400">YOLO11n-Pose GPU</div>
                     </div>
                   </div>
-                  <div className="text-right">
+                  <div className="text-right shrink-0">
                     <div className="text-xs font-mono font-bold text-slate-800 dark:text-white">17 Joints</div>
                     <div className="text-[10px] font-mono text-slate-500 dark:text-zinc-400">Centroid Kinematics</div>
                   </div>
@@ -211,7 +252,7 @@ export default function WelcomePage() {
 
                 <div className="bg-slate-50 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 rounded-2xl p-4 flex items-center justify-between shadow-sm">
                   <div className="flex items-center gap-3">
-                    <div className="w-10 h-10 rounded-xl bg-white dark:bg-zinc-950 border border-blue-500/30 text-blue-600 dark:text-blue-400 flex items-center justify-center">
+                    <div className="w-10 h-10 rounded-xl bg-white dark:bg-zinc-950 border border-blue-500/30 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0">
                       <Radio className="w-5 h-5" />
                     </div>
                     <div>
@@ -219,9 +260,29 @@ export default function WelcomePage() {
                       <div className="text-[10px] font-mono text-slate-500 dark:text-zinc-400">Redis Pub/Sub + WebSocket</div>
                     </div>
                   </div>
-                  <div className="text-right">
+                  <div className="text-right shrink-0">
                     <div className="text-xs font-mono font-bold text-emerald-600 dark:text-emerald-400">LIVE</div>
                     <div className="text-[10px] font-mono text-slate-500 dark:text-zinc-400">Auto Snapshot</div>
+                  </div>
+                </div>
+
+                <div className="bg-slate-50 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 rounded-2xl p-4 flex items-center justify-between shadow-sm">
+                  <div className="flex items-center gap-3">
+                    <div className="w-10 h-10 rounded-xl bg-white dark:bg-zinc-950 border border-amber-500/30 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
+                      <ShieldAlert className="w-5 h-5" />
+                    </div>
+                    <div>
+                      <div className="text-xs font-bold text-slate-800 dark:text-white">Live Monitoring Stats</div>
+                      <div className="text-[10px] font-mono text-slate-500 dark:text-zinc-400">
+                        {stats ? `${stats.cameras_online} / ${stats.cameras_total} กล้องออนไลน์` : "CCTV Fleet Active"}
+                      </div>
+                    </div>
+                  </div>
+                  <div className="text-right shrink-0">
+                    <div className="text-xs font-mono font-bold text-red-600 dark:text-red-400">
+                      {stats ? `${stats.total_incidents} เหตุการณ์` : "SOC READY"}
+                    </div>
+                    <div className="text-[10px] font-mono text-slate-500 dark:text-zinc-400">Total Audit Logs</div>
                   </div>
                 </div>
               </div>

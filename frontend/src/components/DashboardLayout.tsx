@@ -22,7 +22,9 @@ import {
   X,
   Activity,
   Sun,
-  Moon
+  Moon,
+  Volume2,
+  VolumeX
 } from "lucide-react";
 
 const NAV = [
@@ -41,6 +43,72 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   const [alerts, setAlerts] = useState<Array<{ id: number; camera_name: string; confidence: number; incident_id: string; timestamp: string }>>([]);
   const [unread, setUnread] = useState(0);
   const [currentTime, setCurrentTime] = useState("");
+  const [soundEnabled, setSoundEnabled] = useState(true);
+
+  useEffect(() => {
+    const savedSound = localStorage.getItem("sound_enabled");
+    if (savedSound !== null) {
+      setSoundEnabled(savedSound === "true");
+    }
+  }, []);
+
+  const playAlertSound = useCallback(() => {
+    const isMuted = localStorage.getItem("sound_enabled") === "false";
+    if (isMuted) return;
+
+    try {
+      const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
+      if (AudioCtx) {
+        const ctx = new AudioCtx();
+        if (ctx.state === "suspended") {
+          ctx.resume();
+        }
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = "sine";
+        osc.frequency.setValueAtTime(880, ctx.currentTime);
+        osc.frequency.exponentialRampToValueAtTime(587, ctx.currentTime + 0.25);
+        gain.gain.setValueAtTime(0.35, ctx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + 0.25);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start();
+        osc.stop(ctx.currentTime + 0.25);
+        return;
+      }
+    } catch {}
+
+    try {
+      const audio = new Audio("/alert.mp3");
+      audio.volume = 0.5;
+      audio.play().catch(() => {});
+    } catch {}
+  }, []);
+
+  const toggleSound = () => {
+    const nextState = !soundEnabled;
+    setSoundEnabled(nextState);
+    localStorage.setItem("sound_enabled", String(nextState));
+
+    if (nextState) {
+      // Test beep to immediately unlock browser audio autoplay restriction
+      try {
+        const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
+        if (AudioCtx) {
+          const ctx = new AudioCtx();
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.frequency.setValueAtTime(880, ctx.currentTime);
+          gain.gain.setValueAtTime(0.15, ctx.currentTime);
+          gain.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + 0.1);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start();
+          osc.stop(ctx.currentTime + 0.1);
+        }
+      } catch {}
+    }
+  };
 
   useEffect(() => {
     if (pathname === "/" || pathname === "/login") return;
@@ -108,12 +176,9 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
       });
 
       setUnread(u => u + 1);
-
-      try {
-        new Audio("/alert.mp3").play().catch(() => {});
-      } catch {}
+      playAlertSound();
     }
-  }, []);
+  }, [playAlertSound]);
 
   useWebSocket(handleWsEvent);
 
@@ -231,6 +296,26 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
           </div>
 
           <div className="flex items-center gap-3">
+            {/* Audio Alarm Siren Toggle */}
+            <button
+              onClick={toggleSound}
+              className={`px-2.5 py-1.5 rounded-xl border text-xs transition-all shadow-sm flex items-center gap-1.5 ${
+                soundEnabled
+                  ? "bg-emerald-50 dark:bg-emerald-950/40 border-emerald-300 dark:border-emerald-800 text-emerald-700 dark:text-emerald-400 font-medium"
+                  : "bg-slate-100 dark:bg-zinc-900 border-slate-200 dark:border-zinc-800 text-slate-400 dark:text-zinc-500 hover:text-slate-600 dark:hover:text-zinc-300"
+              }`}
+              title={soundEnabled ? "เสียงไซเรนเตือนภัย: เปิดอยู่ (คลิกเพื่อปิด)" : "เสียงไซเรนเตือนภัย: ปิดอยู่ (คลิกเพื่อเปิด)"}
+            >
+              {soundEnabled ? (
+                <Volume2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+              ) : (
+                <VolumeX className="w-4 h-4" />
+              )}
+              <span className="text-[10px] font-mono font-semibold hidden sm:inline">
+                {soundEnabled ? "SIREN ON" : "MUTED"}
+              </span>
+            </button>
+
             {/* Theme Toggle Button */}
             <button
               onClick={toggleTheme}

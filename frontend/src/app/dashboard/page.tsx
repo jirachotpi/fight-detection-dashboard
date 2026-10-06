@@ -15,7 +15,10 @@ import {
   ShieldAlert,
   Radio,
   CheckCircle2,
-  Tv
+  Tv,
+  Play,
+  X,
+  ExternalLink
 } from "lucide-react";
 
 export default function DashboardPage() {
@@ -24,6 +27,27 @@ export default function DashboardPage() {
   const [recentIncidents, setRecentIncidents] = useState<Incident[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+
+  // Live Stream Modal State
+  const [activeStreamCam, setActiveStreamCam] = useState<Camera | null>(null);
+  const [modalSessionId, setModalSessionId] = useState<string>("");
+
+  function handleStartLiveModal(camera: Camera) {
+    const sId = "dash_live_" + Math.random().toString(36).substring(2, 9);
+    setModalSessionId(sId);
+    setActiveStreamCam(camera);
+  }
+
+  function handleCloseLiveModal() {
+    if (modalSessionId) {
+      const apiUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
+      fetch(`${apiUrl}/api/stream/stop?session_id=${modalSessionId}`, {
+        method: "POST"
+      }).catch(() => {});
+    }
+    setActiveStreamCam(null);
+    setModalSessionId("");
+  }
 
   const loadData = useCallback(async (isRetry = false) => {
     try {
@@ -181,23 +205,49 @@ export default function DashboardPage() {
         ) : (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
             {cameras.map(camera => (
-              <div key={camera.id} className="bg-white dark:bg-zinc-950 border border-slate-200/90 dark:border-zinc-800 rounded-2xl p-4 space-y-3 shadow-sm shadow-slate-200/50 dark:shadow-none hover:border-slate-300 dark:hover:border-zinc-700 transition-all">
-                <div className="flex items-start justify-between">
-                  <div>
-                    <h3 className="font-bold text-sm text-slate-900 dark:text-white truncate">{camera.name}</h3>
-                    <p className="text-slate-500 dark:text-zinc-400 text-xs mt-0.5">{camera.location || "ไม่ได้ระบุสถานที่"}</p>
+              <div key={camera.id} className="bg-white dark:bg-zinc-950 border border-slate-200/90 dark:border-zinc-800 rounded-2xl p-4 space-y-3 shadow-sm shadow-slate-200/50 dark:shadow-none hover:border-slate-300 dark:hover:border-zinc-700 transition-all flex flex-col justify-between">
+                <div>
+                  <div className="flex items-start justify-between">
+                    <div>
+                      <h3 className="font-bold text-sm text-slate-900 dark:text-white truncate">{camera.name}</h3>
+                      <p className="text-slate-500 dark:text-zinc-400 text-xs mt-0.5">{camera.location || "ไม่ได้ระบุสถานที่"}</p>
+                    </div>
+                    <span className={`px-2 py-0.5 rounded-full text-[10px] font-mono border ${
+                      camera.status === "online" ? "bg-emerald-50 dark:bg-emerald-950/50 border-emerald-200 dark:border-emerald-600/50 text-emerald-700 dark:text-emerald-400 font-medium" : "bg-slate-100 dark:bg-zinc-900 border-slate-200 dark:border-zinc-800 text-slate-500 dark:text-zinc-400"
+                    }`}>
+                      {camera.status}
+                    </span>
                   </div>
-                  <span className={`px-2 py-0.5 rounded-full text-[10px] font-mono border ${
-                    camera.status === "online" ? "bg-emerald-50 dark:bg-emerald-950/50 border-emerald-200 dark:border-emerald-600/50 text-emerald-700 dark:text-emerald-400 font-medium" : "bg-slate-100 dark:bg-zinc-900 border-slate-200 dark:border-zinc-800 text-slate-500 dark:text-zinc-400"
-                  }`}>
-                    {camera.status}
-                  </span>
+
+                  <div 
+                    onClick={() => handleStartLiveModal(camera)}
+                    className="aspect-video bg-black rounded-xl overflow-hidden relative border border-zinc-800 flex items-center justify-center cursor-pointer group mt-3"
+                  >
+                    <Tv className="w-8 h-8 text-zinc-700 group-hover:scale-110 transition-transform" />
+                    <div className="absolute top-2 left-2 bg-black/80 backdrop-blur-md px-2 py-1 rounded text-[10px] font-mono text-zinc-400 flex items-center gap-1.5">
+                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+                      <span>LIVE</span>
+                    </div>
+                    <div className="absolute inset-0 bg-black/60 backdrop-blur-[2px] opacity-0 group-hover:opacity-100 transition-opacity flex flex-col items-center justify-center gap-1.5 text-white">
+                      <div className="w-10 h-10 rounded-full bg-red-600/90 flex items-center justify-center shadow-lg group-hover:scale-105 transition-transform">
+                        <Play className="w-4 h-4 fill-current ml-0.5" />
+                      </div>
+                      <span className="text-[11px] font-medium tracking-wide">คลิกเพื่อดูภาพสด & AI</span>
+                    </div>
+                  </div>
                 </div>
-                <div className="aspect-video bg-black rounded-xl overflow-hidden relative border border-zinc-800 flex items-center justify-center">
-                  <Tv className="w-8 h-8 text-zinc-700" />
-                  <div className="absolute top-2 left-2 bg-black/80 backdrop-blur-md px-2 py-1 rounded text-[10px] font-mono text-zinc-400">
-                    LIVE
-                  </div>
+
+                <div className="flex items-center justify-between pt-1 border-t border-slate-100 dark:border-zinc-900">
+                  <span className="text-[10px] font-mono text-slate-500 dark:text-zinc-400">
+                    Threshold: {(camera.threshold * 100).toFixed(0)}%
+                  </span>
+                  <button
+                    onClick={() => handleStartLiveModal(camera)}
+                    className="text-xs text-red-600 dark:text-red-400 hover:text-red-700 dark:hover:text-red-300 font-medium flex items-center gap-1"
+                  >
+                    <span>เปิดสตรีมสด</span>
+                    <ChevronRight className="w-3.5 h-3.5" />
+                  </button>
                 </div>
               </div>
             ))}
@@ -279,6 +329,73 @@ export default function DashboardPage() {
           </div>
         )}
       </div>
+
+      {/* Live Stream Preview Modal */}
+      {activeStreamCam && (
+        <div className="fixed inset-0 bg-black/80 backdrop-blur-md z-50 flex items-center justify-center p-4">
+          <div className="bg-white dark:bg-zinc-950 border border-slate-200 dark:border-zinc-800 rounded-2xl w-full max-w-4xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh]">
+            {/* Modal Header */}
+            <div className="flex items-center justify-between px-6 py-4 border-b border-slate-200 dark:border-zinc-800 bg-slate-50/50 dark:bg-zinc-900/50">
+              <div className="flex items-center gap-3">
+                <div className="w-3 h-3 rounded-full bg-red-500 animate-ping" />
+                <div>
+                  <h2 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                    <span>{activeStreamCam.name}</span>
+                    <span className="text-[10px] font-mono uppercase bg-red-100 dark:bg-red-950/80 text-red-700 dark:text-red-400 border border-red-200 dark:border-red-800 px-2 py-0.5 rounded-md">
+                      LIVE AI STREAM
+                    </span>
+                  </h2>
+                  <p className="text-xs text-slate-500 dark:text-zinc-400 font-mono mt-0.5">
+                    {activeStreamCam.location || "ตำแหน่งกล้อง"} • เกณฑ์ตรวจจับ: {(activeStreamCam.threshold * 100).toFixed(0)}%
+                  </p>
+                </div>
+              </div>
+              <div className="flex items-center gap-2">
+                <Link
+                  href={`/test?camera_id=${activeStreamCam.id}&autostart=1`}
+                  className="flex items-center gap-1.5 px-3 py-1.5 bg-slate-100 dark:bg-zinc-800 hover:bg-slate-200 dark:hover:bg-zinc-700 text-slate-700 dark:text-zinc-200 rounded-lg text-xs font-medium transition-all"
+                >
+                  <ExternalLink className="w-3.5 h-3.5" />
+                  <span>ไปที่ห้องทดสอบเชิงลึก</span>
+                </Link>
+                <button
+                  onClick={handleCloseLiveModal}
+                  className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-zinc-200 hover:bg-slate-100 dark:hover:bg-zinc-800 transition-colors"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+            </div>
+
+            {/* Modal Video Stream Area */}
+            <div className="relative aspect-video bg-black flex items-center justify-center overflow-hidden">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={`${process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000"}/api/stream/video?video_path=${activeStreamCam.id}&session_id=${modalSessionId}&threshold=${activeStreamCam.threshold}`}
+                alt={`Live Feed - ${activeStreamCam.name}`}
+                className="w-full h-full object-contain"
+              />
+              <div className="absolute top-3 left-3 bg-black/70 backdrop-blur-md px-2.5 py-1 rounded-md text-[11px] font-mono text-emerald-400 border border-emerald-500/30 flex items-center gap-1.5">
+                <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+                <span>REAL-TIME POSE &amp; FIGHT CLASSIFIER ACTIVE</span>
+              </div>
+            </div>
+
+            {/* Modal Footer */}
+            <div className="px-6 py-3 border-t border-slate-200 dark:border-zinc-800 bg-slate-50 dark:bg-zinc-900 flex items-center justify-between text-xs text-slate-600 dark:text-zinc-400">
+              <span className="font-mono text-[11px]">
+                หากตรวจพบเหตุการณ์ต่อสู้ ระบบจะบันทึก Snapshot และสร้างประวัติในหน้า Incident อัตโนมัติ
+              </span>
+              <button
+                onClick={handleCloseLiveModal}
+                className="px-4 py-1.5 bg-slate-200 dark:bg-zinc-800 hover:bg-slate-300 dark:hover:bg-zinc-700 text-slate-800 dark:text-zinc-200 rounded-lg text-xs font-medium transition-colors"
+              >
+                ปิดหน้าต่าง (Close)
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

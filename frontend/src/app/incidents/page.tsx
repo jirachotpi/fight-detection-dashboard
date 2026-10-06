@@ -16,7 +16,9 @@ import {
   Eye,
   AlertTriangle,
   MailCheck,
-  RotateCcw
+  RotateCcw,
+  Download,
+  Loader2
 } from "lucide-react";
 
 export default function IncidentsPage() {
@@ -133,15 +135,111 @@ export default function IncidentsPage() {
     loadData();
   }, [page, filters]);
 
+  const [exporting, setExporting] = useState(false);
+
+  async function exportToCsv() {
+    setExporting(true);
+    try {
+      // ดึงข้อมูลทั้งหมดที่ตรงกับตัวกรองปัจจุบัน (สูงสุด 1000 รายการ)
+      const data = await api.incidents.list({
+        page: 1,
+        limit: 1000,
+        camera_id: filters.camera_id || undefined,
+        reviewed: filters.reviewed === "" ? undefined : filters.reviewed === "true",
+        start_date: filters.start_date || undefined,
+        end_date: filters.end_date || undefined,
+      });
+
+      const items = data.items || [];
+      if (items.length === 0) {
+        alert("ไม่พบข้อมูลเหตุการณ์สำหรับส่งออก");
+        return;
+      }
+
+      // Headers
+      const headers = [
+        "รหัสเหตุการณ์ (Incident ID)",
+        "วัน-เวลา (Timestamp)",
+        "ชื่อกล้อง (Camera)",
+        "ตำแหน่งติดตั้ง (Location)",
+        "ความเชื่อมั่น AI (Confidence %)",
+        "โมเดล AI (Model Used)",
+        "สถานะตรวจสอบ (Review Status)",
+        "ผู้ตรวจสอบ (Reviewed By)",
+        "บันทึกเพิ่มเติม (Note)",
+        "ส่งการแจ้งเตือน (Alert Sent)",
+        "Track IDs"
+      ];
+
+      const csvRows = [headers.join(",")];
+
+      for (const item of items) {
+        const row = [
+          `"${item.id}"`,
+          `"${new Date(item.timestamp).toLocaleString("th-TH")}"`,
+          `"${(item.camera_name || "").replace(/"/g, '""')}"`,
+          `"${(item.location || "").replace(/"/g, '""')}"`,
+          `"${(item.confidence * 100).toFixed(1)}%"`,
+          `"${(item.model_used || "").replace(/"/g, '""')}"`,
+          `"${item.reviewed ? "ตรวจสอบแล้ว" : "ยังไม่ตรวจสอบ"}"`,
+          `"${(item.reviewed_by || "-").replace(/"/g, '""')}"`,
+          `"${(item.review_note || "-").replace(/"/g, '""')}"`,
+          `"${item.alert_sent ? "ส่งแล้ว" : "ยังไม่ส่ง"}"`,
+          `"${(item.track_ids || []).join(";")}"`
+        ];
+        csvRows.push(row.join(","));
+      }
+
+      // Add UTF-8 BOM so Excel opens Thai text properly
+      const csvString = "\uFEFF" + csvRows.join("\r\n");
+      const blob = new Blob([csvString], { type: "text/csv;charset=utf-8;" });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      const fileName = `fight_incidents_export_${new Date().toISOString().slice(0, 10)}.csv`;
+      link.setAttribute("href", url);
+      link.setAttribute("download", fileName);
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      console.error("Export CSV failed:", err);
+      alert("เกิดข้อผิดพลาดในการส่งออกไฟล์ CSV");
+    } finally {
+      setExporting(false);
+    }
+  }
+
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div>
-        <h1 className="text-xl font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2">
-          <ClipboardList className="w-5 h-5 text-red-500" />
-          <span>ประวัติและบันทึกการตรวจพบเหตุการณ์ทั้งหมด</span>
-        </h1>
-        <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 font-mono">INCIDENT LOGS & AUDIT TRAIL</p>
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+        <div>
+          <h1 className="text-xl font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2">
+            <ClipboardList className="w-5 h-5 text-red-500" />
+            <span>ประวัติและบันทึกการตรวจพบเหตุการณ์ทั้งหมด</span>
+          </h1>
+          <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 font-mono">INCIDENT LOGS & AUDIT TRAIL</p>
+        </div>
+
+        <button
+          onClick={exportToCsv}
+          disabled={exporting || total === 0}
+          className="inline-flex items-center gap-2 px-4 py-2 bg-white dark:bg-zinc-900 hover:bg-slate-50 dark:hover:bg-zinc-800 border border-slate-200 dark:border-zinc-800 hover:border-slate-300 dark:hover:border-zinc-700 text-slate-700 dark:text-zinc-200 rounded-xl text-xs font-semibold shadow-sm transition-all disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer self-start sm:self-auto"
+          title="ดาวน์โหลดประวัติเหตุการณ์เป็นไฟล์ CSV"
+        >
+          {exporting ? (
+            <>
+              <Loader2 className="w-4 h-4 animate-spin text-red-500" />
+              <span>กำลังส่งออก CSV...</span>
+            </>
+          ) : (
+            <>
+              <Download className="w-4 h-4 text-emerald-500" />
+              <span>ส่งออกข้อมูล (Export CSV)</span>
+            </>
+          )}
+        </button>
       </div>
 
       {/* Filter Bar */}

@@ -52,12 +52,13 @@ export interface AIModel {
   id: string;
   filename: string;
   display_name: string;
-  architecture: "BiGRU" | "BiLSTM" | "Transformer";
+  architecture: string;
   metrics: {
     accuracy?: number;
     f1_fight?: number;
     auc_roc?: number;
     recall_fight?: number;
+    precision_fight?: number;
   };
   is_active: boolean;
   sequence_length: number;
@@ -90,3 +91,14 @@ export type WSEvent =
   | { type: "fight_detected"; incident_id: string; camera_id: string; camera_name: string; location: string; confidence: number; timestamp: string }
   | { type: "camera_status"; camera_id: string; status: Camera["status"]; timestamp: string }
   | { type: "ping" };
+
+export interface SystemSettings {
+  smtp_host: string;
+  smtp_port: number;
+  smtp_user: string;
+  smtp_from: string;
+  alert_emails: string[];
+  has_password: boolean;
+  dashboard_url: string;
+  is_enabled: boolean;
+}

@@ -4,7 +4,7 @@ import { useState, useEffect, useCallback, useRef } from "react";
 import Link from "next/link";
 import { api } from "@/lib/api";
 import { useWebSocket } from "@/lib/useWebSocket";
-import type { AIModel, WSEvent } from "@/types";
+import type { AIModel, WSEvent, Camera as CameraType } from "@/types";
 import {
   FlaskConical,
   UploadCloud,
@@ -83,6 +83,9 @@ declare global {
 export default function TestPage() {
   const [file, setFile] = useState<File | null>(null);
   const [fileName, setFileName] = useState<string>("");
+  const [sourceType, setSourceType] = useState<"file" | "camera">("file");
+  const [cameras, setCameras] = useState<CameraType[]>([]);
+  const [selectedCameraId, setSelectedCameraId] = useState<string>("");
   const [threshold, setThreshold] = useState(0.5);
   const [mode, setMode] = useState<"stream" | "report">("stream");
   const [streamUrl, setStreamUrl] = useState<string | null>(null);
@@ -175,14 +178,45 @@ export default function TestPage() {
   useEffect(() => {
     Promise.allSettled([
       api.models.list(),
-      api.models.active()
-    ]).then(([modelsRes, activeRes]) => {
+      api.models.active(),
+      api.cameras.list()
+    ]).then(([modelsRes, activeRes, camerasRes]) => {
       if (modelsRes.status === "fulfilled") {
         setModels(modelsRes.value);
       }
       if (activeRes.status === "fulfilled") {
         setActiveModel(activeRes.value);
         setSelectedModelId(prev => prev || activeRes.value.id);
+      }
+      if (camerasRes.status === "fulfilled" && camerasRes.value.length > 0) {
+        setCameras(camerasRes.value);
+        let targetCamId = camerasRes.value[0].id;
+        let shouldAutoStart = false;
+
+        if (typeof window !== "undefined") {
+          const params = new URLSearchParams(window.location.search);
+          const urlCamId = params.get("camera_id") || params.get("cam_id");
+          if (urlCamId) {
+            const found = camerasRes.value.find(c => c.id === urlCamId);
+            if (found) {
+              targetCamId = found.id;
+              setSourceType("camera");
+              if (params.get("autostart") === "1" || params.get("autostart") === "true") {
+                shouldAutoStart = true;
+              }
+            }
+          }
+        }
+        setSelectedCameraId(targetCamId);
+
+        if (shouldAutoStart) {
+          setTimeout(() => {
+            const formElem = document.getElementById("test-config-form") as HTMLFormElement;
+            if (formElem) {
+              formElem.requestSubmit();
+            }
+          }, 400);
+        }
       }
     });
   }, []);
@@ -208,31 +242,12 @@ export default function TestPage() {
   useEffect(() => {
     if (typeof window === "undefined") return;
     try {
-      // 1. ถ้าเป็นการ Refresh/F5 (Hard Reload) ในแท็บนี้ ให้เคลียร์สถานะเฉพาะแท็บนี้
-      const navEntries = performance.getEntriesByType("navigation");
-      const isReload = navEntries.length > 0 && (navEntries[0] as PerformanceNavigationTiming).type === "reload";
+      const newSessionId = `test_stream_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
 
-      if (isReload) {
-        sessionStorage.removeItem("test_stream_url");
-        sessionStorage.removeItem("test_session_id");
-        sessionStorage.removeItem("test_result");
-        sessionStorage.removeItem("test_mode");
-        sessionStorage.removeItem("test_file_name");
-        sessionStorage.removeItem("test_loading");
-        sessionStorage.removeItem("test_model_id");
-        sessionStorage.removeItem("test_threshold");
-        sessionStorage.removeItem("test_is_paused");
-        sessionStorage.removeItem("test_snapshots");
-        sessionStorage.removeItem("test_play_start_time");
-        sessionStorage.removeItem("test_accumulated_sec");
-        delete window.__GLOBAL_TEST_SESSION;
-        return;
-      }
-
-      // 2. กู้คืนจาก Window Memory ก่อน
+      // 1. กู้คืนจาก Window Memory ก่อน
       if (window.__GLOBAL_TEST_SESSION) {
         const sess = window.__GLOBAL_TEST_SESSION;
-        if (sess.sessionId) sessionIdRef.current = sess.sessionId;
+        sessionIdRef.current = newSessionId;
         if (sess.fileName) setFileName(sess.fileName);
         if (sess.mode) setMode(sess.mode);
         if (sess.selectedModelId) setSelectedModelId(sess.selectedModelId);
@@ -245,16 +260,16 @@ export default function TestPage() {
         if (sess.playStartTime) playStartTimeRef.current = sess.playStartTime;
         if (sess.accumulatedSec) accumulatedSecRef.current = sess.accumulatedSec;
         if (sess.streamUrl) {
-          const base = sess.streamUrl.split("&t=")[0];
-          setStreamUrl(`${base}&t=${Date.now()}`);
+          const base = sess.streamUrl.split("&session_id=")[0].split("&t=")[0];
+          const restoredUrl = `${base}&session_id=${newSessionId}&t=${Date.now()}`;
+          setStreamUrl(restoredUrl);
         }
         return;
       }
 
-      // 3. กู้คืนจาก sessionStorage หากสลับหน้าหรือย้อนกลับมา
+      // 2. กู้คืนจาก sessionStorage หากสลับหน้าหรือย้อนกลับมา
       const savedStreamUrl = sessionStorage.getItem("test_stream_url");
       const savedFileName = sessionStorage.getItem("test_file_name");
-      const savedSessionId = sessionStorage.getItem("test_session_id");
       const savedMode = sessionStorage.getItem("test_mode") as "stream" | "report" | null;
       const savedModelId = sessionStorage.getItem("test_model_id");
       const savedThreshold = sessionStorage.getItem("test_threshold");
@@ -264,7 +279,7 @@ export default function TestPage() {
       const savedAccumulated = sessionStorage.getItem("test_accumulated_sec");
       const savedResult = sessionStorage.getItem("test_result");
 
-      if (savedSessionId) sessionIdRef.current = savedSessionId;
+      sessionIdRef.current = newSessionId;
       if (savedFileName) setFileName(savedFileName);
       if (savedMode) setMode(savedMode);
       if (savedModelId) setSelectedModelId(savedModelId);
@@ -283,8 +298,9 @@ export default function TestPage() {
         } catch {}
       }
       if (savedStreamUrl) {
-        const base = savedStreamUrl.split("&t=")[0];
-        setStreamUrl(`${base}&t=${Date.now()}`);
+        const base = savedStreamUrl.split("&session_id=")[0].split("&t=")[0];
+        const restoredUrl = `${base}&session_id=${newSessionId}&t=${Date.now()}`;
+        setStreamUrl(restoredUrl);
       }
     } catch {}
   }, []);
@@ -413,10 +429,15 @@ export default function TestPage() {
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    if (!file) return;
+    if (sourceType === "file" && !file) return;
+    if (sourceType === "camera" && !selectedCameraId) return;
+
     setLoading(true);
     setError("");
-    setFileName(file.name);
+    const displayName = sourceType === "camera"
+      ? (cameras.find(c => c.id === selectedCameraId)?.name || selectedCameraId)
+      : (file?.name || "");
+    setFileName(displayName);
     setIsPaused(false);
     setStreamReady(false);
     setCapturedSnapshots([]);
@@ -425,25 +446,32 @@ export default function TestPage() {
     accumulatedSecRef.current = 0;
     playStartTimeRef.current = Date.now();
 
-    sessionStorage.setItem("test_file_name", file.name);
-    sessionStorage.setItem("test_mode", mode);
+    sessionStorage.setItem("test_file_name", displayName);
+    sessionStorage.setItem("test_mode", sourceType === "camera" ? "stream" : mode);
     sessionStorage.setItem("test_model_id", selectedModelId);
 
-    if (mode === "stream") {
+    if (sourceType === "camera" || mode === "stream") {
       const taskPromise = (async () => {
-        const formData = new FormData();
-        formData.append("file", file);
         const apiUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
-        const res = await fetch(`${apiUrl}/api/stream/upload`, {
-          method: "POST",
-          body: formData
-        });
-        if (!res.ok) throw new Error("ไม่สามารถอัปโหลดวิดีโอเพื่อเล่นสดได้");
-        const data = await res.json();
-        
+        let targetVideoPath = "";
+
+        if (sourceType === "camera") {
+          targetVideoPath = selectedCameraId;
+        } else {
+          const formData = new FormData();
+          formData.append("file", file!);
+          const res = await fetch(`${apiUrl}/api/stream/upload`, {
+            method: "POST",
+            body: formData
+          });
+          if (!res.ok) throw new Error("ไม่สามารถอัปโหลดวิดีโอเพื่อเล่นสดได้");
+          const data = await res.json();
+          targetVideoPath = data.video_path;
+        }
+
         const sessionId = `test_stream_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
         sessionIdRef.current = sessionId;
-        let url = `${apiUrl}/api/stream/video?video_path=${encodeURIComponent(data.video_path)}&threshold=${threshold}&session_id=${sessionId}`;
+        let url = `${apiUrl}/api/stream/video?video_path=${encodeURIComponent(targetVideoPath)}&threshold=${threshold}&session_id=${sessionId}`;
         if (selectedModelId) {
           url += `&model_id=${encodeURIComponent(selectedModelId)}`;
         }
@@ -453,7 +481,7 @@ export default function TestPage() {
 
       window.__ACTIVE_TEST_TASK = {
         promise: taskPromise,
-        fileName: file.name,
+        fileName: displayName,
         mode: "stream",
         threshold,
         modelId: selectedModelId
@@ -469,6 +497,11 @@ export default function TestPage() {
         sessionStorage.removeItem("test_loading");
       }
     } else {
+      if (!file) {
+        setError("โหมดสรุปรายงานย้อนหลังรองรับเฉพาะไฟล์วิดีโอ กรุณาเลือกไฟล์วิดีโอ");
+        setLoading(false);
+        return;
+      }
       const taskPromise = (async () => {
         const res = await api.incidents.testVideo(file, selectedModelId || undefined, threshold);
         sessionStorage.setItem("test_result", JSON.stringify(res));
@@ -536,77 +569,219 @@ export default function TestPage() {
         )}
       </div>
 
-      <form onSubmit={handleSubmit} className="space-y-5">
-        {/* Mode Selector */}
-        <div className="grid grid-cols-2 gap-3 bg-slate-100 dark:bg-zinc-950 p-1.5 rounded-2xl border border-slate-200 dark:border-zinc-800">
-          <button
-            type="button"
-            onClick={() => setMode("stream")}
-            className={`py-3 px-4 rounded-xl text-xs font-semibold flex items-center justify-center gap-2 transition-all ${
-              mode === "stream"
-                ? "bg-gradient-to-r from-red-600 to-red-700 text-white shadow-md shadow-red-500/20"
-                : "text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-white hover:bg-white dark:hover:bg-zinc-900"
-            }`}
-          >
-            <Radio className={`w-4 h-4 ${mode === "stream" ? "animate-pulse text-white" : ""}`} />
-            <span>เล่นวิดีโอสดแบบ Real-Time (Live Detection)</span>
-          </button>
+      <form id="test-config-form" onSubmit={handleSubmit} className="space-y-5">
+        {/* Source Type Selector */}
+        <div className="space-y-2">
+          <label className="text-xs font-semibold text-slate-700 dark:text-zinc-300 flex items-center justify-between">
+            <span className="flex items-center gap-2">
+              <Tv className="w-4 h-4 text-red-500" />
+              <span>แหล่งสัญญาณวิดีโอ (Video Source):</span>
+            </span>
+            <span className="text-[11px] text-slate-500 dark:text-zinc-400 font-mono">
+              {sourceType === "file" ? "FILE UPLOAD" : "LIVE CCTV RTSP/HTTP"}
+            </span>
+          </label>
+          <div className="grid grid-cols-2 gap-3 bg-slate-100 dark:bg-zinc-950 p-1.5 rounded-2xl border border-slate-200 dark:border-zinc-800">
+            <button
+              type="button"
+              onClick={() => {
+                setSourceType("file");
+              }}
+              className={`py-2.5 px-4 rounded-xl text-xs font-semibold flex items-center justify-center gap-2 transition-all ${
+                sourceType === "file"
+                  ? "bg-white dark:bg-zinc-800 text-slate-900 dark:text-white shadow-sm border border-slate-200/80 dark:border-zinc-700"
+                  : "text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-white"
+              }`}
+            >
+              <FileVideo className="w-4 h-4 text-emerald-500" />
+              <span>ไฟล์วิดีโอ (Upload Video File)</span>
+            </button>
 
-          <button
-            type="button"
-            onClick={() => setMode("report")}
-            className={`py-3 px-4 rounded-xl text-xs font-semibold flex items-center justify-center gap-2 transition-all ${
-              mode === "report"
-                ? "bg-gradient-to-r from-red-600 to-red-700 text-white shadow-md shadow-red-500/20"
-                : "text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-white hover:bg-white dark:hover:bg-zinc-900"
-            }`}
-          >
-            <Activity className="w-4 h-4" />
-            <span>สรุปรายงานย้อนหลังทั้งไฟล์ (Full Summary)</span>
-          </button>
+            <button
+              type="button"
+              onClick={() => {
+                setSourceType("camera");
+                setMode("stream");
+              }}
+              className={`py-2.5 px-4 rounded-xl text-xs font-semibold flex items-center justify-center gap-2 transition-all ${
+                sourceType === "camera"
+                  ? "bg-white dark:bg-zinc-800 text-slate-900 dark:text-white shadow-sm border border-slate-200/80 dark:border-zinc-700"
+                  : "text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-white"
+              }`}
+            >
+              <Camera className="w-4 h-4 text-red-500" />
+              <span>กล้อง CCTV ในระบบ (Registered CCTV)</span>
+              {cameras.length > 0 && (
+                <span className="ml-1 text-[10px] bg-red-100 dark:bg-red-950/60 text-red-600 dark:text-red-400 px-1.5 py-0.5 rounded-full font-mono font-bold">
+                  {cameras.length}
+                </span>
+              )}
+            </button>
+          </div>
         </div>
 
-        {/* Drop Zone */}
-        <div
-          onDragOver={e => { e.preventDefault(); setDragOver(true); }}
-          onDragLeave={() => setDragOver(false)}
-          onDrop={handleDrop}
-          onClick={() => document.getElementById("video-upload")?.click()}
-          className={`border-2 border-dashed rounded-2xl p-8 text-center cursor-pointer transition-all ${
-            dragOver ? "border-red-500 bg-red-50 dark:bg-red-950/20 shadow-xl" :
-            file ? "border-emerald-500/60 bg-emerald-50 dark:bg-emerald-950/20" :
-            "border-slate-300 dark:border-zinc-800 hover:border-slate-400 dark:hover:border-zinc-700 bg-white dark:bg-zinc-950 hover:bg-slate-50 dark:hover:bg-zinc-900 shadow-sm"
-          }`}
-        >
-          <input
-            id="video-upload"
-            type="file"
-            accept="video/*"
-            className="hidden"
-            onChange={e => { setFile(e.target.files?.[0] || null); setStreamUrl(null); setResult(null); }}
-          />
+        {/* Mode Selector */}
+        {sourceType === "camera" ? (
+          <div className="bg-red-50/50 dark:bg-red-950/20 border border-red-200/60 dark:border-red-900/40 rounded-2xl p-3 px-4 flex items-center justify-between text-xs">
+            <span className="flex items-center gap-2 text-slate-700 dark:text-zinc-300 font-medium">
+              <Radio className="w-4 h-4 text-red-500 animate-pulse" />
+              <span>โหมดการทำงาน: <strong className="text-red-600 dark:text-red-400">เล่นวิดีโอสดแบบ Real-Time (Live Detection)</strong></span>
+            </span>
+            <span className="text-[10px] text-slate-500 dark:text-zinc-400 font-mono">
+              CCTV STREAMING MODE
+            </span>
+          </div>
+        ) : (
+          <div className="grid grid-cols-2 gap-3 bg-slate-100 dark:bg-zinc-950 p-1.5 rounded-2xl border border-slate-200 dark:border-zinc-800">
+            <button
+              type="button"
+              onClick={() => setMode("stream")}
+              className={`py-3 px-4 rounded-xl text-xs font-semibold flex items-center justify-center gap-2 transition-all ${
+                mode === "stream"
+                  ? "bg-gradient-to-r from-red-600 to-red-700 text-white shadow-md shadow-red-500/20"
+                  : "text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-white hover:bg-white dark:hover:bg-zinc-900"
+              }`}
+            >
+              <Radio className={`w-4 h-4 ${mode === "stream" ? "animate-pulse text-white" : ""}`} />
+              <span>เล่นวิดีโอสดแบบ Real-Time (Live Detection)</span>
+            </button>
 
-          <div className="w-14 h-14 rounded-2xl bg-slate-100 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 flex items-center justify-center mx-auto mb-3">
-            {file ? (
-              <FileVideo className="w-7 h-7 text-emerald-600 dark:text-emerald-400" />
+            <button
+              type="button"
+              onClick={() => setMode("report")}
+              className={`py-3 px-4 rounded-xl text-xs font-semibold flex items-center justify-center gap-2 transition-all ${
+                mode === "report"
+                  ? "bg-gradient-to-r from-red-600 to-red-700 text-white shadow-md shadow-red-500/20"
+                  : "text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-white hover:bg-white dark:hover:bg-zinc-900"
+              }`}
+            >
+              <Activity className="w-4 h-4" />
+              <span>สรุปรายงานย้อนหลังทั้งไฟล์ (Full Summary)</span>
+            </button>
+          </div>
+        )}
+
+        {/* Source Input Area (File Dropzone or Camera Selector) */}
+        {sourceType === "camera" ? (
+          <div className="bg-white dark:bg-zinc-950 border border-slate-200/90 dark:border-zinc-800 rounded-2xl p-5 space-y-3 shadow-sm">
+            <div className="flex items-center justify-between">
+              <label className="text-xs font-medium text-slate-700 dark:text-zinc-300 flex items-center gap-2">
+                <Camera className="w-4 h-4 text-red-500" />
+                <span>เลือกกล้อง CCTV ที่ลงทะเบียนในระบบ:</span>
+              </label>
+              <Link
+                href="/cameras"
+                className="text-[11px] text-red-600 dark:text-red-400 hover:underline flex items-center gap-1 font-medium"
+              >
+                <span>จัดการกล้อง</span>
+                <ExternalLink className="w-3 h-3" />
+              </Link>
+            </div>
+
+            {cameras.length === 0 ? (
+              <div className="text-center py-6 border border-dashed border-slate-200 dark:border-zinc-800 rounded-xl space-y-2">
+                <Camera className="w-8 h-8 text-slate-400 dark:text-zinc-600 mx-auto" />
+                <p className="text-xs text-slate-600 dark:text-zinc-400">ยังไม่มีกล้องวงจรปิดในระบบ</p>
+                <Link
+                  href="/cameras"
+                  className="inline-block text-xs font-semibold text-red-600 dark:text-red-400 hover:underline"
+                >
+                  คลิกที่นี่เพื่อไปเพิ่มกล้องวงจรปิด
+                </Link>
+              </div>
             ) : (
-              <UploadCloud className="w-7 h-7 text-slate-400 dark:text-zinc-500" />
+              <div className="space-y-3">
+                <select
+                  value={selectedCameraId}
+                  onChange={e => {
+                    setSelectedCameraId(e.target.value);
+                    setStreamUrl(null);
+                    setResult(null);
+                  }}
+                  className="w-full bg-slate-50 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 text-slate-900 dark:text-white rounded-xl px-3.5 py-3 text-xs focus:outline-none focus:border-red-500/50 font-medium"
+                >
+                  {cameras.map(c => (
+                    <option key={c.id} value={c.id}>
+                      {c.name} {c.location ? `— ${c.location}` : ""} [{c.source_type.toUpperCase()}] ({c.status})
+                    </option>
+                  ))}
+                </select>
+
+                {(() => {
+                  const currentCam = cameras.find(c => c.id === selectedCameraId);
+                  if (!currentCam) return null;
+                  return (
+                    <div className="flex flex-wrap items-center gap-3 pt-1 text-[11px] text-slate-500 dark:text-zinc-400 font-mono bg-slate-50 dark:bg-zinc-900/50 p-2.5 rounded-xl border border-slate-200/60 dark:border-zinc-800">
+                      <span className="flex items-center gap-1.5">
+                        <span className={`w-2 h-2 rounded-full ${
+                          currentCam.status === "online" ? "bg-emerald-500 animate-pulse" : "bg-slate-400"
+                        }`} />
+                        <span>สถานะ: {currentCam.status.toUpperCase()}</span>
+                      </span>
+                      <span>•</span>
+                      <span>ประเภท: {currentCam.source_type.toUpperCase()}</span>
+                      {currentCam.location && (
+                        <>
+                          <span>•</span>
+                          <span>ตำแหน่ง: {currentCam.location}</span>
+                        </>
+                      )}
+                      <span className="truncate max-w-xs text-slate-400 dark:text-zinc-500">
+                        {currentCam.source_url}
+                      </span>
+                    </div>
+                  );
+                })()}
+              </div>
             )}
           </div>
+        ) : (
+          <div
+            onDragOver={e => { e.preventDefault(); setDragOver(true); }}
+            onDragLeave={() => setDragOver(false)}
+            onDrop={handleDrop}
+            onClick={() => document.getElementById("video-upload")?.click()}
+            className={`border-2 border-dashed rounded-2xl p-8 text-center cursor-pointer transition-all ${
+              dragOver ? "border-red-500 bg-red-50 dark:bg-red-950/20 shadow-xl" :
+              file ? "border-emerald-500/60 bg-emerald-50 dark:bg-emerald-950/20" :
+              "border-slate-300 dark:border-zinc-800 hover:border-slate-400 dark:hover:border-zinc-700 bg-white dark:bg-zinc-950 hover:bg-slate-50 dark:hover:bg-zinc-900 shadow-sm"
+            }`}
+          >
+            <input
+              id="video-upload"
+              type="file"
+              accept="video/*"
+              className="hidden"
+              onChange={e => { setFile(e.target.files?.[0] || null); setStreamUrl(null); setResult(null); }}
+            />
 
-          {file ? (
-            <div className="space-y-1">
-              <p className="text-emerald-600 dark:text-emerald-400 font-medium text-sm">{file.name}</p>
-              <p className="text-slate-500 dark:text-zinc-400 text-xs font-mono">{(file.size / 1024 / 1024).toFixed(2)} MB</p>
+            <div className="w-14 h-14 rounded-2xl bg-slate-100 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 flex items-center justify-center mx-auto mb-3">
+              {(file || fileName) ? (
+                <FileVideo className="w-7 h-7 text-emerald-600 dark:text-emerald-400" />
+              ) : (
+                <UploadCloud className="w-7 h-7 text-slate-400 dark:text-zinc-500" />
+              )}
             </div>
-          ) : (
-            <div className="space-y-1">
-              <p className="text-slate-800 dark:text-zinc-200 font-medium text-sm">ลากไฟล์วิดีโอมาวางที่นี่เพื่อเริ่มต้น</p>
-              <p className="text-slate-500 dark:text-zinc-400 text-xs">หรือคลิกเพื่อเลือกไฟล์วิดีโอจากเครื่อง</p>
-              <p className="text-slate-400 dark:text-zinc-600 text-[10px] font-mono pt-1">SUPPORTED FORMATS: .MP4, .AVI, .MOV, .MKV</p>
-            </div>
-          )}
-        </div>
+
+            {file ? (
+              <div className="space-y-1">
+                <p className="text-emerald-600 dark:text-emerald-400 font-medium text-sm">{file.name}</p>
+                <p className="text-slate-500 dark:text-zinc-400 text-xs font-mono">{(file.size / 1024 / 1024).toFixed(2)} MB</p>
+              </div>
+            ) : fileName ? (
+              <div className="space-y-1">
+                <p className="text-emerald-600 dark:text-emerald-400 font-medium text-sm">{fileName}</p>
+                <p className="text-emerald-600 dark:text-emerald-400 text-xs font-mono">กำลังเล่นวิดีโอจากเซสชันเดิม (คลิกหากต้องการเปลี่ยนไฟล์)</p>
+              </div>
+            ) : (
+              <div className="space-y-1">
+                <p className="text-slate-800 dark:text-zinc-200 font-medium text-sm">ลากไฟล์วิดีโอมาวางที่นี่เพื่อเริ่มต้น</p>
+                <p className="text-slate-500 dark:text-zinc-400 text-xs">หรือคลิกเพื่อเลือกไฟล์วิดีโอจากเครื่อง</p>
+                <p className="text-slate-400 dark:text-zinc-600 text-[10px] font-mono pt-1">SUPPORTED FORMATS: .MP4, .AVI, .MOV, .MKV</p>
+              </div>
+            )}
+          </div>
+        )}
 
         {/* Options (Model Selection & Threshold) */}
         <div className="bg-white dark:bg-zinc-950 border border-slate-200/90 dark:border-zinc-800 rounded-2xl p-5 space-y-4 shadow-sm">
@@ -673,7 +848,7 @@ export default function TestPage() {
 
         <button
           type="submit"
-          disabled={!file || loading}
+          disabled={(sourceType === "file" && !file) || (sourceType === "camera" && !selectedCameraId) || loading}
           className={`w-full py-3.5 font-semibold text-xs rounded-xl transition-all disabled:opacity-40 disabled:cursor-not-allowed shadow-md flex items-center justify-center gap-2 ${
             loading
               ? "bg-slate-700 text-white cursor-wait"
@@ -685,17 +860,23 @@ export default function TestPage() {
           {loading ? (
             <>
               <Loader2 className="w-4 h-4 animate-spin" />
-              <span>กำลังอัปโหลดวิดีโอและเริ่มประมวลผล AI...</span>
+              <span>{sourceType === "camera" ? "กำลังเชื่อมต่อสัญญาณกล้อง CCTV และเริ่มประมวลผล AI..." : "กำลังอัปโหลดวิดีโอและเริ่มประมวลผล AI..."}</span>
             </>
           ) : (streamUrl && mode === "stream") ? (
             <>
               <Radio className="w-4 h-4 animate-pulse text-emerald-200" />
-              <span>กำลังเล่นวิดีโอสด Real-Time (กดอีกครั้งเพื่อเริ่มเล่นใหม่)</span>
+              <span>กำลังเล่นสัญญาณสด Real-Time (กดอีกครั้งเพื่อเชื่อมต่อใหม่)</span>
             </>
           ) : (
             <>
               <Play className="w-4 h-4 fill-current" />
-              <span>{mode === "stream" ? "เริ่มเล่นวิดีโอและตรวจจับแบบ Real-Time" : "เริ่มวิเคราะห์สรุปผลทั้งวิดีโอ"}</span>
+              <span>
+                {sourceType === "camera"
+                  ? "เริ่มดึงสัญญาณสดและตรวจจับแบบ Real-Time"
+                  : mode === "stream"
+                  ? "เริ่มเล่นวิดีโอและตรวจจับแบบ Real-Time"
+                  : "เริ่มวิเคราะห์สรุปผลทั้งวิดีโอ"}
+              </span>
             </>
           )}
         </button>
