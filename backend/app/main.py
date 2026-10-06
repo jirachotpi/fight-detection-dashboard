@@ -21,7 +21,7 @@ from app.core.redis import connect_redis, disconnect_redis
 from app.core.config import settings
 from app.core.security import hash_password
 from app.core.database import get_db
-from app.api import auth, cameras, incidents, models_api, events, websocket, stream, system
+from app.api import auth, cameras, incidents, models_api, events, websocket, stream, system, semantic
 import logging, os
 from datetime import datetime, timezone
 
@@ -259,6 +259,7 @@ app.include_router(models_api.router,  prefix="/api/models",    tags=["AI Models
 app.include_router(events.router,      prefix="/api/events",    tags=["Events"])
 app.include_router(stream.router,      prefix="/api/stream",    tags=["Live Stream"])
 app.include_router(system.router,      prefix="/api/system",    tags=["System Settings"])
+app.include_router(semantic.router,    prefix="/api/semantic",  tags=["Semantic Search"])
 app.include_router(websocket.router)
 
 # Static file serving
@@ -268,6 +269,7 @@ os.makedirs(settings.UPLOADS_DIR, exist_ok=True)
 os.makedirs(settings.CLIPS_DIR, exist_ok=True)
 app.mount("/thumbnails", StaticFiles(directory=settings.THUMBNAILS_DIR), name="thumbnails")
 app.mount("/uploads", StaticFiles(directory=settings.UPLOADS_DIR), name="uploads")
+app.mount("/clips", StaticFiles(directory=settings.CLIPS_DIR), name="clips")
 
 
 @app.get("/")

@@ -10,6 +10,7 @@ export interface Translations {
   nav_incidents: string;
   nav_cameras: string;
   nav_test: string;
+  nav_search: string;
   nav_settings: string;
   nav_main_ops: string;
   nav_logout: string;
@@ -20,6 +21,22 @@ export interface Translations {
   nav_brand_title: string;
   nav_brand_subtitle: string;
   nav_authenticating: string;
+
+  // Semantic Search
+  search_title: string;
+  search_subtitle: string;
+  search_placeholder: string;
+  search_btn: string;
+  search_quick_suggestions: string;
+  search_all_videos: string;
+  search_results_found: string;
+  search_no_results: string;
+  search_jump_to_time: string;
+  search_index_now: string;
+  search_indexing: string;
+  search_indexed: string;
+  search_not_indexed: string;
+  search_people_count: string;
 
   // Alerts
   alert_fight_detected: string;
@@ -115,6 +132,7 @@ const translations: Record<Language, Translations> = {
     nav_incidents: "ประวัติเหตุการณ์",
     nav_cameras: "จัดการกล้อง",
     nav_test: "ทดสอบวิดีโอ",
+    nav_search: "สืบค้นวิดีโอ",
     nav_settings: "ตั้งค่าระบบ",
     nav_main_ops: "ศูนย์ปฏิบัติการหลัก",
     nav_logout: "ออกจากระบบ",
@@ -125,6 +143,22 @@ const translations: Record<Language, Translations> = {
     nav_brand_title: "FIGHT DETECTION",
     nav_brand_subtitle: "SOC MONITORING",
     nav_authenticating: "กำลังตรวจสอบสิทธิ์...",
+
+    // Semantic Search
+    search_title: "ระบบสืบค้นวิดีโอเชิงความหมาย (Semantic Video Search)",
+    search_subtitle: "VLM-POWERED NATURAL LANGUAGE VIDEO RETRIEVAL",
+    search_placeholder: "พิมพ์ค้นหา เช่น 'เสื้อแดง', 'เสื้อดำ', 'กางเกงยีนส์', 'วิ่ง', '2 คน'...",
+    search_btn: "ค้นหา",
+    search_quick_suggestions: "คำค้นหายอดนิยม:",
+    search_all_videos: "ทุกวิดีโอในระบบ",
+    search_results_found: "พบช่วงเวลาที่ตรงกัน",
+    search_no_results: "ไม่พบช่วงเวลาที่ตรงกับคำค้นหา",
+    search_jump_to_time: "คลิกเพื่อกระโดดไปดูช่วงเวลานี้",
+    search_index_now: "ประมวลผลวิดีโอเพื่อการสืบค้น",
+    search_indexing: "กำลังวิเคราะห์ VLM...",
+    search_indexed: "พร้อมสืบค้นแล้ว",
+    search_not_indexed: "ยังไม่ได้ Index",
+    search_people_count: "จำนวนคน",
 
     // Alerts
     alert_fight_detected: "ตรวจพบการทะเลาะวิวาท!",
@@ -218,6 +252,7 @@ const translations: Record<Language, Translations> = {
     nav_incidents: "Incident History",
     nav_cameras: "Camera Management",
     nav_test: "Video Testing",
+    nav_search: "Semantic Search",
     nav_settings: "System Settings",
     nav_main_ops: "Main Operations",
     nav_logout: "Sign Out",
@@ -228,6 +263,22 @@ const translations: Record<Language, Translations> = {
     nav_brand_title: "FIGHT DETECTION",
     nav_brand_subtitle: "SOC MONITORING",
     nav_authenticating: "Authenticating...",
+
+    // Semantic Search
+    search_title: "Semantic Video Search",
+    search_subtitle: "VLM-POWERED NATURAL LANGUAGE VIDEO RETRIEVAL",
+    search_placeholder: "Search e.g. 'red shirt', 'black shirt', 'blue jeans', 'running', '2 people'...",
+    search_btn: "Search",
+    search_quick_suggestions: "Popular Suggestions:",
+    search_all_videos: "All System Videos",
+    search_results_found: "Matching Segments Found",
+    search_no_results: "No segments match your search query",
+    search_jump_to_time: "Click to jump to this timestamp",
+    search_index_now: "Index Video for Retrieval",
+    search_indexing: "Analyzing with VLM...",
+    search_indexed: "Indexed & Ready",
+    search_not_indexed: "Not Indexed",
+    search_people_count: "Person Count",
 
     // Alerts
     alert_fight_detected: "Fight Incident Detected!",

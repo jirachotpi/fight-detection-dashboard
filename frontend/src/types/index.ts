@@ -160,3 +160,40 @@ export interface SystemHealth {
     db_status: string;
   };
 }
+
+export interface SemanticVideo {
+  video_id: string;
+  filename: string;
+  video_path: string;
+  video_url: string;
+  file_size_mb: number;
+  is_indexed: boolean;
+  total_segments: number;
+  duration_seconds: number;
+  indexed_at?: string;
+  status: string;
+}
+
+export interface SemanticSegment {
+  id: string;
+  video_id: string;
+  video_path: string;
+  video_title: string;
+  segment_index: number;
+  start_sec: number;
+  end_sec: number;
+  timestamp_label: string;
+  thumbnail_url: string;
+  thumbnail_path: string;
+  description: string;
+  tags: string[];
+  people_count: number;
+  match_score?: number;
+  created_at: string;
+}
+
+export interface SemanticSearchResponse {
+  query: string;
+  total_matches: number;
+  results: SemanticSegment[];
+}

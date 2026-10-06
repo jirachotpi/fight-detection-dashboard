@@ -26,7 +26,8 @@ import {
   Moon,
   Volume2,
   VolumeX,
-  Languages
+  Languages,
+  Search
 } from "lucide-react";
 
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
@@ -42,6 +43,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
 
   const NAV = [
     { href: "/dashboard", label: t.nav_dashboard,    icon: LayoutDashboard, roles: ["admin", "viewer"] },
+    { href: "/search",    label: t.nav_search,       icon: Search,          roles: ["admin", "viewer"] },
     { href: "/incidents", label: t.nav_incidents,    icon: ClipboardList,   roles: ["admin", "viewer"] },
     { href: "/cameras",   label: t.nav_cameras,      icon: Video,           roles: ["admin"] },
     { href: "/test",      label: t.nav_test,         icon: FlaskConical,    roles: ["admin", "viewer"] },

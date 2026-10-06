@@ -170,4 +170,29 @@ export const api = {
       }),
     getHealth: () => request<import("@/types").SystemHealth>("/api/system/health"),
   },
+
+  // ─── Semantic Video Search ───────────────────────
+  semantic: {
+    listVideos: () => request<import("@/types").SemanticVideo[]>("/api/semantic/videos"),
+    indexVideo: (data: { video_id: string; step_seconds?: number; max_duration_seconds?: number }) =>
+      request<{ ok: boolean; message: string; video_id: string; filename: string }>("/api/semantic/index", {
+        method: "POST",
+        body: JSON.stringify(data),
+      }),
+    getProgress: (videoId: string) =>
+      request<{ status: string; progress_percent: number; message: string }>(`/api/semantic/progress/${videoId}`),
+    search: (params?: { q?: string; video_id?: string; limit?: number }) => {
+      const qs = new URLSearchParams();
+      if (params?.q) qs.set("q", params.q);
+      if (params?.video_id) qs.set("video_id", params.video_id);
+      if (params?.limit) qs.set("limit", String(params.limit));
+      return request<import("@/types").SemanticSearchResponse>(`/api/semantic/search?${qs}`);
+    },
+    getSegments: (videoId: string) =>
+      request<import("@/types").SemanticSegment[]>(`/api/semantic/segments/${videoId}`),
+    deleteIndex: (videoId: string) =>
+      request<{ ok: boolean; message: string; deleted_count: number }>(`/api/semantic/index/${videoId}`, {
+        method: "DELETE",
+      }),
+  },
 };

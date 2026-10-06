@@ -1,0 +1,291 @@
+# -*- coding: utf-8 -*-
+"""
+Video Semantic Indexer & VLM Feature Extraction Module
+======================================================
+วิเคราะห์ไฟล์วิดีโอแบบแบ่งช่วงเวลา (Interval / Shot Segmentation)
+ตรวจจับบุคคล (YOLO-Pose), สีเสื้อผ้า, ท่าทาง/พฤติกรรม และสร้างคำบรรยายเชิงความหมาย
+พร้อมภาพ Thumbnail ประจำช่วงเวลา สำหรับระบบ Semantic Video Search
+"""
+
+import os
+import cv2
+import numpy as np
+import logging
+from datetime import datetime, timezone
+from typing import List, Dict, Any, Optional, Callable
+
+logger = logging.getLogger(__name__)
+
+COLOR_MAP = {
+    "black": ("สีดำ/สีเข้ม", ["ดำ", "สีดำ", "เสื้อดำ", "กางเกงดำ", "black", "dark"]),
+    "white": ("สีขาว", ["ขาว", "สีขาว", "เสื้อขาว", "กางเกงขาว", "white", "bright"]),
+    "gray": ("สีเทา", ["เทา", "สีเทา", "เสื้อเทา", "กางเกงเทา", "gray", "grey"]),
+    "red": ("สีแดง", ["แดง", "สีแดง", "เสื้อแดง", "กางเกงแดง", "red"]),
+    "orange": ("สีส้ม", ["ส้ม", "สีส้ม", "เสื้อส้ม", "orange"]),
+    "yellow": ("สีเหลือง", ["เหลือง", "สีเหลือง", "เสื้อเหลือง", "yellow"]),
+    "green": ("สีเขียว", ["เขียว", "สีเขียว", "เสื้อเขียว", "green"]),
+    "blue": ("สีน้ำเงิน/สียีนส์", ["น้ำเงิน", "ฟ้า", "สียีนส์", "ยีนส์", "เสื้อน้ำเงิน", "กางเกงยีนส์", "blue", "jeans"]),
+    "purple": ("สีม่วง", ["ม่วง", "สีม่วง", "เสื้อม่วง", "purple"]),
+    "multicolor": ("หลากสี", ["หลากสี", "multicolor"])
+}
+
+
+def _classify_clothing_color(crop_bgr: np.ndarray) -> str:
+    """จำแนกสีเสื้อผ้าจากภาพ Crop บริเวณลำตัวหรือกางเกงด้วยระบบสี HSV"""
+    if crop_bgr is None or crop_bgr.size == 0 or crop_bgr.shape[0] < 5 or crop_bgr.shape[1] < 5:
+        return "multicolor"
+
+    try:
+        hsv = cv2.cvtColor(crop_bgr, cv2.COLOR_BGR2HSV)
+        h = hsv[:, :, 0]
+        s = hsv[:, :, 1]
+        v = hsv[:, :, 2]
+
+        mean_s = float(np.mean(s))
+        mean_v = float(np.mean(v))
+
+        if mean_v < 60:
+            return "black"
+        elif mean_v > 190 and mean_s < 50:
+            return "white"
+        elif mean_s < 45:
+            return "gray"
+
+        median_h = float(np.median(h))
+        if median_h < 12 or median_h > 168:
+            return "red"
+        elif 12 <= median_h < 25:
+            return "orange"
+        elif 25 <= median_h < 35:
+            return "yellow"
+        elif 35 <= median_h < 85:
+            return "green"
+        elif 85 <= median_h < 135:
+            return "blue"
+        elif 135 <= median_h < 168:
+            return "purple"
+        return "multicolor"
+    except Exception:
+        return "multicolor"
+
+
+def _format_time_label(seconds: float) -> str:
+    """แปลงวินาทีเป็นข้อความ MM:SS"""
+    m = int(seconds // 60)
+    s = int(seconds % 60)
+    return f"{m:02d}:{s:02d}"
+
+
+class VideoSemanticIndexer:
+    def __init__(self, yolo_model_path: Optional[str] = None, output_thumb_dir: Optional[str] = None):
+        """
+        เครื่องมือวิเคราะห์และสร้าง Semantic Index สำหรับไฟล์วิดีโอ
+        """
+        base_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+        
+        if yolo_model_path is None:
+            self.yolo_model_path = os.path.join(base_dir, "ai_engine", "models", "yolo11n-pose.pt")
+        else:
+            self.yolo_model_path = yolo_model_path
+
+        if output_thumb_dir is None:
+            self.output_thumb_dir = os.path.join(base_dir, "backend", "thumbnails", "semantic")
+        else:
+            self.output_thumb_dir = output_thumb_dir
+
+        os.makedirs(self.output_thumb_dir, exist_ok=True)
+
+        self._yolo = None
+
+    def _get_yolo(self):
+        if self._yolo is None:
+            from ultralytics import YOLO
+            if not os.path.exists(self.yolo_model_path):
+                raise FileNotFoundError(f"YOLO model not found at: {self.yolo_model_path}")
+            self._yolo = YOLO(self.yolo_model_path)
+        return self._yolo
+
+    def index_video(
+        self,
+        video_path: str,
+        video_id: Optional[str] = None,
+        video_title: Optional[str] = None,
+        step_seconds: float = 2.5,
+        max_duration_seconds: Optional[float] = None,
+        progress_callback: Optional[Callable[[float, str], None]] = None
+    ) -> List[Dict[str, Any]]:
+        """
+        วิเคราะห์วิดีโอแบบแบ่งช่วงเวลา (Interval) และสร้างคำบรรยายเชิงความหมาย
+        
+        :param video_path: Path ไฟล์วิดีโอ
+        :param video_id: รหัสอ้างอิงวิดีโอ (ถ้าไม่ระบุจะใช้ชื่อไฟล์)
+        :param video_title: ชื่อหัวข้อวิดีโอ
+        :param step_seconds: ความกว้างของแต่ละช่วงเวลา (วินาที, ค่าเริ่มต้น 2.5s)
+        :param max_duration_seconds: ขีดจำกัดความยาวที่จะประมวลผล (None = ทั้งไฟล์)
+        :param progress_callback: ฟังก์ชันรับสถานะความคืบหน้า callback(percent, message)
+        """
+        if not os.path.exists(video_path):
+            raise FileNotFoundError(f"Video file does not exist: {video_path}")
+
+        if video_id is None:
+            video_id = os.path.splitext(os.path.basename(video_path))[0]
+
+        if video_title is None:
+            video_title = os.path.basename(video_path)
+
+        cap = cv2.VideoCapture(video_path)
+        if not cap.isOpened():
+            raise ValueError(f"Cannot open video file: {video_path}")
+
+        fps = cap.get(cv2.CAP_PROP_FPS) or 30.0
+        total_frames = cap.get(cv2.CAP_PROP_FRAME_COUNT) or 0
+        total_duration = total_frames / fps if fps > 0 else 0
+
+        target_duration = total_duration
+        if max_duration_seconds and max_duration_seconds > 0:
+            target_duration = min(total_duration, float(max_duration_seconds))
+
+        yolo = self._get_yolo()
+        segments: List[Dict[str, Any]] = []
+
+        current_sec = 0.0
+        segment_idx = 0
+
+        while current_sec < target_duration:
+            next_sec = min(current_sec + step_seconds, target_duration)
+            cap.set(cv2.CAP_PROP_POS_MSEC, current_sec * 1000.0)
+            ret, frame = cap.read()
+
+            if not ret or frame is None:
+                current_sec = next_sec
+                continue
+
+            h, w = frame.shape[:2]
+
+            # รันการตรวจจับมนุษย์และโครงร่างร่างกาย (Pose Estimation)
+            results = yolo(frame, verbose=False)[0]
+            boxes = results.boxes
+            keypoints = getattr(results, "keypoints", None)
+
+            people_count = len(boxes) if boxes is not None else 0
+            people_descriptions = []
+            segment_tags = set()
+
+            # บันทึกภาพ Snapshot ตัวแทนของช่วงเวลานี้
+            thumb_filename = f"thumb_sem_{video_id}_{segment_idx:04d}.jpg"
+            thumb_disk_path = os.path.join(self.output_thumb_dir, thumb_filename)
+            thumb_web_url = f"/api/incidents/thumbnail/semantic/{thumb_filename}"
+
+            # วาดกรอบสี่เหลี่ยมระบุบุคคลบน Thumbnail เพื่อให้ค้นหาเห็นชัดเจน
+            annotated_frame = frame.copy()
+
+            if people_count > 0:
+                segment_tags.add(f"{people_count} คน")
+                segment_tags.add(f"{people_count} person" if people_count == 1 else f"{people_count} people")
+                if people_count >= 2:
+                    segment_tags.add("กลุ่มคน")
+                    segment_tags.add("group")
+
+                for p_idx, box in enumerate(boxes):
+                    xyxy = box.xyxy[0].cpu().numpy().astype(int)
+                    x1, y1, x2, y2 = max(0, xyxy[0]), max(0, xyxy[1]), min(w, xyxy[2]), min(h, xyxy[3])
+                    bw, bh = x2 - x1, y2 - y1
+
+                    if bw < 10 or bh < 20:
+                        continue
+
+                    # วาด Bounding Box บนภาพ
+                    cv2.rectangle(annotated_frame, (x1, y1), (x2, y2), (0, 0, 240), 2)
+                    cv2.putText(
+                        annotated_frame,
+                        f"P{p_idx+1}",
+                        (x1, max(y1 - 6, 12)),
+                        cv2.FONT_HERSHEY_SIMPLEX,
+                        0.5,
+                        (0, 255, 255),
+                        1,
+                        cv2.LINE_AA
+                    )
+
+                    # Crop บริเวณเสื้อ (ช่วงลำตัวบน: 15% - 55% ของความสูงคน)
+                    top_y1 = int(y1 + bh * 0.15)
+                    top_y2 = int(y1 + bh * 0.55)
+                    crop_top = frame[top_y1:top_y2, x1:x2]
+
+                    # Crop บริเวณกางเกง (ช่วงล่าง: 55% - 95% ของความสูงคน)
+                    bot_y1 = int(y1 + bh * 0.55)
+                    bot_y2 = int(y1 + bh * 0.95)
+                    crop_bot = frame[bot_y1:bot_y2, x1:x2]
+
+                    color_top_key = _classify_clothing_color(crop_top)
+                    color_bot_key = _classify_clothing_color(crop_bot)
+
+                    color_top_info = COLOR_MAP.get(color_top_key, ("หลากสี", ["เสื้อ"]))
+                    color_bot_info = COLOR_MAP.get(color_bot_key, ("หลากสี", ["กางเกง"]))
+
+                    # รวบรวม Tags สำหรับการสืบค้น
+                    for t in color_top_info[1]:
+                        segment_tags.add(t)
+                        segment_tags.add(f"เสื้อ{t}")
+                    for t in color_bot_info[1]:
+                        segment_tags.add(t)
+                        segment_tags.add(f"กางเกง{t}")
+
+                    # ตรวจจับท่าทางเบื้องต้นจากความกว้างหรืออัตราส่วน
+                    aspect_ratio = bw / max(bh, 1)
+                    posture = "ยืน/เดิน"
+                    if aspect_ratio > 1.1:
+                        posture = "นอนราบ/ล้มลง"
+                        segment_tags.add("ล้ม")
+                        segment_tags.add("นอนราบ")
+                        segment_tags.add("fallen")
+                    else:
+                        segment_tags.add("ยืน")
+                        segment_tags.add("เดิน")
+
+                    p_desc = f"คนที่ {p_idx+1}: เสื้อ{color_top_info[0]} กางเกง{color_bot_info[0]} ({posture})"
+                    people_descriptions.append(p_desc)
+
+                summary_text = (
+                    f"ตรวจพบบุคคล {people_count} คน: " + ", ".join(people_descriptions)
+                )
+            else:
+                summary_text = "ไม่พบบุคคลในช่วงเวลานี้ (ฉากว่าง)"
+                segment_tags.add("ไม่มีคน")
+                segment_tags.add("ฉากว่าง")
+                segment_tags.add("empty")
+
+            # บันทึกภาพลงดิสก์
+            cv2.imwrite(thumb_disk_path, annotated_frame, [cv2.IMWRITE_JPEG_QUALITY, 80])
+
+            time_start_str = _format_time_label(current_sec)
+            time_end_str = _format_time_label(next_sec)
+            label = f"{time_start_str} - {time_end_str}"
+
+            seg_doc = {
+                "video_id": str(video_id),
+                "video_path": str(video_path),
+                "video_title": str(video_title),
+                "segment_index": segment_idx,
+                "start_sec": round(current_sec, 2),
+                "end_sec": round(next_sec, 2),
+                "timestamp_label": label,
+                "thumbnail_url": thumb_web_url,
+                "thumbnail_path": thumb_disk_path,
+                "description": summary_text,
+                "tags": sorted(list(segment_tags)),
+                "people_count": people_count,
+                "created_at": datetime.now(timezone.utc).isoformat()
+            }
+            segments.append(seg_doc)
+
+            segment_idx += 1
+            current_sec = next_sec
+
+            if progress_callback and target_duration > 0:
+                pct = min(round((current_sec / target_duration) * 100, 1), 100.0)
+                progress_callback(pct, f"กำลังวิเคราะห์ช่วงเวลา {label} (พบ {people_count} คน)...")
+
+        cap.release()
+        logger.info(f"✅ Indexed video {video_id}: Total {len(segments)} semantic segments created.")
+        return segments
