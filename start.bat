@@ -22,10 +22,10 @@ netstat -aon | findstr :8000 | findstr LISTENING >nul 2>&1
 if %ERRORLEVEL% EQU 0 (
     echo       - Backend is already active on Port 8000.
 ) else (
-    if exist "%BACKEND_DIR%\venv\Scripts\python.exe" (
-        start "Fight Detection Backend" /D "%BACKEND_DIR%" cmd /k "venv\Scripts\python.exe -m uvicorn app.main:app --host 0.0.0.0 --port 8000"
+    if exist "%BACKEND_DIR%\venv\Scripts\activate.bat" (
+        start "Fight Detection Backend" cmd /k "cd /d "%BACKEND_DIR%" && call venv\Scripts\activate.bat && python -m uvicorn app.main:app --host 0.0.0.0 --port 8000"
     ) else (
-        start "Fight Detection Backend" /D "%BACKEND_DIR%" cmd /k "python -m uvicorn app.main:app --host 0.0.0.0 --port 8000"
+        start "Fight Detection Backend" cmd /k "cd /d "%BACKEND_DIR%" && python -m uvicorn app.main:app --host 0.0.0.0 --port 8000"
     )
 )
 
@@ -35,7 +35,7 @@ netstat -aon | findstr :3000 | findstr LISTENING >nul 2>&1
 if %ERRORLEVEL% EQU 0 (
     echo       - Frontend is already active on Port 3000.
 ) else (
-    start "Fight Detection Frontend" /D "%FRONTEND_DIR%" cmd /k "npm run dev"
+    start "Fight Detection Frontend" cmd /k "cd /d "%FRONTEND_DIR%" && npm run dev"
 )
 
 :: 3. Fast Parallel Polling (Checks both ports simultaneously)
