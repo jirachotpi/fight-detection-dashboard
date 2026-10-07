@@ -155,12 +155,13 @@ async def test_video(
             os.remove(temp_path)
 
 
-@router.get("/thumbnail/{filename}")
+@router.get("/thumbnail/{filename:path}")
 async def get_thumbnail(filename: str):
-    """ให้บริการภาพ Snapshot/Thumbnail ของเหตุการณ์"""
+    """ให้บริการภาพ Snapshot/Thumbnail ของเหตุการณ์ (รองรับทั้งไฟล์ในรูทและโฟลเดอร์ย่อย เช่น semantic/)"""
     from app.core.config import settings
-    clean_filename = os.path.basename(filename)
-    file_path = os.path.abspath(os.path.join(settings.THUMBNAILS_DIR, clean_filename))
+    # ทำความสะอาดพาธ ป้องกัน Path traversal
+    normalized = os.path.normpath(filename).lstrip("\\/").replace("..", "")
+    file_path = os.path.abspath(os.path.join(settings.THUMBNAILS_DIR, normalized))
     thumbnails_dir = os.path.abspath(settings.THUMBNAILS_DIR)
 
     # ป้องกัน Path Traversal
@@ -170,3 +171,4 @@ async def get_thumbnail(filename: str):
         raise HTTPException(status_code=404, detail="Thumbnail not found")
 
     return FileResponse(file_path, media_type="image/jpeg")
+
