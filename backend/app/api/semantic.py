@@ -318,15 +318,18 @@ async def search_semantic_segments(
             # CLIP Cosine similarity ปกติของภาพทั่วไปจะอยู่ที่ 0.16 - 0.22 (ความหมายไม่ตรง)
             # และ 0.235 - 0.35+ เมื่อภาพมีความหมายตรงกับคำค้นหาจริง
             clip_cos = cos_scores_map[item_id]
-            norm_clip = max(0.0, min(1.0, (clip_cos - 0.225) / 0.125))
-            final_score = (norm_clip * 0.75) + (min(kw_score, 0.4) * 0.25)
-            item["match_score"] = round(final_score * 100, 1)
+            norm_clip = max(0.0, min(1.0, (clip_cos - 0.220) / 0.130))
+            # ให้น้ำหนักทั้ง Visual Embedding และ Semantic Tags / Description
+            final_score = (norm_clip * 0.65) + (min(kw_score, 0.5) * 0.70)
+            item["match_score"] = round(min(1.0, final_score) * 100, 1)
         else:
             # กรณีไม่มีเวกเตอร์ (Indexed ก่อนหน้า) ให้ใช้ Keyword Match
             item["match_score"] = round(min(1.0, kw_score) * 100, 1)
 
-        # กรองเฉพาะรายการที่คะแนนตรงจริง (ต้องมี match_score >= 30.0% หรือมี Keyword ชัดเจน)
-        if item["match_score"] >= 30.0 or (kw_score >= 0.20 and item["match_score"] >= 15.0):
+        # กรองเฉพาะรายการที่คะแนนตรงจริง:
+        # 1. match_score >= 25.0% (CLIP Visual similarity สูง)
+        # 2. หรือ kw_score >= 0.10 (มีคำค้นหาตรงกับแท็กหรือคำบรรยายชัดเจน)
+        if item["match_score"] >= 25.0 or kw_score >= 0.10:
             processed_results.append(item)
 
     # เรียงลำดับตามคะแนนความเกี่ยวข้องมากที่สุดก่อน แล้วตามด้วยเวลาเริ่มต้น

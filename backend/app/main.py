@@ -1,4 +1,11 @@
-import sys
+import sys, os
+
+_root_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+_ai_dir = os.path.join(_root_dir, "ai_engine")
+if _root_dir not in sys.path:
+    sys.path.insert(0, _root_dir)
+if _ai_dir not in sys.path:
+    sys.path.insert(0, _ai_dir)
 
 def _get_int_max_str_digits() -> int:
     return 4300

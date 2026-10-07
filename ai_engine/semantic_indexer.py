@@ -17,6 +17,7 @@ from typing import List, Dict, Any, Optional, Callable
 logger = logging.getLogger(__name__)
 
 COLOR_MAP = {
+    "shirtless": ("ถอดเสื้อ (ไม่สวมเสื้อ)", ["ถอดเสื้อ", "ไม่สวมเสื้อ", "shirtless", "bare chest"]),
     "black": ("สีดำ/สีเข้ม", ["ดำ", "สีดำ", "เสื้อดำ", "กางเกงดำ", "black", "dark"]),
     "white": ("สีขาว", ["ขาว", "สีขาว", "เสื้อขาว", "กางเกงขาว", "white", "bright"]),
     "gray": ("สีเทา", ["เทา", "สีเทา", "เสื้อเทา", "กางเกงเทา", "gray", "grey"]),
@@ -30,7 +31,35 @@ COLOR_MAP = {
     "multicolor": ("หลากสี", ["หลากสี", "multicolor"])
 }
 
-CLOTHING_COLOR_KEYS = ["black", "white", "gray", "brown", "red", "blue", "green", "yellow", "orange", "purple"]
+UPPER_BODY_KEYS = [
+    "shirtless", "black", "white", "gray", "brown", "blue", "red", "green", "yellow", "orange"
+]
+UPPER_BODY_PROMPTS = [
+    "shirtless bare chest no shirt",
+    "black shirt or black jacket or black t-shirt",
+    "white shirt or white t-shirt",
+    "grey shirt or grey t-shirt",
+    "brown shirt or brown jacket",
+    "blue shirt or blue t-shirt",
+    "red shirt or red t-shirt",
+    "green shirt",
+    "yellow shirt",
+    "orange shirt"
+]
+
+LOWER_BODY_KEYS = [
+    "black", "gray", "blue", "white", "brown", "red", "green"
+]
+LOWER_BODY_PROMPTS = [
+    "black pants or dark trousers",
+    "grey pants or grey sweatpants",
+    "blue jeans or blue denim pants",
+    "white pants or light shorts",
+    "brown pants",
+    "red pants",
+    "green pants"
+]
+
 
 # เฉพาะเหตุการณ์และวัตถุระดับฉาก (ไม่รวมสีเสื้อผ้าซึ่งจะวิเคราะห์จากตัวบุคคลโดยตรง)
 ZERO_SHOT_CONCEPTS = [
@@ -142,27 +171,66 @@ class VideoSemanticIndexer:
         if self._clip is not None and self._concept_embs is None:
             try:
                 self._concept_embs = [self._clip.encode_text(c[1]) for c in ZERO_SHOT_CONCEPTS]
-                self._clothing_embs = [self._clip.encode_text(f"{c} clothing") for c in CLOTHING_COLOR_KEYS]
+                self._upper_embs = [self._clip.encode_text(p) for p in UPPER_BODY_PROMPTS]
+                self._lower_embs = [self._clip.encode_text(p) for p in LOWER_BODY_PROMPTS]
             except Exception as e:
                 logger.warning(f"Failed to pre-encode concept/clothing embeddings: {e}")
 
         return self._clip
 
-    def _classify_clothing(self, crop_bgr: np.ndarray) -> str:
+    def _classify_upper_body(self, crop_bgr: np.ndarray, full_person_crop: Optional[np.ndarray] = None) -> tuple[str, list[str]]:
         if crop_bgr is None or crop_bgr.size == 0 or crop_bgr.shape[0] < 8 or crop_bgr.shape[1] < 8:
-            return "multicolor"
-        # 1. ใช้ CLIP Zero-Shot จำแนกสีจากภาพ Crop ตัวบุคคลโดยตรง
-        if self._clip is not None and getattr(self, "_clothing_embs", None):
+            return "multicolor", []
+        extra_tags = []
+        if self._clip is not None and getattr(self, "_upper_embs", None):
             try:
                 crop_emb = self._clip.encode_image(crop_bgr)
-                scores = self._clip.compute_similarity(crop_emb, self._clothing_embs)
+                scores = list(self._clip.compute_similarity(crop_emb, self._upper_embs))
+
+                # ตรวจสอบเพิ่มเติมกับภาพเต็มตัวสำหรับกรณีถอดเสื้อ (เพราะภาพทั้งตัวจะเห็นอกเปล่าชัดเจนมาก)
+                if full_person_crop is not None and full_person_crop.size > 0:
+                    full_emb = self._clip.encode_image(full_person_crop)
+                    s_shirtless = float(self._clip.compute_similarity(full_emb, [self._upper_embs[0]])[0])
+                    if s_shirtless >= 0.235 and s_shirtless > float(scores[0]):
+                        scores[0] = s_shirtless
+
                 best_idx = int(np.argmax(scores))
+                best_key = UPPER_BODY_KEYS[best_idx]
+
+                # หากคะแนนระหว่างดำกับเทาใกล้กันมาก ให้เพิ่มแท็กทั้งสองสี
+                black_idx = UPPER_BODY_KEYS.index("black")
+                gray_idx = UPPER_BODY_KEYS.index("gray")
+                if abs(scores[black_idx] - scores[gray_idx]) < 0.02 and max(scores[black_idx], scores[gray_idx]) >= 0.22:
+                    extra_tags.extend(["ดำ", "สีดำ", "เสื้อดำ", "เทา", "สีเทา", "เสื้อเทา", "black", "grey", "gray"])
+
                 if scores[best_idx] >= 0.18:
-                    return CLOTHING_COLOR_KEYS[best_idx]
+                    return best_key, extra_tags
             except Exception:
                 pass
-        # 2. จำแนกสำรองด้วย HSV
-        return _classify_clothing_color_hsv(crop_bgr)
+        return _classify_clothing_color_hsv(crop_bgr), extra_tags
+
+    def _classify_lower_body(self, crop_bgr: np.ndarray) -> tuple[str, list[str]]:
+        if crop_bgr is None or crop_bgr.size == 0 or crop_bgr.shape[0] < 8 or crop_bgr.shape[1] < 8:
+            return "multicolor", []
+        extra_tags = []
+        if self._clip is not None and getattr(self, "_lower_embs", None):
+            try:
+                crop_emb = self._clip.encode_image(crop_bgr)
+                scores = list(self._clip.compute_similarity(crop_emb, self._lower_embs))
+                best_idx = int(np.argmax(scores))
+                best_key = LOWER_BODY_KEYS[best_idx]
+
+                black_idx = LOWER_BODY_KEYS.index("black")
+                gray_idx = LOWER_BODY_KEYS.index("gray")
+                if abs(scores[black_idx] - scores[gray_idx]) < 0.02 and max(scores[black_idx], scores[gray_idx]) >= 0.22:
+                    extra_tags.extend(["กางเกงดำ", "กางเกงเทา", "กางเกงสีดำ", "กางเกงสีเทา", "black pants", "grey pants"])
+
+                if scores[best_idx] >= 0.18:
+                    return best_key, extra_tags
+            except Exception:
+                pass
+        return _classify_clothing_color_hsv(crop_bgr), extra_tags
+
 
 
     def index_video(
@@ -283,6 +351,9 @@ class VideoSemanticIndexer:
                         cv2.LINE_AA
                     )
 
+                    # Crop บริเวณคนทั้งตัว
+                    person_crop = frame[y1:y2, x1:x2]
+
                     # Crop บริเวณเสื้อ (ช่วงลำตัวบน: 15% - 55% ของความสูงคน)
                     top_y1 = int(y1 + bh * 0.15)
                     top_y2 = int(y1 + bh * 0.55)
@@ -293,8 +364,8 @@ class VideoSemanticIndexer:
                     bot_y2 = int(y1 + bh * 0.95)
                     crop_bot = frame[bot_y1:bot_y2, x1:x2]
 
-                    color_top_key = self._classify_clothing(crop_top)
-                    color_bot_key = self._classify_clothing(crop_bot)
+                    color_top_key, extra_top_tags = self._classify_upper_body(crop_top, person_crop)
+                    color_bot_key, extra_bot_tags = self._classify_lower_body(crop_bot)
 
                     color_top_info = COLOR_MAP.get(color_top_key, ("หลากสี", ["เสื้อ"]))
                     color_bot_info = COLOR_MAP.get(color_bot_key, ("หลากสี", ["กางเกง"]))
@@ -302,12 +373,17 @@ class VideoSemanticIndexer:
                     # รวบรวม Tags สำหรับการสืบค้น
                     for t in color_top_info[1]:
                         segment_tags.add(t)
-                        if not t.startswith("เสื้อ") and not t.startswith("กางเกง"):
+                        if not t.startswith("เสื้อ") and not t.startswith("กางเกง") and color_top_key != "shirtless":
                             segment_tags.add(f"เสื้อ{t}")
+                    for t in extra_top_tags:
+                        segment_tags.add(t)
+
                     for t in color_bot_info[1]:
                         segment_tags.add(t)
                         if not t.startswith("เสื้อ") and not t.startswith("กางเกง"):
                             segment_tags.add(f"กางเกง{t}")
+                    for t in extra_bot_tags:
+                        segment_tags.add(t)
 
                     # ตรวจจับท่าทางเบื้องต้นจากความกว้างหรืออัตราส่วน
                     aspect_ratio = bw / max(bh, 1)
@@ -321,7 +397,12 @@ class VideoSemanticIndexer:
                         segment_tags.add("ยืน")
                         segment_tags.add("เดิน")
 
-                    p_desc = f"คนที่ {p_idx+1}: เสื้อ{color_top_info[0]} กางเกง{color_bot_info[0]} ({posture})"
+                    if color_top_key == "shirtless":
+                        top_desc = color_top_info[0]
+                    else:
+                        top_desc = f"เสื้อ{color_top_info[0]}"
+
+                    p_desc = f"คนที่ {p_idx+1}: {top_desc} กางเกง{color_bot_info[0]} ({posture})"
                     people_descriptions.append(p_desc)
 
                 summary_text = (
