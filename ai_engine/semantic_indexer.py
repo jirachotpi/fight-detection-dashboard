@@ -29,6 +29,26 @@ COLOR_MAP = {
     "multicolor": ("หลากสี", ["หลากสี", "multicolor"])
 }
 
+ZERO_SHOT_CONCEPTS = [
+    ("คนยืน", "standing"),
+    ("คนเดิน", "walking"),
+    ("คนวิ่ง", "running"),
+    ("คนล้มลงกับพื้น", "fallen"),
+    ("คนใส่เสื้อสีแดง", "red shirt"),
+    ("คนใส่เสื้อสีดำ", "black shirt"),
+    ("คนใส่เสื้อสีขาว", "white shirt"),
+    ("คนใส่เสื้อสีน้ำเงิน", "blue shirt"),
+    ("คนใส่กางเกงยีนส์", "blue jeans"),
+    ("คนใส่กางเกงขาสั้น", "shorts"),
+    ("คนสวมหมวกกันน็อก", "helmet"),
+    ("คนสะพายกระเป๋าเป้", "backpack"),
+    ("คนขี่จักรยาน", "bicycle"),
+    ("รถมอเตอร์ไซค์", "motorcycle"),
+    ("รถยนต์", "car"),
+    ("การต่อสู้ทะเลาะวิวาท", "fighting"),
+    ("กลุ่มคนหลายคน", "crowd"),
+]
+
 
 def _classify_clothing_color(crop_bgr: np.ndarray) -> str:
     """จำแนกสีเสื้อผ้าจากภาพ Crop บริเวณลำตัวหรือกางเกงด้วยระบบสี HSV"""
@@ -96,6 +116,8 @@ class VideoSemanticIndexer:
         os.makedirs(self.output_thumb_dir, exist_ok=True)
 
         self._yolo = None
+        self._clip = None
+        self._concept_embs = None
 
     def _get_yolo(self):
         if self._yolo is None:
@@ -104,6 +126,17 @@ class VideoSemanticIndexer:
                 raise FileNotFoundError(f"YOLO model not found at: {self.yolo_model_path}")
             self._yolo = YOLO(self.yolo_model_path)
         return self._yolo
+
+    def _get_clip(self):
+        if self._clip is None:
+            try:
+                from ai_engine.multimodal_clip_engine import get_clip_engine
+                self._clip = get_clip_engine()
+                self._concept_embs = [self._clip.encode_text(c[0]) for c in ZERO_SHOT_CONCEPTS]
+            except Exception as e:
+                logger.warning(f"Could not initialize Multimodal CLIP engine: {e}")
+                self._clip = None
+        return self._clip
 
     def index_video(
         self,
@@ -146,6 +179,7 @@ class VideoSemanticIndexer:
             target_duration = min(total_duration, float(max_duration_seconds))
 
         yolo = self._get_yolo()
+        clip = self._get_clip()
         segments: List[Dict[str, Any]] = []
 
         current_sec = 0.0
@@ -162,6 +196,21 @@ class VideoSemanticIndexer:
 
             h, w = frame.shape[:2]
 
+            # Multimodal CLIP 512-dim Embedding & Zero-Shot Concepts
+            embedding = None
+            clip_detected_tags = []
+            if clip is not None:
+                try:
+                    embedding = clip.encode_image(frame)
+                    if self._concept_embs:
+                        concept_scores = clip.compute_similarity(embedding, self._concept_embs)
+                        for (th_tag, en_tag), score in zip(ZERO_SHOT_CONCEPTS, concept_scores):
+                            if score >= 0.22:
+                                clip_detected_tags.append(th_tag)
+                                clip_detected_tags.append(en_tag)
+                except Exception as e:
+                    logger.warning(f"CLIP embedding failed for frame: {e}")
+
             # รันการตรวจจับมนุษย์และโครงร่างร่างกาย (Pose Estimation)
             results = yolo(frame, verbose=False)[0]
             boxes = results.boxes
@@ -169,7 +218,7 @@ class VideoSemanticIndexer:
 
             people_count = len(boxes) if boxes is not None else 0
             people_descriptions = []
-            segment_tags = set()
+            segment_tags = set(clip_detected_tags)
 
             # บันทึกภาพ Snapshot ตัวแทนของช่วงเวลานี้
             thumb_filename = f"thumb_sem_{video_id}_{segment_idx:04d}.jpg"
@@ -277,6 +326,7 @@ class VideoSemanticIndexer:
                 "description": summary_text,
                 "tags": sorted(list(segment_tags)),
                 "people_count": people_count,
+                "embedding": embedding,
                 "created_at": datetime.now(timezone.utc).isoformat()
             }
             segments.append(seg_doc)

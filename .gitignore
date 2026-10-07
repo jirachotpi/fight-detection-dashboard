@@ -7,6 +7,10 @@
 *.npy
 *.h5
 *.onnx
+*.bin
+*.safetensors
+ai_engine/models/
+models/
 
 # Data directories
 data/

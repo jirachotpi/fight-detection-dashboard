@@ -230,7 +230,7 @@ async def search_semantic_segments(
 ):
     """
     สืบค้นวิดีโอเชิงความหมาย (Semantic Video Search)
-    ค้นหาจาก Text Description และ Attribute Tags พร้อมคำนวณคะแนนความเกี่ยวข้อง (Relevance Score)
+    ใช้ Multimodal Multilingual CLIP Cosine Similarity ผสาน Keyword Boost พร้อมจัดอันดับคะแนน
     """
     db = get_db()
     query_text = (q or "").strip()
@@ -239,46 +239,87 @@ async def search_semantic_segments(
     if video_id and video_id.strip():
         filter_dict["video_id"] = video_id.strip()
 
-    # ถ้าระบุคำค้นหา
-    if query_text:
-        # แยกคำเป็นโทเค็นเพื่อรองรับการค้นหาหลายคำ
-        tokens = [t.strip() for t in query_text.replace(",", " ").split() if len(t.strip()) > 0]
-        
-        # ค้นหาผ่าน Regex ที่ยืดหยุ่น (Partial / Case-insensitive match)
-        regex_patterns = [{"description": {"$regex": tok, "$options": "i"}} for tok in tokens]
-        tag_patterns = [{"tags": {"$regex": tok, "$options": "i"}} for tok in tokens]
-        
-        filter_dict["$or"] = regex_patterns + tag_patterns
+    cursor = db.semantic_segments.find(filter_dict).limit(limit * 5)
+    raw_results = await cursor.to_list(length=limit * 5)
 
-    cursor = db.semantic_segments.find(filter_dict).limit(limit * 2)
-    raw_results = await cursor.to_list(length=limit * 2)
+    if not raw_results:
+        return {"query": query_text, "total_matches": 0, "results": []}
 
-    # คำนวณความเกี่ยวข้อง (Match Relevance Score)
+    # ถ้าไม่มีคำค้นหา ส่งคืนทุกรายการเรียงตามลำดับเวลา
+    if not query_text:
+        processed_results = []
+        for item in raw_results:
+            item["id"] = str(item["_id"])
+            item.pop("_id", None)
+            item.pop("embedding", None)
+            item["match_score"] = 100.0
+            processed_results.append(item)
+        processed_results.sort(key=lambda x: (x.get("video_id", ""), x.get("start_sec", 0)))
+        return {
+            "query": "",
+            "total_matches": len(processed_results[:limit]),
+            "results": processed_results[:limit]
+        }
+
+    # โหลด Multimodal CLIP Engine
+    clip_engine = None
+    query_emb = None
+    try:
+        from multimodal_clip_engine import get_clip_engine, MultimodalClipEngine
+        clip_engine = get_clip_engine()
+        query_emb = clip_engine.encode_text(query_text)
+    except Exception as e:
+        logger.warning(f"CLIP engine not available for search: {e}")
+
+    tokens_lower = [t.lower() for t in query_text.replace(",", " ").split() if t.strip()]
+
+    # แยกไอเท็มที่มีเวกเตอร์ Embedding
+    items_with_emb = [item for item in raw_results if "embedding" in item and item["embedding"]]
+    cos_scores_map = {}
+
+    if query_emb is not None and items_with_emb:
+        try:
+            emb_matrix = [item["embedding"] for item in items_with_emb]
+            from multimodal_clip_engine import MultimodalClipEngine
+            scores = MultimodalClipEngine.compute_similarity(query_emb, emb_matrix)
+            for item, s in zip(items_with_emb, scores):
+                cos_scores_map[str(item["_id"])] = float(s)
+        except Exception as e:
+            logger.warning(f"Error computing CLIP similarity: {e}")
+
     processed_results = []
-    tokens_lower = [t.lower() for t in query_text.split() if t]
-
     for item in raw_results:
-        item["id"] = str(item["_id"])
+        item_id = str(item["_id"])
+        item["id"] = item_id
         item.pop("_id", None)
+        item.pop("embedding", None)  # ไม่ส่งเวกเตอร์ 512 มิติขนาดใหญ่กลับไปที่หน้าเว็บ
 
-        score = 0
         desc_lower = (item.get("description") or "").lower()
         tags_lower = [str(tg).lower() for tg in (item.get("tags") or [])]
 
-        if not tokens_lower:
-            score = 1.0
-        else:
-            for tok in tokens_lower:
-                if tok in desc_lower:
-                    score += 2.0
-                for tg in tags_lower:
-                    if tok in tg:
-                        score += 3.0
-                    elif tg in tok:
-                        score += 1.5
+        # คำนวณ Keyword Match Boost
+        kw_score = 0.0
+        for tok in tokens_lower:
+            if tok in desc_lower:
+                kw_score += 0.10
+            for tg in tags_lower:
+                if tok in tg or tg in tok:
+                    kw_score += 0.15
 
-        item["match_score"] = round(score, 2)
-        processed_results.append(item)
+        if item_id in cos_scores_map:
+            # CLIP Cosine similarity ปกติจะอยู่ระหว่าง 0.12 - 0.35
+            clip_cos = cos_scores_map[item_id]
+            # แปลงเป็นเปอร์เซ็นต์ (0 - 100%)
+            norm_clip = max(0.0, min(1.0, (clip_cos - 0.12) / 0.22))
+            final_score = (norm_clip * 0.85) + (min(kw_score, 0.4) * 0.15)
+            item["match_score"] = round(final_score * 100, 1)
+        else:
+            # กรณีไม่มีเวกเตอร์ (Indexed ก่อนหน้า) ให้ใช้ Keyword Match
+            item["match_score"] = round(min(1.0, kw_score) * 100, 1)
+
+        # กรองเฉพาะรายการที่คะแนนถึงเกณฑ์ หรือตรงกับคีย์เวิร์ด
+        if item["match_score"] >= 20.0 or kw_score > 0.0:
+            processed_results.append(item)
 
     # เรียงลำดับตามคะแนนความเกี่ยวข้องมากที่สุดก่อน แล้วตามด้วยเวลาเริ่มต้น
     processed_results.sort(key=lambda x: (-x["match_score"], x.get("start_sec", 0)))
