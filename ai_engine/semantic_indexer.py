@@ -20,6 +20,7 @@ COLOR_MAP = {
     "black": ("สีดำ/สีเข้ม", ["ดำ", "สีดำ", "เสื้อดำ", "กางเกงดำ", "black", "dark"]),
     "white": ("สีขาว", ["ขาว", "สีขาว", "เสื้อขาว", "กางเกงขาว", "white", "bright"]),
     "gray": ("สีเทา", ["เทา", "สีเทา", "เสื้อเทา", "กางเกงเทา", "gray", "grey"]),
+    "brown": ("สีน้ำตาล", ["น้ำตาล", "สีน้ำตาล", "เสื้อน้ำตาล", "กางเกงน้ำตาล", "brown"]),
     "red": ("สีแดง", ["แดง", "สีแดง", "เสื้อแดง", "กางเกงแดง", "red"]),
     "orange": ("สีส้ม", ["ส้ม", "สีส้ม", "เสื้อส้ม", "orange"]),
     "yellow": ("สีเหลือง", ["เหลือง", "สีเหลือง", "เสื้อเหลือง", "yellow"]),
@@ -29,35 +30,31 @@ COLOR_MAP = {
     "multicolor": ("หลากสี", ["หลากสี", "multicolor"])
 }
 
+CLOTHING_COLOR_KEYS = ["black", "white", "gray", "brown", "red", "blue", "green", "yellow", "orange", "purple"]
+
+# เฉพาะเหตุการณ์และวัตถุระดับฉาก (ไม่รวมสีเสื้อผ้าซึ่งจะวิเคราะห์จากตัวบุคคลโดยตรง)
 ZERO_SHOT_CONCEPTS = [
-    ("คนยืน", "standing"),
-    ("คนเดิน", "walking"),
-    ("คนวิ่ง", "running"),
-    ("คนล้มลงกับพื้น", "fallen"),
-    ("คนใส่เสื้อสีแดง", "red shirt"),
-    ("คนใส่เสื้อสีดำ", "black shirt"),
-    ("คนใส่เสื้อสีขาว", "white shirt"),
-    ("คนใส่เสื้อสีน้ำเงิน", "blue shirt"),
-    ("คนใส่กางเกงยีนส์", "blue jeans"),
-    ("คนใส่กางเกงขาสั้น", "shorts"),
-    ("คนสวมหมวกกันน็อก", "helmet"),
-    ("คนสะพายกระเป๋าเป้", "backpack"),
-    ("คนขี่จักรยาน", "bicycle"),
+    ("คนยืน", "a person standing"),
+    ("คนเดิน", "a person walking"),
+    ("คนวิ่ง", "a person running fast"),
+    ("คนล้มลงกับพื้น", "a person falling on the ground"),
+    ("คนสวมหมวกกันน็อก", "wearing helmet"),
+    ("คนสะพายกระเป๋าเป้", "wearing backpack"),
+    ("คนขี่จักรยาน", "riding bicycle"),
     ("รถมอเตอร์ไซค์", "motorcycle"),
-    ("รถยนต์", "car"),
-    ("การต่อสู้ทะเลาะวิวาท", "fighting"),
-    ("กลุ่มคนหลายคน", "crowd"),
+    ("รถยนต์", "car on road"),
+    ("การต่อสู้ทะเลาะวิวาท", "fighting violence brawl punch kick"),
+    ("กลุ่มคนหลายคน", "crowd of people"),
 ]
 
 
-def _classify_clothing_color(crop_bgr: np.ndarray) -> str:
-    """จำแนกสีเสื้อผ้าจากภาพ Crop บริเวณลำตัวหรือกางเกงด้วยระบบสี HSV"""
+def _classify_clothing_color_hsv(crop_bgr: np.ndarray) -> str:
+    """จำแนกสีเสื้อผ้าสำรองด้วยระบบ HSV (เมื่อไม่มี CLIP หรือภาพเล็กเกินไป)"""
     if crop_bgr is None or crop_bgr.size == 0 or crop_bgr.shape[0] < 5 or crop_bgr.shape[1] < 5:
         return "multicolor"
 
     try:
         hsv = cv2.cvtColor(crop_bgr, cv2.COLOR_BGR2HSV)
-        h = hsv[:, :, 0]
         s = hsv[:, :, 1]
         v = hsv[:, :, 2]
 
@@ -68,14 +65,15 @@ def _classify_clothing_color(crop_bgr: np.ndarray) -> str:
             return "black"
         elif mean_v > 190 and mean_s < 50:
             return "white"
-        elif mean_s < 45:
+        elif mean_s < 65:  # ความอิ่มตัวสีต่ำถือเป็นโทนเทา/สีกลาง ป้องกันหลุดไปเป็นสีแดง
             return "gray"
 
-        median_h = float(np.median(h))
-        if median_h < 12 or median_h > 168:
+        median_h = float(np.median(hsv[:, :, 0]))
+        # สีแดงแท้จริงต้องมีความสดของสีสูง (Saturation >= 80)
+        if (median_h < 12 or median_h > 168) and mean_s >= 80:
             return "red"
         elif 12 <= median_h < 25:
-            return "orange"
+            return "brown" if mean_v < 130 else "orange"
         elif 25 <= median_h < 35:
             return "yellow"
         elif 35 <= median_h < 85:
@@ -84,9 +82,10 @@ def _classify_clothing_color(crop_bgr: np.ndarray) -> str:
             return "blue"
         elif 135 <= median_h < 168:
             return "purple"
-        return "multicolor"
+        return "gray"
     except Exception:
-        return "multicolor"
+        return "gray"
+
 
 
 def _format_time_label(seconds: float) -> str:
@@ -132,16 +131,39 @@ class VideoSemanticIndexer:
             try:
                 from ai_engine.multimodal_clip_engine import get_clip_engine
                 self._clip = get_clip_engine()
-                self._concept_embs = [self._clip.encode_text(c[0]) for c in ZERO_SHOT_CONCEPTS]
             except Exception:
                 try:
                     from multimodal_clip_engine import get_clip_engine
                     self._clip = get_clip_engine()
-                    self._concept_embs = [self._clip.encode_text(c[0]) for c in ZERO_SHOT_CONCEPTS]
                 except Exception as e:
                     logger.warning(f"Could not initialize Multimodal CLIP engine: {e}")
                     self._clip = None
+
+        if self._clip is not None and self._concept_embs is None:
+            try:
+                self._concept_embs = [self._clip.encode_text(c[1]) for c in ZERO_SHOT_CONCEPTS]
+                self._clothing_embs = [self._clip.encode_text(f"{c} clothing") for c in CLOTHING_COLOR_KEYS]
+            except Exception as e:
+                logger.warning(f"Failed to pre-encode concept/clothing embeddings: {e}")
+
         return self._clip
+
+    def _classify_clothing(self, crop_bgr: np.ndarray) -> str:
+        if crop_bgr is None or crop_bgr.size == 0 or crop_bgr.shape[0] < 8 or crop_bgr.shape[1] < 8:
+            return "multicolor"
+        # 1. ใช้ CLIP Zero-Shot จำแนกสีจากภาพ Crop ตัวบุคคลโดยตรง
+        if self._clip is not None and getattr(self, "_clothing_embs", None):
+            try:
+                crop_emb = self._clip.encode_image(crop_bgr)
+                scores = self._clip.compute_similarity(crop_emb, self._clothing_embs)
+                best_idx = int(np.argmax(scores))
+                if scores[best_idx] >= 0.18:
+                    return CLOTHING_COLOR_KEYS[best_idx]
+            except Exception:
+                pass
+        # 2. จำแนกสำรองด้วย HSV
+        return _classify_clothing_color_hsv(crop_bgr)
+
 
     def index_video(
         self,
@@ -210,7 +232,7 @@ class VideoSemanticIndexer:
                     if self._concept_embs:
                         concept_scores = clip.compute_similarity(embedding, self._concept_embs)
                         for (th_tag, en_tag), score in zip(ZERO_SHOT_CONCEPTS, concept_scores):
-                            if score >= 0.22:
+                            if score >= 0.25:
                                 clip_detected_tags.append(th_tag)
                                 clip_detected_tags.append(en_tag)
                 except Exception as e:
@@ -271,8 +293,8 @@ class VideoSemanticIndexer:
                     bot_y2 = int(y1 + bh * 0.95)
                     crop_bot = frame[bot_y1:bot_y2, x1:x2]
 
-                    color_top_key = _classify_clothing_color(crop_top)
-                    color_bot_key = _classify_clothing_color(crop_bot)
+                    color_top_key = self._classify_clothing(crop_top)
+                    color_bot_key = self._classify_clothing(crop_bot)
 
                     color_top_info = COLOR_MAP.get(color_top_key, ("หลากสี", ["เสื้อ"]))
                     color_bot_info = COLOR_MAP.get(color_bot_key, ("หลากสี", ["กางเกง"]))
