@@ -178,7 +178,7 @@ class VideoSemanticIndexer:
 
         return self._clip
 
-    def _classify_upper_body(self, crop_bgr: np.ndarray, full_person_crop: Optional[np.ndarray] = None) -> tuple[str, list[str]]:
+    def _classify_upper_body(self, crop_bgr: np.ndarray, is_lying: bool = False, full_person_crop: Optional[np.ndarray] = None) -> tuple[str, list[str]]:
         if crop_bgr is None or crop_bgr.size == 0 or crop_bgr.shape[0] < 8 or crop_bgr.shape[1] < 8:
             return "multicolor", []
         extra_tags = []
@@ -187,8 +187,8 @@ class VideoSemanticIndexer:
                 crop_emb = self._clip.encode_image(crop_bgr)
                 scores = list(self._clip.compute_similarity(crop_emb, self._upper_embs))
 
-                # ตรวจสอบเพิ่มเติมกับภาพเต็มตัวสำหรับกรณีถอดเสื้อ (เพราะภาพทั้งตัวจะเห็นอกเปล่าชัดเจนมาก)
-                if full_person_crop is not None and full_person_crop.size > 0:
+                # เฉพาะกรณีที่คนอยู่ในท่านอนราบ/ล้มลง จึงตรวจสอบเพิ่มเติมกับภาพทั้งตัวสำหรับกรณีถอดเสื้อ
+                if is_lying and full_person_crop is not None and full_person_crop.size > 0:
                     full_emb = self._clip.encode_image(full_person_crop)
                     s_shirtless = float(self._clip.compute_similarity(full_emb, [self._upper_embs[0]])[0])
                     if s_shirtless >= 0.235 and s_shirtless > float(scores[0]):
@@ -311,7 +311,35 @@ class VideoSemanticIndexer:
             boxes = results.boxes
             keypoints = getattr(results, "keypoints", None)
 
-            people_count = len(boxes) if boxes is not None else 0
+            # คัดกรองกล่องตรวจจับที่ซ้ำซ้อน (NMS / Containment Suppression)
+            valid_boxes = []
+            if boxes is not None:
+                for box in boxes:
+                    xyxy = box.xyxy[0].cpu().numpy().astype(int)
+                    x1, y1, x2, y2 = max(0, xyxy[0]), max(0, xyxy[1]), min(w, xyxy[2]), min(h, xyxy[3])
+                    bw, bh = x2 - x1, y2 - y1
+                    if bw < 10 or bh < 15:
+                        continue
+                    box_area = bw * bh
+                    is_dup = False
+                    for ex in valid_boxes:
+                        ix1, iy1 = max(x1, ex["x1"]), max(y1, ex["y1"])
+                        ix2, iy2 = min(x2, ex["x2"]), min(y2, ex["y2"])
+                        iw, ih = max(0, ix2 - ix1), max(0, iy2 - iy1)
+                        iarea = iw * ih
+                        if iarea > 0:
+                            containment = iarea / min(box_area, ex["area"])
+                            if containment > 0.65:
+                                is_dup = True
+                                break
+                    if not is_dup:
+                        valid_boxes.append({
+                            "x1": x1, "y1": y1, "x2": x2, "y2": y2,
+                            "bw": bw, "bh": bh, "area": box_area, "box": box
+                        })
+
+
+            people_count = len(valid_boxes)
             people_descriptions = []
             segment_tags = set(clip_detected_tags)
 
@@ -330,13 +358,10 @@ class VideoSemanticIndexer:
                     segment_tags.add("กลุ่มคน")
                     segment_tags.add("group")
 
-                for p_idx, box in enumerate(boxes):
-                    xyxy = box.xyxy[0].cpu().numpy().astype(int)
-                    x1, y1, x2, y2 = max(0, xyxy[0]), max(0, xyxy[1]), min(w, xyxy[2]), min(h, xyxy[3])
-                    bw, bh = x2 - x1, y2 - y1
-
-                    if bw < 10 or bh < 20:
-                        continue
+                for p_idx, p_data in enumerate(valid_boxes):
+                    x1, y1, x2, y2 = p_data["x1"], p_data["y1"], p_data["x2"], p_data["y2"]
+                    bw, bh = p_data["bw"], p_data["bh"]
+                    aspect_ratio = bw / max(bh, 1)
 
                     # วาด Bounding Box บนภาพ
                     cv2.rectangle(annotated_frame, (x1, y1), (x2, y2), (0, 0, 240), 2)
@@ -351,20 +376,30 @@ class VideoSemanticIndexer:
                         cv2.LINE_AA
                     )
 
-                    # Crop บริเวณคนทั้งตัว
                     person_crop = frame[y1:y2, x1:x2]
+                    is_lying = aspect_ratio > 1.2
 
-                    # Crop บริเวณเสื้อ (ช่วงลำตัวบน: 15% - 55% ของความสูงคน)
-                    top_y1 = int(y1 + bh * 0.15)
-                    top_y2 = int(y1 + bh * 0.55)
-                    crop_top = frame[top_y1:top_y2, x1:x2]
+                    if is_lying:
+                        posture = "นอนราบ/ล้มลง"
+                        segment_tags.add("ล้ม")
+                        segment_tags.add("นอนราบ")
+                        segment_tags.add("fallen")
+                        # สำหรับคนนอนราบ สัดส่วนบน-ล่างจะอยู่ตามแนวนอน (แกน X)
+                        crop_top = frame[y1:y2, x1:x1 + int(bw * 0.55)]
+                        crop_bot = frame[y1:y2, x1 + int(bw * 0.45):x2]
+                    else:
+                        posture = "ยืน/เดิน"
+                        segment_tags.add("ยืน")
+                        segment_tags.add("เดิน")
+                        top_y1 = int(y1 + bh * 0.15)
+                        top_y2 = int(y1 + bh * 0.55)
+                        crop_top = frame[top_y1:top_y2, x1:x2]
 
-                    # Crop บริเวณกางเกง (ช่วงล่าง: 55% - 95% ของความสูงคน)
-                    bot_y1 = int(y1 + bh * 0.55)
-                    bot_y2 = int(y1 + bh * 0.95)
-                    crop_bot = frame[bot_y1:bot_y2, x1:x2]
+                        bot_y1 = int(y1 + bh * 0.55)
+                        bot_y2 = int(y1 + bh * 0.95)
+                        crop_bot = frame[bot_y1:bot_y2, x1:x2]
 
-                    color_top_key, extra_top_tags = self._classify_upper_body(crop_top, person_crop)
+                    color_top_key, extra_top_tags = self._classify_upper_body(crop_top, is_lying=is_lying, full_person_crop=person_crop)
                     color_bot_key, extra_bot_tags = self._classify_lower_body(crop_bot)
 
                     color_top_info = COLOR_MAP.get(color_top_key, ("หลากสี", ["เสื้อ"]))
@@ -384,18 +419,6 @@ class VideoSemanticIndexer:
                             segment_tags.add(f"กางเกง{t}")
                     for t in extra_bot_tags:
                         segment_tags.add(t)
-
-                    # ตรวจจับท่าทางเบื้องต้นจากความกว้างหรืออัตราส่วน
-                    aspect_ratio = bw / max(bh, 1)
-                    posture = "ยืน/เดิน"
-                    if aspect_ratio > 1.1:
-                        posture = "นอนราบ/ล้มลง"
-                        segment_tags.add("ล้ม")
-                        segment_tags.add("นอนราบ")
-                        segment_tags.add("fallen")
-                    else:
-                        segment_tags.add("ยืน")
-                        segment_tags.add("เดิน")
 
                     if color_top_key == "shirtless":
                         top_desc = color_top_info[0]
