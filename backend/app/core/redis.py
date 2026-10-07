@@ -13,12 +13,14 @@ async def connect_redis():
         redis_client = await aioredis.from_url(
             settings.REDIS_URL,
             encoding="utf-8",
-            decode_responses=True
+            decode_responses=True,
+            socket_connect_timeout=0.5,
+            socket_timeout=0.5
         )
         await redis_client.ping()
         logger.info("✅ Connected to Redis")
     except Exception as e:
-        logger.warning(f"⚠️ Redis connection failed: {e} (alerts/realtime will be disabled)")
+        logger.warning(f"⚠️ Redis connection failed: {e} (alerts/realtime will use in-memory fallback)")
         redis_client = None
 
 
