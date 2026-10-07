@@ -14,10 +14,14 @@ from app.api.auth import get_current_user
 logger = logging.getLogger(__name__)
 router = APIRouter()
 
-# Ensure ai_engine is in sys.path
-AI_ENGINE_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "..", "ai_engine"))
+# Ensure project root and ai_engine are in sys.path
+PROJECT_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
+AI_ENGINE_DIR = os.path.join(PROJECT_ROOT, "ai_engine")
+if PROJECT_ROOT not in sys.path:
+    sys.path.insert(0, PROJECT_ROOT)
 if AI_ENGINE_DIR not in sys.path:
     sys.path.insert(0, AI_ENGINE_DIR)
+
 
 _indexing_progress: Dict[str, Dict[str, Any]] = {}
 
@@ -144,32 +148,36 @@ def _run_indexing_worker(video_id: str, file_path: str, filename: str, step_seco
             progress_callback=on_progress
         )
 
-        # บันทึกลง MongoDB
-        async def _save_to_db():
-            db = get_db()
-            # เคลียร์ segments เก่าของวิดีโอนี้
-            await db.semantic_segments.delete_many({"video_id": video_id})
-            if segments:
-                await db.semantic_segments.insert_many(segments)
+        # บันทึกลง MongoDB (ใช้ pymongo แบบ Synchronous เพื่อความปลอดภัยใน Background Thread)
+        def _save_to_db_sync():
+            from pymongo import MongoClient
+            client = MongoClient(settings.MONGODB_URL, serverSelectionTimeoutMS=5000)
+            db_name = getattr(settings, "MONGODB_DB", "fight_detection")
+            sync_db = client[db_name]
+            try:
+                # เคลียร์ segments เก่าของวิดีโอนี้
+                sync_db.semantic_segments.delete_many({"video_id": video_id})
+                if segments:
+                    sync_db.semantic_segments.insert_many(segments)
 
-            # อัปเดตตารางสรุปวิดีโอ
-            total_dur = segments[-1]["end_sec"] if segments else 0.0
-            await db.semantic_videos.update_one(
-                {"video_id": video_id},
-                {"$set": {
-                    "video_id": video_id,
-                    "filename": filename,
-                    "video_path": file_path,
-                    "total_segments": len(segments),
-                    "duration_seconds": total_dur,
-                    "indexed_at": datetime.now(timezone.utc).isoformat()
-                }},
-                upsert=True
-            )
+                # อัปเดตตารางสรุปวิดีโอ
+                total_dur = segments[-1]["end_sec"] if segments else 0.0
+                sync_db.semantic_videos.update_one(
+                    {"video_id": video_id},
+                    {"$set": {
+                        "video_id": video_id,
+                        "filename": filename,
+                        "video_path": file_path,
+                        "total_segments": len(segments),
+                        "duration_seconds": total_dur,
+                        "indexed_at": datetime.now(timezone.utc).isoformat()
+                    }},
+                    upsert=True
+                )
+            finally:
+                client.close()
 
-        loop = asyncio.new_event_loop()
-        loop.run_until_complete(_save_to_db())
-        loop.close()
+        _save_to_db_sync()
 
         _indexing_progress[video_id] = {
             "status": "completed",

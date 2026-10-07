@@ -133,9 +133,14 @@ class VideoSemanticIndexer:
                 from ai_engine.multimodal_clip_engine import get_clip_engine
                 self._clip = get_clip_engine()
                 self._concept_embs = [self._clip.encode_text(c[0]) for c in ZERO_SHOT_CONCEPTS]
-            except Exception as e:
-                logger.warning(f"Could not initialize Multimodal CLIP engine: {e}")
-                self._clip = None
+            except Exception:
+                try:
+                    from multimodal_clip_engine import get_clip_engine
+                    self._clip = get_clip_engine()
+                    self._concept_embs = [self._clip.encode_text(c[0]) for c in ZERO_SHOT_CONCEPTS]
+                except Exception as e:
+                    logger.warning(f"Could not initialize Multimodal CLIP engine: {e}")
+                    self._clip = None
         return self._clip
 
     def index_video(
