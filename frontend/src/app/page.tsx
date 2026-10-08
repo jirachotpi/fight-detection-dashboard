@@ -1,25 +1,20 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { api, setToken } from "@/lib/api";
+import { api, clearToken } from "@/lib/api";
 import { useTheme } from "@/components/ThemeProvider";
 import { useLanguage } from "@/components/LanguageProvider";
 import {
   ShieldAlert,
   Lock,
-  User,
   FlaskConical,
   Activity,
   Radio,
-  Sliders,
-  ChevronRight,
   Cpu,
   Zap,
   Bell,
   ArrowRight,
-  CheckCircle2,
   Tv,
   LayoutDashboard,
   Sun,
@@ -28,10 +23,8 @@ import {
 } from "lucide-react";
 
 export default function WelcomePage() {
-  const router = useRouter();
   const { language, toggleLanguage, t } = useLanguage();
   const [isLoggedIn, setIsLoggedIn] = useState(false);
-  const [userRole, setUserRole] = useState("");
   const [stats, setStats] = useState<{
     status: string;
     total_incidents: number;
@@ -53,51 +46,68 @@ export default function WelcomePage() {
   const { theme, toggleTheme } = useTheme();
 
   useEffect(() => {
-    if (typeof window !== "undefined") {
-      const storedUser = localStorage.getItem("user");
+    let isMounted = true;
+
+    // ตรวจสอบสิทธิ์กับ Backend อย่างแม่นยำ ไม่เชื่อแค่ค่า localStorage เก่า
+    async function checkAuth() {
+      if (typeof window === "undefined") return;
       const token = localStorage.getItem("token");
-      if (storedUser && token) {
-        setIsLoggedIn(true);
-        try {
-          setUserRole(JSON.parse(storedUser).role);
-        } catch {}
+      if (!token) {
+        if (isMounted) setIsLoggedIn(false);
+        return;
+      }
+
+      try {
+        await api.auth.me();
+        if (isMounted) setIsLoggedIn(true);
+      } catch {
+        clearToken();
+        if (isMounted) setIsLoggedIn(false);
       }
     }
+
+    checkAuth();
 
     const apiUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
     fetch(`${apiUrl}/api/public-stats`)
       .then(res => res.ok ? res.json() : null)
       .then(data => {
-        if (data) setStats(data);
+        if (isMounted && data) setStats(data);
       })
       .catch(() => {});
+
+    return () => {
+      isMounted = false;
+    };
   }, []);
 
   return (
     <div className="min-h-screen bg-slate-50 dark:bg-black text-slate-900 dark:text-zinc-100 font-sans selection:bg-red-500 selection:text-white relative overflow-x-hidden transition-colors duration-200">
       {/* Background Radial Glow */}
-      <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[1000px] h-[500px] bg-[radial-gradient(ellipse_50%_50%_at_50%_0%,rgba(220,38,38,0.08),rgba(255,255,255,0))] dark:bg-[radial-gradient(ellipse_50%_50%_at_50%_0%,rgba(220,38,38,0.1),rgba(0,0,0,0))] pointer-events-none z-0" />
+      <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[800px] h-[400px] bg-[radial-gradient(ellipse_50%_50%_at_50%_0%,rgba(220,38,38,0.06),rgba(255,255,255,0))] dark:bg-[radial-gradient(ellipse_50%_50%_at_50%_0%,rgba(220,38,38,0.08),rgba(0,0,0,0))] pointer-events-none z-0" />
 
       {/* Navigation Header */}
-      <header className="relative z-10 border-b border-slate-200 dark:border-zinc-800 bg-white/80 dark:bg-black/80 backdrop-blur-xl">
-        <div className="w-full px-6 md:px-12 lg:px-16 h-16 flex items-center justify-between">
-          <Link href={isLoggedIn ? "/dashboard" : "/"} className="flex items-center gap-3 group cursor-pointer">
-            <div className="w-10 h-10 rounded-xl bg-slate-100 dark:bg-zinc-900 border border-red-500/40 group-hover:border-red-500 flex items-center justify-center text-red-500 shadow-md shadow-red-500/10 dark:shadow-none transition-all">
-              <ShieldAlert className="w-5 h-5 group-hover:scale-110 transition-transform" />
+      <header className="relative z-10 border-b border-slate-200 dark:border-zinc-800 bg-white/90 dark:bg-black/90 backdrop-blur-xl">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 h-14 flex items-center justify-between">
+          <Link href={isLoggedIn ? "/dashboard" : "/"} className="flex items-center gap-2.5 group cursor-pointer">
+            <div className="w-9 h-9 rounded-xl bg-slate-100 dark:bg-zinc-900 border border-red-500/40 group-hover:border-red-500 flex items-center justify-center text-red-500 shadow-xs transition-all">
+              <ShieldAlert className="w-5 h-5 group-hover:scale-105 transition-transform" />
             </div>
             <div>
-              <div className="font-bold text-sm text-slate-900 dark:text-white group-hover:text-red-500 transition-colors tracking-wide">FIGHT DETECTION PLATFORM</div>
-              <div className="text-[10px] text-red-500 font-mono tracking-wider uppercase flex items-center gap-1">
-                <Activity className="w-3 h-3 animate-pulse" /> AI SURVEILLANCE SYSTEM
+              <div className="font-bold text-xs sm:text-sm text-slate-900 dark:text-white group-hover:text-red-500 transition-colors tracking-wide">
+                FIGHT DETECTION PLATFORM
+              </div>
+              <div className="text-[9.5px] text-red-600 dark:text-red-400 font-mono tracking-wider uppercase flex items-center gap-1">
+                <Activity className="w-2.5 h-2.5 animate-pulse" /> AI SURVEILLANCE SYSTEM
               </div>
             </div>
           </Link>
 
-          <div className="flex items-center gap-2.5">
+          <div className="flex items-center gap-2">
             {/* Language Switcher Button (TH / EN) */}
             <button
               onClick={toggleLanguage}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-zinc-900 border border-slate-300 dark:border-zinc-800 text-slate-700 dark:text-zinc-300 hover:text-red-600 dark:hover:text-red-400 transition-all shadow-sm font-mono text-xs"
+              className="flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 text-slate-700 dark:text-zinc-300 hover:text-red-600 dark:hover:text-red-400 transition-all shadow-xs font-mono text-xs cursor-pointer"
               title={language === "th" ? "Switch to English" : "เปลี่ยนเป็นภาษาไทย"}
             >
               <Languages className="w-3.5 h-3.5 text-slate-400" />
@@ -109,35 +119,35 @@ export default function WelcomePage() {
             {/* Theme Toggle Button */}
             <button
               onClick={toggleTheme}
-              className="p-2 rounded-xl bg-slate-100 dark:bg-zinc-900 border border-slate-300 dark:border-zinc-800 text-slate-600 dark:text-zinc-400 hover:text-amber-500 dark:hover:text-amber-400 transition-all shadow-sm"
+              className="p-1.5 rounded-xl bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 text-slate-600 dark:text-zinc-400 hover:text-amber-500 dark:hover:text-amber-400 transition-all shadow-xs cursor-pointer"
               title={theme === "dark" ? t.theme_light : t.theme_dark}
             >
               {theme === "dark" ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
             </button>
 
             {isLoggedIn ? (
-              <>
+              <div className="flex items-center gap-1.5 ml-1">
                 <Link
                   href="/test"
-                  className="px-4 py-2 bg-slate-900 dark:bg-zinc-900 hover:bg-slate-800 border border-slate-800 dark:border-zinc-800 text-slate-300 rounded-xl text-xs font-medium transition-all flex items-center gap-2"
+                  className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 dark:bg-zinc-900 dark:hover:bg-zinc-800 border border-slate-200 dark:border-zinc-800 text-slate-700 dark:text-zinc-300 rounded-xl text-xs font-medium transition-all flex items-center gap-1.5"
                 >
-                  <FlaskConical className="w-4 h-4 text-red-400" />
+                  <FlaskConical className="w-3.5 h-3.5 text-red-500" />
                   <span>{t.nav_test}</span>
                 </Link>
                 <Link
                   href="/dashboard"
-                  className="px-4 py-2 bg-gradient-to-r from-red-600 to-red-700 hover:from-red-500 hover:to-red-600 text-white rounded-xl text-xs font-semibold transition-all flex items-center gap-2 shadow-md"
+                  className="px-3 py-1.5 bg-red-600 hover:bg-red-500 text-white rounded-xl text-xs font-semibold transition-all flex items-center gap-1.5 shadow-xs"
                 >
-                  <LayoutDashboard className="w-4 h-4" />
+                  <LayoutDashboard className="w-3.5 h-3.5" />
                   <span>{t.nav_dashboard}</span>
                 </Link>
-              </>
+              </div>
             ) : (
               <Link
                 href="/login"
-                className="px-4 py-2 bg-gradient-to-r from-red-600 to-red-700 hover:from-red-500 hover:to-red-600 text-white rounded-xl text-xs font-semibold transition-all flex items-center gap-2 shadow-md"
+                className="px-3.5 py-1.5 ml-1 bg-red-600 hover:bg-red-500 text-white rounded-xl text-xs font-semibold transition-all flex items-center gap-1.5 shadow-xs"
               >
-                <Lock className="w-4 h-4" />
+                <Lock className="w-3.5 h-3.5" />
                 <span>{t.login_submit}</span>
               </Link>
             )}
@@ -145,68 +155,79 @@ export default function WelcomePage() {
         </div>
       </header>
 
-      {/* Main Hero & Content */}
-      <main className="relative z-10 w-full px-6 md:px-12 lg:px-16 pt-12 pb-20 space-y-16">
+      {/* Main Hero & Content (Compact Spacing) */}
+      <main className="relative z-10 max-w-6xl mx-auto px-4 sm:px-6 py-8 space-y-8">
         {/* Hero Section */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 items-center">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
           {/* Left Column: Title & Information */}
-          <div className="lg:col-span-7 space-y-6">
-            <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-red-100/90 dark:bg-red-950/50 border border-red-300 dark:border-red-500/40 text-red-700 dark:text-red-400 text-xs font-mono font-semibold shadow-sm shadow-red-500/5">
+          <div className="lg:col-span-7 space-y-4">
+            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-600/30 text-red-700 dark:text-red-400 text-xs font-mono font-semibold shadow-xs">
               <span className="w-2 h-2 rounded-full bg-red-600 dark:bg-red-500 animate-ping" />
-              <span>REAL-TIME AI VIDEO ANALYTICS PLATFORM</span>
+              <span>{t.welcome_badge}</span>
             </div>
 
-            <h1 className="text-3xl sm:text-4xl lg:text-5xl font-black text-slate-900 dark:text-white leading-tight tracking-tight">
-              ระบบเฝ้าระวังและตรวจจับการทะเลาะวิวาท <br />
+            <h1 className="text-2xl sm:text-3xl lg:text-4xl font-black text-slate-900 dark:text-white leading-tight tracking-tight">
+              {t.welcome_title_line1} <br />
               <span className="bg-gradient-to-r from-red-600 via-red-500 to-amber-500 bg-clip-text text-transparent">
-                ผ่านกล้องวงจรปิดแบบเรียลไทม์
+                {t.welcome_title_line2}
               </span>
             </h1>
 
-            <p className="text-slate-600 dark:text-zinc-400 text-sm sm:text-base leading-relaxed max-w-2xl">
-              นวัตกรรมระบบรักษาความปลอดภัยอัจฉริยะ วิเคราะห์พฤติกรรมและความรุนแรงในกล้อง CCTV อัตโนมัติด้วยโครงข่ายประสาทเทียมแบบอนุกรมเวลา (YOLO11 Pose Estimation + BiGRU Fight Detection Neural Engine) ประมวลผลความเร็วสูงระดับ Sub-Millisecond (0.2 ms) เพื่อการตรวจจับแม่นยำและแจ้งเตือนระงับเหตุได้ทันที
+            <p className="text-slate-600 dark:text-zinc-400 text-xs sm:text-sm leading-relaxed max-w-2xl">
+              {t.welcome_desc}
             </p>
 
             {/* Quick Metrics */}
-            <div className="grid grid-cols-3 gap-4 pt-2">
-              <div className="bg-white dark:bg-zinc-950 border border-slate-200/90 dark:border-zinc-800 rounded-2xl p-4 text-center shadow-sm shadow-slate-200/50 dark:shadow-none">
-                <div className="text-2xl font-bold font-mono text-red-600 dark:text-red-400">
+            <div className="grid grid-cols-3 gap-3 pt-1">
+              <div className="bg-white dark:bg-zinc-950 border border-slate-200 dark:border-zinc-800 rounded-xl p-3 text-center shadow-xs">
+                <div className="text-xl sm:text-2xl font-bold font-mono text-red-600 dark:text-red-400">
                   {stats?.active_model?.metrics?.accuracy
                     ? `${(stats.active_model.metrics.accuracy * 100).toFixed(1)}%`
                     : "97.1%"}
                 </div>
-                <div className="text-[11px] font-mono text-slate-500 dark:text-zinc-400 mt-1 uppercase">Model Accuracy</div>
+                <div className="text-[10px] font-mono text-slate-500 dark:text-zinc-400 mt-0.5 uppercase">
+                  {t.welcome_accuracy_label}
+                </div>
               </div>
-              <div className="bg-white dark:bg-zinc-950 border border-slate-200/90 dark:border-zinc-800 rounded-2xl p-4 text-center shadow-sm shadow-slate-200/50 dark:shadow-none">
-                <div className="text-2xl font-bold font-mono text-emerald-600 dark:text-emerald-400">
+
+              <div className="bg-white dark:bg-zinc-950 border border-slate-200 dark:border-zinc-800 rounded-xl p-3 text-center shadow-xs">
+                <div className="text-xl sm:text-2xl font-bold font-mono text-emerald-600 dark:text-emerald-400">
                   {stats?.active_model?.metrics?.auc_roc
                     ? stats.active_model.metrics.auc_roc.toFixed(4)
                     : "0.9923"}
                 </div>
-                <div className="text-[11px] font-mono text-slate-500 dark:text-zinc-400 mt-1 uppercase">AUC-ROC Score</div>
+                <div className="text-[10px] font-mono text-slate-500 dark:text-zinc-400 mt-0.5 uppercase">
+                  {t.welcome_auc_label}
+                </div>
               </div>
-              <div className="bg-white dark:bg-zinc-950 border border-slate-200/90 dark:border-zinc-800 rounded-2xl p-4 text-center shadow-sm shadow-slate-200/50 dark:shadow-none">
-                <div className="text-2xl font-bold font-mono text-amber-600 dark:text-amber-400">&lt; 0.5 ms</div>
-                <div className="text-[11px] font-mono text-slate-500 dark:text-zinc-400 mt-1 uppercase">GPU Latency / Pair</div>
+
+              <div className="bg-white dark:bg-zinc-950 border border-slate-200 dark:border-zinc-800 rounded-xl p-3 text-center shadow-xs">
+                <div className="text-xl sm:text-2xl font-bold font-mono text-amber-600 dark:text-amber-400">
+                  &lt; 0.5 ms
+                </div>
+                <div className="text-[10px] font-mono text-slate-500 dark:text-zinc-400 mt-0.5 uppercase">
+                  {t.welcome_latency_label}
+                </div>
               </div>
             </div>
 
             {/* Hero CTA Actions */}
-            <div className="flex flex-wrap items-center gap-4 pt-4">
+            <div className="flex flex-wrap items-center gap-3 pt-2">
               <Link
                 href={isLoggedIn ? "/dashboard" : "/login"}
-                className="px-6 py-3.5 bg-gradient-to-r from-red-600 to-red-700 hover:from-red-500 hover:to-red-600 text-white font-semibold text-sm rounded-xl transition-all shadow-md flex items-center gap-2"
+                className="px-5 py-2.5 bg-red-600 hover:bg-red-500 text-white font-semibold text-xs sm:text-sm rounded-xl transition-all shadow-xs flex items-center gap-2"
               >
-                <span>{isLoggedIn ? "เข้าสู่ศูนย์ควบคุมการเฝ้าระวัง" : "เริ่มต้นใช้งานระบบ"}</span>
+                <span>{isLoggedIn ? t.welcome_cta_soc : t.welcome_cta_start}</span>
                 <ArrowRight className="w-4 h-4" />
               </Link>
+
               {isLoggedIn && (
                 <Link
                   href="/test"
-                  className="px-6 py-3.5 bg-slate-100 hover:bg-slate-200 dark:bg-zinc-900 dark:hover:bg-zinc-800 border border-slate-300 dark:border-zinc-800 text-slate-800 dark:text-zinc-200 font-semibold text-sm rounded-xl transition-all flex items-center gap-2 shadow-sm"
+                  className="px-5 py-2.5 bg-white dark:bg-zinc-900 hover:bg-slate-50 dark:hover:bg-zinc-800 border border-slate-200 dark:border-zinc-800 text-slate-800 dark:text-zinc-200 font-semibold text-xs sm:text-sm rounded-xl transition-all flex items-center gap-2 shadow-xs"
                 >
                   <FlaskConical className="w-4 h-4 text-red-500" />
-                  <span>ทดสอบวิดีโอสด</span>
+                  <span>{t.welcome_cta_test}</span>
                 </Link>
               )}
             </div>
@@ -214,26 +235,28 @@ export default function WelcomePage() {
 
           {/* Right Column: Live System Status Showcase Panel */}
           <div className="lg:col-span-5">
-            <div className="bg-white/90 dark:bg-zinc-950 border border-slate-200/90 dark:border-zinc-800 rounded-3xl p-6 shadow-xl shadow-slate-200/50 dark:shadow-none space-y-5 relative overflow-hidden">
-              <div className="flex items-center justify-between border-b border-slate-200 dark:border-zinc-800 pb-3">
-                <div className="text-xs font-mono text-red-600 dark:text-red-400 uppercase tracking-widest flex items-center gap-1.5 font-bold">
-                  <Activity className="w-3.5 h-3.5 animate-pulse" /> SYSTEM OVERVIEW & MONITORING
+            <div className="bg-white dark:bg-zinc-950 border border-slate-200 dark:border-zinc-800 rounded-2xl p-4 sm:p-5 shadow-sm space-y-4">
+              <div className="flex items-center justify-between border-b border-slate-200 dark:border-zinc-800 pb-2.5">
+                <div className="text-xs font-mono text-red-600 dark:text-red-400 uppercase tracking-wider flex items-center gap-1.5 font-bold">
+                  <Activity className="w-3.5 h-3.5 animate-pulse" /> {t.welcome_sys_overview}
                 </div>
-                <span className="px-2.5 py-0.5 rounded-full text-[10px] font-mono bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-300 dark:border-emerald-600/40 text-emerald-600 dark:text-emerald-400 font-bold">
-                  ONLINE
+                <span className="px-2 py-0.5 rounded-full text-[10px] font-mono bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-600/40 text-emerald-700 dark:text-emerald-400 font-bold">
+                  {t.welcome_sys_online}
                 </span>
               </div>
 
               {/* Active System Modules */}
-              <div className="space-y-3">
-                <div className="bg-slate-50 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 rounded-2xl p-4 flex items-center justify-between shadow-sm">
-                  <div className="flex items-center gap-3">
-                    <div className="w-10 h-10 rounded-xl bg-white dark:bg-zinc-950 border border-red-500/30 text-red-500 dark:text-red-400 flex items-center justify-center shrink-0">
-                      <Cpu className="w-5 h-5" />
+              <div className="space-y-2.5">
+                <div className="bg-slate-50 dark:bg-zinc-900 border border-slate-200/80 dark:border-zinc-800 rounded-xl p-3 flex items-center justify-between">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <div className="w-8 h-8 rounded-lg bg-white dark:bg-zinc-950 border border-red-500/30 text-red-500 flex items-center justify-center shrink-0">
+                      <Cpu className="w-4 h-4" />
                     </div>
                     <div className="min-w-0">
-                      <div className="text-xs font-bold text-slate-800 dark:text-white truncate">AI Neural Engine (Active)</div>
-                      <div className="text-[10px] font-mono text-slate-500 dark:text-zinc-400 truncate max-w-[200px]" title={stats?.active_model?.display_name}>
+                      <div className="text-xs font-bold text-slate-900 dark:text-white truncate">
+                        {t.welcome_ai_neural_engine}
+                      </div>
+                      <div className="text-[10px] font-mono text-slate-500 dark:text-zinc-400 truncate max-w-[180px]" title={stats?.active_model?.display_name}>
                         {stats?.active_model?.display_name || "BiGRU v2.0 PyTorch SOTA + Moving Avg"}
                       </div>
                     </div>
@@ -244,61 +267,69 @@ export default function WelcomePage() {
                         ? `Recall ${(stats.active_model.metrics.recall_fight * 100).toFixed(1)}%` 
                         : "0.2 ms / pair"}
                     </div>
-                    <div className="text-[10px] font-mono text-slate-500 dark:text-zinc-400">
+                    <div className="text-[9.5px] font-mono text-slate-500 dark:text-zinc-400">
                       {stats?.active_model?.architecture || "PyTorch Engine"}
                     </div>
                   </div>
                 </div>
 
-                <div className="bg-slate-50 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 rounded-2xl p-4 flex items-center justify-between shadow-sm">
-                  <div className="flex items-center gap-3">
-                    <div className="w-10 h-10 rounded-xl bg-white dark:bg-zinc-950 border border-emerald-500/30 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
-                      <Tv className="w-5 h-5" />
+                <div className="bg-slate-50 dark:bg-zinc-900 border border-slate-200/80 dark:border-zinc-800 rounded-xl p-3 flex items-center justify-between">
+                  <div className="flex items-center gap-2.5">
+                    <div className="w-8 h-8 rounded-lg bg-white dark:bg-zinc-950 border border-emerald-500/30 text-emerald-600 flex items-center justify-center shrink-0">
+                      <Tv className="w-4 h-4" />
                     </div>
                     <div>
-                      <div className="text-xs font-bold text-slate-800 dark:text-white">Pose Tracking Engine</div>
+                      <div className="text-xs font-bold text-slate-900 dark:text-white">
+                        {t.welcome_pose_engine}
+                      </div>
                       <div className="text-[10px] font-mono text-slate-500 dark:text-zinc-400">YOLO11n-Pose GPU</div>
                     </div>
                   </div>
                   <div className="text-right shrink-0">
-                    <div className="text-xs font-mono font-bold text-slate-800 dark:text-white">17 Joints</div>
-                    <div className="text-[10px] font-mono text-slate-500 dark:text-zinc-400">Centroid Kinematics</div>
+                    <div className="text-xs font-mono font-bold text-slate-900 dark:text-white">17 Joints</div>
+                    <div className="text-[9.5px] font-mono text-slate-500 dark:text-zinc-400">Centroid Kinematics</div>
                   </div>
                 </div>
 
-                <div className="bg-slate-50 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 rounded-2xl p-4 flex items-center justify-between shadow-sm">
-                  <div className="flex items-center gap-3">
-                    <div className="w-10 h-10 rounded-xl bg-white dark:bg-zinc-950 border border-blue-500/30 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0">
-                      <Radio className="w-5 h-5" />
+                <div className="bg-slate-50 dark:bg-zinc-900 border border-slate-200/80 dark:border-zinc-800 rounded-xl p-3 flex items-center justify-between">
+                  <div className="flex items-center gap-2.5">
+                    <div className="w-8 h-8 rounded-lg bg-white dark:bg-zinc-950 border border-blue-500/30 text-blue-600 flex items-center justify-center shrink-0">
+                      <Radio className="w-4 h-4" />
                     </div>
                     <div>
-                      <div className="text-xs font-bold text-slate-800 dark:text-white">Real-Time Event Gateway</div>
+                      <div className="text-xs font-bold text-slate-900 dark:text-white">
+                        {t.welcome_event_gateway}
+                      </div>
                       <div className="text-[10px] font-mono text-slate-500 dark:text-zinc-400">Redis Pub/Sub + WebSocket</div>
                     </div>
                   </div>
                   <div className="text-right shrink-0">
                     <div className="text-xs font-mono font-bold text-emerald-600 dark:text-emerald-400">LIVE</div>
-                    <div className="text-[10px] font-mono text-slate-500 dark:text-zinc-400">Auto Snapshot</div>
+                    <div className="text-[9.5px] font-mono text-slate-500 dark:text-zinc-400">Auto Snapshot</div>
                   </div>
                 </div>
 
-                <div className="bg-slate-50 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 rounded-2xl p-4 flex items-center justify-between shadow-sm">
-                  <div className="flex items-center gap-3">
-                    <div className="w-10 h-10 rounded-xl bg-white dark:bg-zinc-950 border border-amber-500/30 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
-                      <ShieldAlert className="w-5 h-5" />
+                <div className="bg-slate-50 dark:bg-zinc-900 border border-slate-200/80 dark:border-zinc-800 rounded-xl p-3 flex items-center justify-between">
+                  <div className="flex items-center gap-2.5">
+                    <div className="w-8 h-8 rounded-lg bg-white dark:bg-zinc-950 border border-amber-500/30 text-amber-600 flex items-center justify-center shrink-0">
+                      <ShieldAlert className="w-4 h-4" />
                     </div>
                     <div>
-                      <div className="text-xs font-bold text-slate-800 dark:text-white">Live Monitoring Stats</div>
+                      <div className="text-xs font-bold text-slate-900 dark:text-white">
+                        {t.welcome_monitoring_stats}
+                      </div>
                       <div className="text-[10px] font-mono text-slate-500 dark:text-zinc-400">
-                        {stats ? `${stats.cameras_online} / ${stats.cameras_total} กล้องออนไลน์` : "CCTV Fleet Active"}
+                        {stats ? `${stats.cameras_online} / ${stats.cameras_total} ${t.welcome_cctv_fleet}` : "CCTV Fleet Active"}
                       </div>
                     </div>
                   </div>
                   <div className="text-right shrink-0">
                     <div className="text-xs font-mono font-bold text-red-600 dark:text-red-400">
-                      {stats ? `${stats.total_incidents} เหตุการณ์` : "SOC READY"}
+                      {stats ? `${stats.total_incidents} Logs` : "SOC READY"}
                     </div>
-                    <div className="text-[10px] font-mono text-slate-500 dark:text-zinc-400">Total Audit Logs</div>
+                    <div className="text-[9.5px] font-mono text-slate-500 dark:text-zinc-400">
+                      {t.welcome_total_audit}
+                    </div>
                   </div>
                 </div>
               </div>
@@ -306,63 +337,73 @@ export default function WelcomePage() {
           </div>
         </div>
 
-        {/* Feature Cards Grid */}
-        <div className="space-y-6 pt-8">
-          <div className="text-center space-y-2 max-w-2xl mx-auto">
-            <h2 className="text-2xl font-bold text-slate-900 dark:text-white uppercase tracking-wider">
-              สถาปัตยกรรมและเทคโนโลยีหลักของระบบ
+        {/* Feature Cards Grid (Compact Spacing) */}
+        <div className="space-y-4 pt-4 border-t border-slate-200 dark:border-zinc-800">
+          <div className="text-center space-y-1 max-w-xl mx-auto">
+            <h2 className="text-lg sm:text-xl font-bold text-slate-900 dark:text-white tracking-wide">
+              {t.welcome_architecture_title}
             </h2>
-            <p className="text-xs text-slate-500 dark:text-zinc-400 font-mono">SYSTEM ARCHITECTURE & CORE AI ENGINES</p>
+            <p className="text-[11px] text-slate-500 dark:text-zinc-400 font-mono">
+              {t.welcome_architecture_sub}
+            </p>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-            <div className="bg-white dark:bg-zinc-950 border border-slate-200/90 dark:border-zinc-800 rounded-2xl p-6 space-y-3 shadow-sm shadow-slate-200/50 dark:shadow-none">
-              <div className="w-12 h-12 rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-600/30 text-red-500 dark:text-red-400 flex items-center justify-center">
-                <Cpu className="w-6 h-6" />
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+            <div className="bg-white dark:bg-zinc-950 border border-slate-200 dark:border-zinc-800 rounded-xl p-4 space-y-2 shadow-xs">
+              <div className="w-10 h-10 rounded-lg bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-600/30 text-red-600 dark:text-red-400 flex items-center justify-center">
+                <Cpu className="w-5 h-5" />
               </div>
-              <h3 className="font-bold text-sm text-slate-900 dark:text-white">YOLO11 Pose Extractor</h3>
+              <h3 className="font-bold text-xs sm:text-sm text-slate-900 dark:text-white">
+                {t.welcome_card1_title}
+              </h3>
               <p className="text-xs text-slate-600 dark:text-zinc-400 leading-relaxed">
-                สกัดตำแหน่งข้อต่อร่างกาย 17 จุด (Keypoints) ของตัวบุคคลในวิดีโอแบบเรียลไทม์บน GPU พร้อมคำนวณจุดศูนย์ถ่วงร่างกาย (Centroid) เพื่อติดตามคู่เป้าหมาย
+                {t.welcome_card1_desc}
               </p>
             </div>
 
-            <div className="bg-white dark:bg-zinc-950 border border-slate-200/90 dark:border-zinc-800 rounded-2xl p-6 space-y-3 shadow-sm shadow-slate-200/50 dark:shadow-none">
-              <div className="w-12 h-12 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-600/30 text-amber-600 dark:text-amber-400 flex items-center justify-center">
-                <Zap className="w-6 h-6" />
+            <div className="bg-white dark:bg-zinc-950 border border-slate-200 dark:border-zinc-800 rounded-xl p-4 space-y-2 shadow-xs">
+              <div className="w-10 h-10 rounded-lg bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-600/30 text-amber-600 dark:text-amber-400 flex items-center justify-center">
+                <Zap className="w-5 h-5" />
               </div>
-              <h3 className="font-bold text-sm text-slate-900 dark:text-white">9-Physics Kinematics</h3>
+              <h3 className="font-bold text-xs sm:text-sm text-slate-900 dark:text-white">
+                {t.welcome_card2_title}
+              </h3>
               <p className="text-xs text-slate-600 dark:text-zinc-400 leading-relaxed">
-                คำนวณฟีเจอร์ทางพลศาสตร์การเคลื่อนไหว ได้แก่ ความเร็ว ความเร่ง ทิศทางการพุ่งเข้าหากัน และระยะห่างสัมพัทธ์ระหว่างคู่กรณีอย่างแม่นยำ
+                {t.welcome_card2_desc}
               </p>
             </div>
 
-            <div className="bg-white dark:bg-zinc-950 border border-slate-200/90 dark:border-zinc-800 rounded-2xl p-6 space-y-3 shadow-sm shadow-slate-200/50 dark:shadow-none">
-              <div className="w-12 h-12 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-600/30 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
-                <Activity className="w-6 h-6" />
+            <div className="bg-white dark:bg-zinc-950 border border-slate-200 dark:border-zinc-800 rounded-xl p-4 space-y-2 shadow-xs">
+              <div className="w-10 h-10 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-600/30 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
+                <Activity className="w-5 h-5" />
               </div>
-              <h3 className="font-bold text-sm text-slate-900 dark:text-white">BiGRU Fight Detection Engine</h3>
+              <h3 className="font-bold text-xs sm:text-sm text-slate-900 dark:text-white">
+                {t.welcome_card3_title}
+              </h3>
               <p className="text-xs text-slate-600 dark:text-zinc-400 leading-relaxed">
-                โครงข่ายประสาทเทียมตรวจจับการทะเลาะวิวาทบน PyTorch CUDA ความเร็วสูง 0.2 ms ต่อคู่บุคคล พร้อมรองรับโมเดล BiLSTM+Attention และระบบสลับโมเดลแบบ Hot-Reloading
+                {t.welcome_card3_desc}
               </p>
             </div>
 
-            <div className="bg-white dark:bg-zinc-950 border border-slate-200/90 dark:border-zinc-800 rounded-2xl p-6 space-y-3 shadow-sm shadow-slate-200/50 dark:shadow-none">
-              <div className="w-12 h-12 rounded-xl bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-600/30 text-blue-600 dark:text-blue-400 flex items-center justify-center">
-                <Bell className="w-6 h-6" />
+            <div className="bg-white dark:bg-zinc-950 border border-slate-200 dark:border-zinc-800 rounded-xl p-4 space-y-2 shadow-xs">
+              <div className="w-10 h-10 rounded-lg bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-600/30 text-blue-600 dark:text-blue-400 flex items-center justify-center">
+                <Bell className="w-5 h-5" />
               </div>
-              <h3 className="font-bold text-sm text-slate-900 dark:text-white">Real-Time SOC Event Bus</h3>
+              <h3 className="font-bold text-xs sm:text-sm text-slate-900 dark:text-white">
+                {t.welcome_card4_title}
+              </h3>
               <p className="text-xs text-slate-600 dark:text-zinc-400 leading-relaxed">
-                ระบบกระจายสัญญาณแจ้งเตือนผ่าน Redis Pub/Sub สู่หน้าเว็บผ่าน WebSocket ถ่ายภาพ Snapshot หลักฐานอัตโนมัติ และบันทึกประวัติลงฐานข้อมูล
+                {t.welcome_card4_desc}
               </p>
             </div>
           </div>
         </div>
       </main>
 
-      {/* Footer */}
-      <footer className="border-t border-slate-200 dark:border-zinc-800 bg-white dark:bg-black py-8 text-center text-xs text-slate-500 dark:text-zinc-500 font-mono">
-        <div>FIGHT DETECTION SURVEILLANCE SYSTEM &copy; {new Date().getFullYear()}</div>
-        <div className="text-[10px] text-slate-400 dark:text-zinc-600 mt-1">POWERED BY DEEP LEARNING & FASTAPI DASHBOARD</div>
+      {/* Footer (Compact) */}
+      <footer className="border-t border-slate-200 dark:border-zinc-800 bg-white dark:bg-black py-4 text-center text-xs text-slate-500 dark:text-zinc-500 font-mono">
+        <div>{t.welcome_footer_title} &copy; {new Date().getFullYear()}</div>
+        <div className="text-[10px] text-slate-400 dark:text-zinc-600 mt-0.5">{t.welcome_footer_sub}</div>
       </footer>
     </div>
   );

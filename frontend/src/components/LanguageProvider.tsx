@@ -123,6 +123,50 @@ export interface Translations {
   theme_light: string;
   theme_dark: string;
   lang_label: string;
+
+  // Welcome / Landing Page
+  welcome_badge: string;
+  welcome_title_line1: string;
+  welcome_title_line2: string;
+  welcome_desc: string;
+  welcome_accuracy_label: string;
+  welcome_auc_label: string;
+  welcome_latency_label: string;
+  welcome_cta_soc: string;
+  welcome_cta_start: string;
+  welcome_cta_test: string;
+  welcome_sys_overview: string;
+  welcome_sys_online: string;
+  welcome_ai_neural_engine: string;
+  welcome_pose_engine: string;
+  welcome_event_gateway: string;
+  welcome_monitoring_stats: string;
+  welcome_cctv_fleet: string;
+  welcome_total_audit: string;
+  welcome_architecture_title: string;
+  welcome_architecture_sub: string;
+  welcome_card1_title: string;
+  welcome_card1_desc: string;
+  welcome_card2_title: string;
+  welcome_card2_desc: string;
+  welcome_card3_title: string;
+  welcome_card3_desc: string;
+  welcome_card4_title: string;
+  welcome_card4_desc: string;
+  welcome_footer_title: string;
+  welcome_footer_sub: string;
+
+  // Incidents Source Tabs & Actions
+  incidents_tab_all: string;
+  incidents_tab_camera: string;
+  incidents_tab_test: string;
+  incidents_badge_camera: string;
+  incidents_badge_test: string;
+  incidents_btn_delete: string;
+  incidents_btn_clear_test: string;
+  incidents_confirm_delete: string;
+  incidents_confirm_clear_test: string;
+  incidents_deleted_success: string;
 }
 
 const translations: Record<Language, Translations> = {
@@ -244,7 +288,51 @@ const translations: Record<Language, Translations> = {
     loading: "กำลังโหลดข้อมูล...",
     theme_light: "เปลี่ยนเป็นโหมดสว่าง (Light Mode)",
     theme_dark: "เปลี่ยนเป็นโหมดมืด (Dark Mode)",
-    lang_label: "เปลี่ยนภาษา (TH / EN)"
+    lang_label: "เปลี่ยนภาษา (TH / EN)",
+
+    // Welcome / Landing Page
+    welcome_badge: "แพลตฟอร์มวิเคราะห์วิดีโอปัญญาประดิษฐ์แบบเรียลไทม์",
+    welcome_title_line1: "ระบบเฝ้าระวังและตรวจจับการทะเลาะวิวาท",
+    welcome_title_line2: "ผ่านกล้องวงจรปิดแบบเรียลไทม์",
+    welcome_desc: "นวัตกรรมระบบรักษาความปลอดภัยอัจฉริยะ วิเคราะห์พฤติกรรมและความรุนแรงในกล้อง CCTV อัตโนมัติด้วยโครงข่ายประสาทเทียมแบบอนุกรมเวลา (YOLO11 Pose Estimation + BiGRU Fight Detection Neural Engine) ประมวลผลความเร็วสูงระดับ Sub-Millisecond เพื่อการตรวจจับแม่นยำและแจ้งเตือนระงับเหตุได้ทันที",
+    welcome_accuracy_label: "ความแม่นยำโมเดล",
+    welcome_auc_label: "คะแนน AUC-ROC",
+    welcome_latency_label: "ความหน่วง GPU / คู่บุคคล",
+    welcome_cta_soc: "เข้าสู่ศูนย์ควบคุมการเฝ้าระวัง",
+    welcome_cta_start: "เข้าสู่ระบบเพื่อเริ่มต้นใช้งาน",
+    welcome_cta_test: "ทดสอบวิดีโอสด",
+    welcome_sys_overview: "ภาพรวมสถานะระบบและการเฝ้าระวัง",
+    welcome_sys_online: "ออนไลน์",
+    welcome_ai_neural_engine: "โมเดลปัญญาประดิษฐ์ AI (พร้อมใช้งาน)",
+    welcome_pose_engine: "ระบบตรวจจับท่าทางและโครงกระดูก",
+    welcome_event_gateway: "ช่องทางส่งสัญญาณเหตุการณ์แบบเรียลไทม์",
+    welcome_monitoring_stats: "สถิติการเฝ้าระวังสด",
+    welcome_cctv_fleet: "กล้องออนไลน์",
+    welcome_total_audit: "เหตุการณ์ที่บันทึก",
+    welcome_architecture_title: "สถาปัตยกรรมและเทคโนโลยีหลักของระบบ",
+    welcome_architecture_sub: "SYSTEM ARCHITECTURE & CORE AI ENGINES",
+    welcome_card1_title: "YOLO11 Pose Extractor",
+    welcome_card1_desc: "สกัดตำแหน่งข้อต่อร่างกาย 17 จุด ของตัวบุคคลในวิดีโอแบบเรียลไทม์บน GPU พร้อมคำนวณจุดศูนย์ถ่วงร่างกายเพื่อติดตามคู่เป้าหมาย",
+    welcome_card2_title: "9-Physics Kinematics",
+    welcome_card2_desc: "คำนวณฟีเจอร์ทางพลศาสตร์การเคลื่อนไหว ได้แก่ ความเร็ว ความเร่ง ทิศทางการพุ่งเข้าหากัน และระยะห่างสัมพัทธ์ระหว่างคู่กรณีอย่างแม่นยำ",
+    welcome_card3_title: "BiGRU Fight Detection Engine",
+    welcome_card3_desc: "โครงข่ายประสาทเทียมตรวจจับการทะเลาะวิวาทบน PyTorch CUDA ความเร็วสูง 0.2 ms ต่อคู่บุคคล พร้อมรองรับระบบสลับโมเดลแบบ Hot-Reloading",
+    welcome_card4_title: "Real-Time SOC Event Bus",
+    welcome_card4_desc: "ระบบกระจายสัญญาณแจ้งเตือนผ่าน Redis Pub/Sub สู่หน้าเว็บผ่าน WebSocket ถ่ายภาพ Snapshot และตัดคลิปวิดีโอหลักฐานอัตโนมัติ",
+    welcome_footer_title: "FIGHT DETECTION SURVEILLANCE SYSTEM",
+    welcome_footer_sub: "POWERED BY DEEP LEARNING & FASTAPI DASHBOARD",
+
+    // Incidents Source Tabs & Actions
+    incidents_tab_all: "ทั้งหมด",
+    incidents_tab_camera: "กล้องวงจรปิดจริง",
+    incidents_tab_test: "วิดีโอทดสอบ",
+    incidents_badge_camera: "กล้องวงจรปิด CCTV",
+    incidents_badge_test: "วิดีโอทดสอบ (Test Lab)",
+    incidents_btn_delete: "ลบรายการนี้",
+    incidents_btn_clear_test: "ล้างประวัติการทดสอบทั้งหมด",
+    incidents_confirm_delete: "ต้องการลบข้อมูลเหตุการณ์นี้พร้อมไฟล์หลักฐานที่เกี่ยวข้อง ใช่หรือไม่?",
+    incidents_confirm_clear_test: "ต้องการลบประวัติการทดสอบทั้งหมด ใช่หรือไม่? การกระทำนี้ไม่สามารถย้อนกลับได้",
+    incidents_deleted_success: "ลบข้อมูลเหตุการณ์เรียบร้อยแล้ว"
   },
   en: {
     // Navigation & Shell
@@ -364,7 +452,51 @@ const translations: Record<Language, Translations> = {
     loading: "Loading system data...",
     theme_light: "Switch to Light Mode",
     theme_dark: "Switch to Dark Mode",
-    lang_label: "Switch Language (TH / EN)"
+    lang_label: "Switch Language (TH / EN)",
+
+    // Welcome / Landing Page
+    welcome_badge: "REAL-TIME AI VIDEO ANALYTICS PLATFORM",
+    welcome_title_line1: "Real-time AI Video Surveillance",
+    welcome_title_line2: "Automated Fight & Violence Detection",
+    welcome_desc: "State-of-the-art surveillance intelligence for automated violence detection in CCTV streams powered by spatiotemporal neural networks (YOLO11 Pose Estimation + BiGRU Fight Classifier Engine). Delivers sub-millisecond GPU inference for immediate threat containment and automated dispatch.",
+    welcome_accuracy_label: "Model Accuracy",
+    welcome_auc_label: "AUC-ROC Score",
+    welcome_latency_label: "GPU Latency / Pair",
+    welcome_cta_soc: "Access Operations Dashboard",
+    welcome_cta_start: "Sign In to Get Started",
+    welcome_cta_test: "Live Video Testing",
+    welcome_sys_overview: "SYSTEM OVERVIEW & MONITORING",
+    welcome_sys_online: "ONLINE",
+    welcome_ai_neural_engine: "AI Neural Engine (Active)",
+    welcome_pose_engine: "Pose Tracking Engine",
+    welcome_event_gateway: "Real-Time Event Gateway",
+    welcome_monitoring_stats: "Live Monitoring Stats",
+    welcome_cctv_fleet: "Cameras Online",
+    welcome_total_audit: "Total Audit Logs",
+    welcome_architecture_title: "System Architecture & Core Technologies",
+    welcome_architecture_sub: "SYSTEM ARCHITECTURE & CORE AI ENGINES",
+    welcome_card1_title: "YOLO11 Pose Extractor",
+    welcome_card1_desc: "Extracts 17 skeletal joint keypoints per individual in real-time on GPU, with centroid trajectory tracking across frames.",
+    welcome_card2_title: "9-Physics Kinematics",
+    welcome_card2_desc: "Computes motion kinematics including relative velocities, closing accelerations, directional vectors, and inter-person proximity.",
+    welcome_card3_title: "BiGRU Fight Detection Engine",
+    welcome_card3_desc: "High-throughput spatiotemporal recurrent classifier running on PyTorch CUDA with 0.2 ms latency and hot-reloadable weights.",
+    welcome_card4_title: "Real-Time SOC Event Bus",
+    welcome_card4_desc: "Distributed event signaling via Redis Pub/Sub, live WebSocket delivery, automated evidence snapshots, and incident video clipping.",
+    welcome_footer_title: "FIGHT DETECTION SURVEILLANCE SYSTEM",
+    welcome_footer_sub: "POWERED BY DEEP LEARNING & FASTAPI DASHBOARD",
+
+    // Incidents Source Tabs & Actions
+    incidents_tab_all: "All Incidents",
+    incidents_tab_camera: "Real CCTV Cameras",
+    incidents_tab_test: "Test Lab Videos",
+    incidents_badge_camera: "CCTV Camera",
+    incidents_badge_test: "Test Lab",
+    incidents_btn_delete: "Delete Incident",
+    incidents_btn_clear_test: "Clear All Test Logs",
+    incidents_confirm_delete: "Are you sure you want to delete this incident and its media evidence files?",
+    incidents_confirm_clear_test: "Are you sure you want to permanently clear all test incident records? This action cannot be undone.",
+    incidents_deleted_success: "Incident deleted successfully"
   }
 };
 

@@ -18,7 +18,9 @@ import {
   MailCheck,
   RotateCcw,
   Download,
-  Loader2
+  Loader2,
+  Trash2,
+  FlaskConical
 } from "lucide-react";
 import { useLanguage } from "@/components/LanguageProvider";
 
@@ -48,8 +50,9 @@ export default function IncidentsPage() {
         reviewed: urlParams.get("reviewed") || "",
         start_date: urlParams.get("start_date") || "",
         end_date: urlParams.get("end_date") || "",
+        source_type: urlParams.get("source_type") || "all",
       };
-      if (savedFilters && !urlParams.get("camera_id") && !urlParams.get("reviewed") && !urlParams.get("start_date") && !urlParams.get("end_date")) {
+      if (savedFilters && !urlParams.get("camera_id") && !urlParams.get("reviewed") && !urlParams.get("start_date") && !urlParams.get("end_date") && !urlParams.get("source_type")) {
         try {
           initialFilters = JSON.parse(savedFilters);
         } catch {}
@@ -61,10 +64,20 @@ export default function IncidentsPage() {
       reviewed: "",
       start_date: "",
       end_date: "",
+      source_type: "all",
     };
   });
 
-  const isFilterActive = Boolean(filters.camera_id || filters.reviewed || filters.start_date || filters.end_date);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [clearingTest, setClearingTest] = useState(false);
+
+  const isFilterActive = Boolean(
+    filters.camera_id ||
+    filters.reviewed ||
+    filters.start_date ||
+    filters.end_date ||
+    (filters.source_type && filters.source_type !== "all")
+  );
 
   function handleResetFilters() {
     const resetF = {
@@ -72,6 +85,7 @@ export default function IncidentsPage() {
       reviewed: "",
       start_date: "",
       end_date: "",
+      source_type: "all",
     };
     setFilters(resetF);
     setPage(1);
@@ -94,6 +108,7 @@ export default function IncidentsPage() {
       if (filters.reviewed) qs.set("reviewed", filters.reviewed);
       if (filters.start_date) qs.set("start_date", filters.start_date);
       if (filters.end_date) qs.set("end_date", filters.end_date);
+      if (filters.source_type && filters.source_type !== "all") qs.set("source_type", filters.source_type);
       
       const newUrl = window.location.pathname + (qs.toString() ? `?${qs.toString()}` : "");
       window.history.replaceState(null, "", newUrl);
@@ -110,6 +125,7 @@ export default function IncidentsPage() {
         reviewed: filters.reviewed === "" ? undefined : filters.reviewed === "true",
         start_date: filters.start_date || undefined,
         end_date: filters.end_date || undefined,
+        source_type: filters.source_type === "all" ? undefined : filters.source_type,
       });
       setIncidents(result.items);
       setTotal(result.total);
@@ -118,6 +134,33 @@ export default function IncidentsPage() {
       console.error("Failed to load incidents:", err);
     } finally {
       setLoading(false);
+    }
+  }
+
+  async function handleDeleteIncident(id: string) {
+    if (!confirm(language === "th" ? "ต้องการลบประวัติเหตุการณ์นี้ และไฟล์หลักฐานที่เกี่ยวข้องออกจากระบบใช่หรือไม่?" : "Delete this incident and its media files?")) return;
+    setDeletingId(id);
+    try {
+      await api.incidents.delete(id);
+      await loadData();
+    } catch (err: unknown) {
+      alert(err instanceof Error ? err.message : "ลบไม่สำเร็จ");
+    } finally {
+      setDeletingId(null);
+    }
+  }
+
+  async function handleClearTestIncidents() {
+    if (!confirm(language === "th" ? "ต้องการล้างประวัติการตรวจจับจากการทดสอบ (Test Lab) ทั้งหมดใช่หรือไม่? ข้อมูลของกล้องจริงจะไม่ได้รับผลกระทบ" : "Clear all test incidents? Real camera incidents will not be affected.")) return;
+    setClearingTest(true);
+    try {
+      const res = await api.incidents.clearTest();
+      alert(language === "th" ? `ล้างประวัติการทดสอบเรียบร้อยแล้ว (${res.deleted_count || 0} รายการ)` : `Test history cleared (${res.deleted_count || 0} items)`);
+      await loadData();
+    } catch (err: unknown) {
+      alert(err instanceof Error ? err.message : "ล้างประวัติไม่สำเร็จ");
+    } finally {
+      setClearingTest(false);
     }
   }
 
@@ -150,6 +193,7 @@ export default function IncidentsPage() {
         reviewed: filters.reviewed === "" ? undefined : filters.reviewed === "true",
         start_date: filters.start_date || undefined,
         end_date: filters.end_date || undefined,
+        source_type: filters.source_type === "all" ? undefined : filters.source_type,
       });
 
       const items = data.items || [];
@@ -244,8 +288,52 @@ export default function IncidentsPage() {
         </button>
       </div>
 
+      {/* Source Type Filter Tabs */}
+      <div className="flex flex-wrap items-center justify-between gap-3 bg-slate-100/80 dark:bg-zinc-900 p-1.5 rounded-2xl border border-slate-200 dark:border-zinc-800">
+        <div className="flex items-center gap-1.5">
+          {[
+            { id: "all", label: language === "th" ? "ทั้งหมด" : "All Incidents", icon: ClipboardList },
+            { id: "camera", label: language === "th" ? "กล้องวงจรปิดจริง (Live CCTV)" : "Live CCTV Cameras", icon: Video },
+            { id: "test", label: language === "th" ? "การทดสอบ (Test Lab)" : "Test Lab Videos", icon: FlaskConical },
+          ].map(tab => {
+            const TabIcon = tab.icon;
+            const isActive = (filters.source_type || "all") === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => {
+                  setFilters(f => ({ ...f, source_type: tab.id }));
+                  setPage(1);
+                }}
+                className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
+                  isActive
+                    ? "bg-white dark:bg-zinc-850 text-slate-900 dark:text-white shadow-sm border border-slate-200/90 dark:border-zinc-700"
+                    : "text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-white"
+                }`}
+              >
+                <TabIcon className={`w-3.5 h-3.5 ${isActive ? "text-red-500" : ""}`} />
+                <span>{tab.label}</span>
+              </button>
+            );
+          })}
+        </div>
+
+        {(filters.source_type === "test" || filters.source_type === "all") && (
+          <button
+            onClick={handleClearTestIncidents}
+            disabled={clearingTest || loading}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs text-red-600 dark:text-red-400 hover:text-red-700 dark:hover:text-red-300 bg-red-50 dark:bg-red-950/40 hover:bg-red-100 dark:hover:bg-red-900/50 border border-red-200 dark:border-red-800/40 rounded-xl transition-all font-medium disabled:opacity-50 cursor-pointer"
+            title="ล้างข้อมูลการทดสอบทั้งหมดออกจากฐานข้อมูล"
+          >
+            {clearingTest ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Trash2 className="w-3.5 h-3.5" />}
+            <span>{language === "th" ? "ล้างประวัติการทดสอบ (Clear Test)" : "Clear Test History"}</span>
+          </button>
+        )}
+      </div>
+
       {/* Filter Bar */}
-      <div className="bg-white dark:bg-zinc-950 border border-slate-200/90 dark:border-zinc-800 rounded-2xl p-5 space-y-4 shadow-sm shadow-slate-200/50 dark:shadow-none">
+      <div className="bg-white dark:bg-zinc-950 border border-slate-200/90 dark:border-zinc-800 rounded-2xl p-4 sm:p-5 space-y-4 shadow-sm shadow-slate-200/50 dark:shadow-none">
         <div className="flex items-center justify-between border-b border-slate-100 dark:border-zinc-800/80 pb-3">
           <div className="flex items-center gap-2 text-xs font-mono font-bold text-slate-700 dark:text-zinc-300 uppercase">
             <Filter className="w-4 h-4 text-red-600 dark:text-red-400" />
@@ -356,7 +444,7 @@ export default function IncidentsPage() {
                 <tr>
                   <th className="px-4 py-3">ภาพย่อ</th>
                   <th className="px-4 py-3">วันและเวลา</th>
-                  <th className="px-4 py-3">กล้อง / สถานที่</th>
+                  <th className="px-4 py-3">กล้อง / แหล่งที่มา</th>
                   <th className="px-4 py-3 text-center">ค่าความมั่นใจ</th>
                   <th className="px-4 py-3 text-center">สถานะ</th>
                   <th className="px-4 py-3 text-center">Email Alert</th>
@@ -383,8 +471,21 @@ export default function IncidentsPage() {
                       {new Date(inc.timestamp).toLocaleString("th-TH")}
                     </td>
                     <td className="px-4 py-3">
-                      <div className="text-slate-900 dark:text-white font-medium">{inc.camera_name}</div>
-                      <div className="text-slate-600 dark:text-zinc-400 text-[11px]">{inc.location}</div>
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <span className="text-slate-900 dark:text-white font-medium">{inc.camera_name}</span>
+                        {inc.source_type === "test" ? (
+                          <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-mono font-medium bg-purple-50 dark:bg-purple-950/60 text-purple-700 dark:text-purple-300 border border-purple-200 dark:border-purple-800">
+                            <FlaskConical className="w-2.5 h-2.5" />
+                            {language === "th" ? "ห้องทดสอบ" : "Test Lab"}
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-mono font-medium bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800">
+                            <Video className="w-2.5 h-2.5" />
+                            {language === "th" ? "กล้องจริง" : "CCTV"}
+                          </span>
+                        )}
+                      </div>
+                      <div className="text-slate-600 dark:text-zinc-400 text-[11px] mt-0.5">{inc.location}</div>
                     </td>
                     <td className="px-4 py-3 text-center">
                       <span className={`font-mono font-bold text-sm ${inc.confidence > 0.8 ? "text-red-700 dark:text-red-400" : "text-amber-700 dark:text-amber-400"}`}>
@@ -411,13 +512,27 @@ export default function IncidentsPage() {
                       )}
                     </td>
                     <td className="px-4 py-3 text-right">
-                      <Link
-                        href={`/incidents/${inc.id}`}
-                        className="inline-flex items-center gap-1 text-red-600 dark:text-red-400 hover:text-red-700 dark:hover:text-red-300 font-medium text-xs transition-colors"
-                      >
-                        <Eye className="w-3.5 h-3.5" />
-                        <span>รายละเอียด</span>
-                      </Link>
+                      <div className="flex items-center justify-end gap-2">
+                        <Link
+                          href={`/incidents/${inc.id}`}
+                          className="inline-flex items-center gap-1 text-red-600 dark:text-red-400 hover:text-red-700 dark:hover:text-red-300 font-medium text-xs transition-colors"
+                        >
+                          <Eye className="w-3.5 h-3.5" />
+                          <span>รายละเอียด</span>
+                        </Link>
+                        <button
+                          onClick={() => handleDeleteIncident(inc.id)}
+                          disabled={deletingId === inc.id}
+                          className="p-1.5 text-slate-400 hover:text-red-600 dark:hover:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40 rounded-lg transition-colors cursor-pointer"
+                          title={language === "th" ? "ลบเหตุการณ์นี้" : "Delete incident"}
+                        >
+                          {deletingId === inc.id ? (
+                            <Loader2 className="w-3.5 h-3.5 animate-spin text-red-500" />
+                          ) : (
+                            <Trash2 className="w-3.5 h-3.5" />
+                          )}
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 ))}

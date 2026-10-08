@@ -475,7 +475,7 @@ export default function SemanticSearchPage() {
               <option value="">{t.search_all_videos}</option>
               {videos.map((v) => (
                 <option key={v.video_id} value={v.video_id}>
-                  {v.filename} {v.is_indexed ? "✓" : ""}
+                  {v.filename} {v.is_indexed ? `[${language === "th" ? "ประมวลผลแล้ว" : "Indexed"}]` : ""}
                 </option>
               ))}
             </select>

@@ -15,7 +15,7 @@ async def connect_db():
         db = client[settings.MONGODB_DB]
         # Test connection
         await client.admin.command("ping")
-        logger.info(f"✅ Connected to MongoDB: {settings.MONGODB_DB}")
+        logger.info(f"[DB] Connected to MongoDB: {settings.MONGODB_DB}")
 
         # Create indexes
         await db.users.create_index("username", unique=True)
@@ -25,7 +25,7 @@ async def connect_db():
         await db.incidents.create_index("camera_id")
         await db.notifications.create_index([("timestamp", -1)])
     except Exception as e:
-        logger.error(f"❌ MongoDB connection failed: {e}")
+        logger.error(f"[DB] MongoDB connection failed: {e}")
         raise
 
 

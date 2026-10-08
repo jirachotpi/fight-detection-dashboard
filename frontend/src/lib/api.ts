@@ -102,6 +102,7 @@ export const api = {
       page?: number;
       limit?: number;
       camera_id?: string;
+      source_type?: string;
       start_date?: string;
       end_date?: string;
       reviewed?: boolean;
@@ -110,6 +111,7 @@ export const api = {
       if (params?.page) qs.set("page", String(params.page));
       if (params?.limit) qs.set("limit", String(params.limit));
       if (params?.camera_id) qs.set("camera_id", params.camera_id);
+      if (params?.source_type && params.source_type !== "all") qs.set("source_type", params.source_type);
       if (params?.start_date) qs.set("start_date", params.start_date);
       if (params?.end_date) qs.set("end_date", params.end_date);
       if (params?.reviewed !== undefined) qs.set("reviewed", String(params.reviewed));
@@ -121,6 +123,14 @@ export const api = {
       request<import("@/types").Incident>(`/api/incidents/${id}/review`, {
         method: "PATCH",
         body: JSON.stringify({ reviewed, review_note: note }),
+      }),
+    delete: (id: string) =>
+      request<{ ok: boolean; message: string; id: string }>(`/api/incidents/${id}`, {
+        method: "DELETE",
+      }),
+    clearTest: () =>
+      request<{ ok: boolean; message: string; deleted_count: number }>("/api/incidents/clear-test/all", {
+        method: "DELETE",
       }),
     testVideo: (file: File, modelId?: string, threshold?: number) => {
       const form = new FormData();

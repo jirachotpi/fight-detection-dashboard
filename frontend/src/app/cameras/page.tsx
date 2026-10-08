@@ -202,7 +202,7 @@ export default function CamerasPage() {
             ) : (
               <CameraIcon className="w-3.5 h-3.5 text-emerald-400" />
             )}
-            <span>{language === "th" ? "⚡ เชื่อมต่อ Webcam เครื่องนี้ (Index 0)" : "⚡ Quick Connect Webcam (Index 0)"}</span>
+            <span>{language === "th" ? "เชื่อมต่อ Webcam ในคลิกเดียว (Index 0)" : "1-Click Connect Webcam (Index 0)"}</span>
           </button>
           <button
             onClick={() => setShowAdd(true)}
@@ -257,7 +257,15 @@ export default function CamerasPage() {
                 <label className="block text-xs font-medium text-slate-700 dark:text-zinc-300 mb-1">โปรโตคอลการเชื่อมต่อ (Protocol) *</label>
                 <select
                   value={form.source_type}
-                  onChange={e => setForm(f => ({ ...f, source_type: e.target.value as "rtsp" | "http" | "webcam" | "file", source_url: "" }))}
+                  onChange={e => {
+                    const st = e.target.value as "rtsp" | "http" | "webcam" | "file";
+                    setForm(f => ({
+                      ...f,
+                      source_type: st,
+                      source_url: st === "webcam" ? "0" : (f.source_url === "0" ? "" : f.source_url),
+                      name: (!f.name && st === "webcam") ? "กล้องเว็บแคม (Local Webcam 0)" : f.name
+                    }));
+                  }}
                   className="w-full bg-slate-50 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 text-slate-900 dark:text-white rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-red-500/50"
                 >
                   {SOURCE_TYPES.map(t => <option key={t.value} value={t.value}>{t.label}</option>)}

@@ -145,6 +145,7 @@ async def _record_stream_incident(
         cam_id = camera_info.get("camera_id") if camera_info else None
         cam_name = camera_info.get("camera_name") if camera_info else f"วิดีโอทดสอบ ({video_name[:25]})"
         loc = camera_info.get("location") if (camera_info and camera_info.get("location")) else "เครื่องเล่นทดสอบวิดีโอสด"
+        src_type = "camera" if (camera_info and camera_info.get("camera_id")) else "test"
 
         incident_doc = {
             "camera_id": cam_id,
@@ -160,7 +161,8 @@ async def _record_stream_incident(
             "reviewed_by": None,
             "review_note": None,
             "timestamp": now_iso,
-            "duration_seconds": clip_duration
+            "duration_seconds": clip_duration,
+            "source_type": src_type
         }
         insert_res = await db.incidents.insert_one(incident_doc)
         incident_id_str = str(insert_res.inserted_id)
@@ -194,7 +196,7 @@ async def _record_stream_incident(
         if redis:
             await redis.publish("fight_events", json.dumps(ws_event, default=str))
 
-        logger.info(f"🚨 Auto-captured Fight Snapshot & Clip: {snapshot_filename} (Clip: {clip_filename}, Conf: {max_conf*100:.1f}%)")
+        logger.info(f"[INCIDENT] Auto-captured Fight Snapshot & Clip: {snapshot_filename} (Clip: {clip_filename}, Conf: {max_conf*100:.1f}%)")
     except Exception as e:
         logger.error(f"Error recording stream incident: {e}")
 
@@ -235,9 +237,9 @@ async def stop_stream(session_id: str = Query(None), video_path: str = Query(Non
         _active_stream_cancellations[session_id].set()
         _active_stream_cancellations.pop(session_id, None)
         cancelled_count += 1
-        logger.info(f"🛑 Stopped specific stream session: {session_id} (clear_pos={clear_pos})")
+        logger.info(f"[STOP] Stopped specific stream session: {session_id} (clear_pos={clear_pos})")
     elif not session_id:
-        logger.info("ℹ️ Stop requested without session_id — ignoring to protect other active tabs.")
+        logger.info("[INFO] Stop requested without session_id — ignoring to protect other active tabs.")
         return {"status": "ignored", "reason": "no_session_id_provided"}
 
     if clear_pos and video_path:

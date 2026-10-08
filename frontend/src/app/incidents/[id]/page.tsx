@@ -25,7 +25,9 @@ import {
   Loader2,
   Video,
   Play,
-  Download
+  Download,
+  Trash2,
+  FlaskConical
 } from "lucide-react";
 
 export default function IncidentDetailPage({ params }: { params: Promise<{ id: string }> }) {
@@ -38,11 +40,25 @@ export default function IncidentDetailPage({ params }: { params: Promise<{ id: s
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
   const [saveSuccess, setSaveSuccess] = useState(false);
+  const [deleting, setDeleting] = useState(false);
 
   // Review Form state
   const [reviewed, setReviewed] = useState(false);
   const [reviewNote, setReviewNote] = useState("");
   const [mediaTab, setMediaTab] = useState<"video" | "snapshot">("video");
+
+  async function handleDelete() {
+    if (!incident) return;
+    if (!confirm("คุณแน่ใจหรือไม่ว่าต้องการลบประวัติเหตุการณ์นี้ และไฟล์หลักฐานทั้งหมด? (การดำเนินการนี้ไม่สามารถย้อนกลับได้)")) return;
+    setDeleting(true);
+    try {
+      await api.incidents.delete(incident.id);
+      router.push("/incidents");
+    } catch (err: unknown) {
+      alert(err instanceof Error ? err.message : "ลบข้อมูลไม่สำเร็จ");
+      setDeleting(false);
+    }
+  }
 
   useEffect(() => {
     async function loadIncident() {
@@ -163,7 +179,7 @@ export default function IncidentDetailPage({ params }: { params: Promise<{ id: s
             <span>ย้อนกลับ</span>
           </button>
           <div>
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 flex-wrap">
               <h1 className="text-lg font-bold text-slate-900 dark:text-white">รายละเอียดเหตุการณ์ทะเลาะวิวาท</h1>
               <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-mono font-bold border ${
                 incident.reviewed
@@ -172,6 +188,17 @@ export default function IncidentDetailPage({ params }: { params: Promise<{ id: s
               }`}>
                 {incident.reviewed ? "ตรวจสอบแล้ว" : "รอการตรวจสอบ"}
               </span>
+              {incident.source_type === "test" ? (
+                <span className="px-2.5 py-0.5 rounded-full text-[10px] font-mono font-bold bg-purple-50 dark:bg-purple-950/40 text-purple-700 dark:text-purple-300 border border-purple-200 dark:border-purple-600/40 flex items-center gap-1">
+                  <FlaskConical className="w-3 h-3" />
+                  <span>ห้องทดสอบ (Test Lab)</span>
+                </span>
+              ) : (
+                <span className="px-2.5 py-0.5 rounded-full text-[10px] font-mono font-bold bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-600/40 flex items-center gap-1">
+                  <Camera className="w-3 h-3" />
+                  <span>กล้องวงจรปิดจริง (Live CCTV)</span>
+                </span>
+              )}
             </div>
             <p className="text-[11px] font-mono text-slate-500 dark:text-zinc-400 mt-0.5">
               INCIDENT ID: <span className="text-red-600 dark:text-red-400 font-bold">{incident.id}</span>
@@ -179,13 +206,25 @@ export default function IncidentDetailPage({ params }: { params: Promise<{ id: s
           </div>
         </div>
 
-        <Link
-          href="/incidents"
-          className="inline-flex items-center gap-1.5 text-xs text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-white font-medium"
-        >
-          <span>ดูประวัติทั้งหมด</span>
-          <ExternalLink className="w-3.5 h-3.5" />
-        </Link>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={handleDelete}
+            disabled={deleting}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800 text-red-600 dark:text-red-400 hover:bg-red-100 dark:hover:bg-red-900/60 rounded-xl text-xs font-semibold transition-all cursor-pointer disabled:opacity-50"
+            title="ลบเหตุการณ์นี้ออกจากฐานข้อมูลและลบไฟล์สื่อ"
+          >
+            {deleting ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Trash2 className="w-3.5 h-3.5" />}
+            <span>ลบเหตุการณ์ (Delete)</span>
+          </button>
+          <Link
+            href="/incidents"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 text-slate-700 dark:text-zinc-300 hover:bg-slate-50 dark:hover:bg-zinc-800 rounded-xl text-xs font-medium transition-colors"
+          >
+            <span>ดูประวัติทั้งหมด</span>
+            <ExternalLink className="w-3.5 h-3.5" />
+          </Link>
+        </div>
       </div>
 
       {/* Main Grid: Left Evidence & Right Metadata */}

@@ -21,9 +21,19 @@ def validate_object_id(id_str: str) -> ObjectId:
 
 
 def doc_to_incident_out(doc: dict) -> IncidentOut:
+    src = doc.get("source_type")
+    if not src:
+        cam_id_val = doc.get("camera_id")
+        loc_val = doc.get("location", "")
+        cam_name_val = doc.get("camera_name", "")
+        if cam_id_val and loc_val != "เครื่องเล่นทดสอบวิดีโอสด" and "ทดสอบ" not in cam_name_val:
+            src = "camera"
+        else:
+            src = "test"
+
     return IncidentOut(
         id=str(doc["_id"]),
-        camera_id=str(doc.get("camera_id", "")),
+        camera_id=str(doc.get("camera_id", "") or ""),
         camera_name=doc.get("camera_name", ""),
         location=doc.get("location", ""),
         confidence=doc.get("confidence", 0.0),
@@ -36,7 +46,8 @@ def doc_to_incident_out(doc: dict) -> IncidentOut:
         reviewed_by=doc.get("reviewed_by"),
         review_note=doc.get("review_note"),
         timestamp=doc.get("timestamp", datetime.now(timezone.utc)),
-        duration_seconds=doc.get("duration_seconds")
+        duration_seconds=doc.get("duration_seconds"),
+        source_type=src
     )
 
 
@@ -45,6 +56,7 @@ async def list_incidents(
     page: int = Query(default=1, ge=1),
     limit: int = Query(default=20, le=100),
     camera_id: Optional[str] = None,
+    source_type: Optional[str] = None,
     start_date: Optional[str] = None,
     end_date: Optional[str] = None,
     reviewed: Optional[bool] = None,
@@ -62,6 +74,21 @@ async def list_incidents(
             query["timestamp"]["$gte"] = datetime.fromisoformat(start_date)
         if end_date:
             query["timestamp"]["$lte"] = datetime.fromisoformat(end_date)
+
+    if source_type == "camera":
+        query["$and"] = [
+            {"$or": [{"source_type": "camera"}, {"source_type": {"$exists": False}}]},
+            {"camera_id": {"$nin": [None, ""]}},
+            {"location": {"$ne": "เครื่องเล่นทดสอบวิดีโอสด"}}
+        ]
+    elif source_type == "test":
+        query["$or"] = [
+            {"source_type": "test"},
+            {"camera_id": None},
+            {"camera_id": ""},
+            {"location": "เครื่องเล่นทดสอบวิดีโอสด"},
+            {"camera_name": {"$regex": "ทดสอบ"}}
+        ]
 
     total = await db.incidents.count_documents(query)
     skip = (page - 1) * limit
@@ -126,6 +153,78 @@ async def review_incident(
     if not result:
         raise HTTPException(status_code=404, detail="Incident not found")
     return doc_to_incident_out(result)
+
+
+@router.delete("/clear-test/all")
+async def clear_test_incidents(current_user: dict = Depends(get_current_user)):
+    """ล้างประวัติการตรวจจับที่มาจากการทดสอบวิดีโอทั้งหมด (Clear All Test Incidents)"""
+    from app.core.config import settings
+    db = get_db()
+    test_query = {
+        "$or": [
+            {"source_type": "test"},
+            {"camera_id": None},
+            {"camera_id": ""},
+            {"location": "เครื่องเล่นทดสอบวิดีโอสด"},
+            {"camera_name": {"$regex": "ทดสอบ"}}
+        ]
+    }
+    test_docs = await db.incidents.find(test_query).to_list(1000)
+    for doc in test_docs:
+        thumb = doc.get("thumbnail_path")
+        if thumb:
+            clean_thumb = thumb.replace("thumbnails/", "").replace("thumbnails\\", "")
+            tp = os.path.join(settings.THUMBNAILS_DIR, clean_thumb)
+            if os.path.exists(tp):
+                try: os.remove(tp)
+                except Exception: pass
+
+        clip = doc.get("clip_path")
+        if clip:
+            clean_clip = clip.replace("/clips/", "").replace("clips/", "")
+            cp = os.path.join(settings.CLIPS_DIR, clean_clip)
+            if os.path.exists(cp):
+                try: os.remove(cp)
+                except Exception: pass
+
+    result = await db.incidents.delete_many(test_query)
+    return {
+        "ok": True,
+        "message": f"ลบประวัติการทดสอบสำเร็จทั้งหมด {result.deleted_count} รายการ",
+        "deleted_count": result.deleted_count
+    }
+
+
+@router.delete("/{incident_id}")
+async def delete_incident(incident_id: str, current_user: dict = Depends(get_current_user)):
+    """ลบรายการเหตุการณ์รายตัว พร้อมลบไฟล์ภาพ Snapshot และคลิปวิดีโอที่เกี่ยวข้อง"""
+    from app.core.config import settings
+    db = get_db()
+    obj_id = validate_object_id(incident_id)
+    doc = await db.incidents.find_one({"_id": obj_id})
+    if not doc:
+        raise HTTPException(status_code=404, detail="ไม่พบข้อมูลเหตุการณ์ที่ต้องการลบ")
+
+    thumb = doc.get("thumbnail_path")
+    if thumb:
+        clean_thumb = thumb.replace("thumbnails/", "").replace("thumbnails\\", "")
+        tp = os.path.join(settings.THUMBNAILS_DIR, clean_thumb)
+        if os.path.exists(tp):
+            try: os.remove(tp)
+            except Exception: pass
+
+    clip = doc.get("clip_path")
+    if clip:
+        clean_clip = clip.replace("/clips/", "").replace("clips/", "")
+        cp = os.path.join(settings.CLIPS_DIR, clean_clip)
+        if os.path.exists(cp):
+            try: os.remove(cp)
+            except Exception: pass
+
+    await db.incidents.delete_one({"_id": obj_id})
+    await db.notifications.delete_many({"incident_id": obj_id})
+
+    return {"ok": True, "message": "ลบข้อมูลเหตุการณ์เรียบร้อยแล้ว", "id": incident_id}
 
 
 @router.post("/test")

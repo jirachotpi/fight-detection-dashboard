@@ -92,6 +92,7 @@ class IncidentOut(BaseModel):
     review_note: Optional[str]
     timestamp: datetime
     duration_seconds: Optional[float]
+    source_type: Optional[str] = "camera"
 
 
 class IncidentReview(BaseModel):

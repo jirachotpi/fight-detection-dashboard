@@ -77,7 +77,7 @@ async def send_fight_alert_email(incident: dict, thumbnail_bytes: bytes = None) 
 
     try:
         msg = MIMEMultipart("related")
-        msg["Subject"] = f"🚨 แจ้งเตือน: ตรวจพบการทะเลาะวิวาท — {incident.get('camera_name', '')}"
+        msg["Subject"] = f"[แจ้งเตือน] ตรวจพบการทะเลาะวิวาท — {incident.get('camera_name', '')}"
         msg["From"] = smtp_cfg.get("smtp_from") or smtp_cfg.get("smtp_user")
         msg["To"] = ", ".join(smtp_cfg["alert_emails"])
 
@@ -152,7 +152,7 @@ async def send_test_email(test_recipient: str = None) -> tuple[bool, str]:
         return False, "กรุณากรอกอีเมลผู้ส่ง (Username) และรหัสผ่าน App Password ก่อนทดสอบ"
 
     msg = MIMEMultipart()
-    msg["Subject"] = "🔔 ทดสอบระบบแจ้งเตือน AI Fight Detection (Test Notification)"
+    msg["Subject"] = "[ทดสอบ] ระบบแจ้งเตือน AI Fight Detection (Test Notification)"
     msg["From"] = smtp_cfg.get("smtp_from") or smtp_cfg.get("smtp_user")
     msg["To"] = recipient
 
@@ -160,7 +160,7 @@ async def send_test_email(test_recipient: str = None) -> tuple[bool, str]:
     <html>
     <body style="font-family:Arial,sans-serif;background:#f8fafc;padding:24px;margin:0;">
       <div style="max-width:550px;margin:auto;background:#ffffff;border-radius:12px;padding:24px;border:1px solid #e2e8f0;box-shadow:0 4px 6px rgba(0,0,0,0.05);">
-        <h2 style="color:#059669;margin-top:0;display:flex;align-items:center;">✅ เชื่อมต่อระบบแจ้งเตือนสำเร็จ!</h2>
+        <h2 style="color:#059669;margin-top:0;display:flex;align-items:center;">เชื่อมต่อระบบแจ้งเตือนสำเร็จ</h2>
         <p style="color:#334155;font-size:14px;line-height:1.6;">
           อีเมลนี้ถูกส่งจากการทดสอบระบบเฝ้าระวัง CCTV ตรวจจับการทะเลาะวิวาทผ่านหน้า Web Dashboard
         </p>

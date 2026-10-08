@@ -38,6 +38,7 @@ export interface Incident {
   review_note: string | null;
   timestamp: string;
   duration_seconds: number | null;
+  source_type?: "camera" | "test" | string;
 }
 
 export interface IncidentListResponse {

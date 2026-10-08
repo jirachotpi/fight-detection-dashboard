@@ -71,7 +71,7 @@ async def lifespan(app: FastAPI):
             models_to_seed = [
                 {
                     "filename": "fight_detection_final_BiGRU_leatest_gpu.pt",
-                    "display_name": "BiGRU v2.0 SOTA (PyTorch .pt + Moving Avg W=7) — Recall: 97.2%, F1: 90.2% ⚡⭐",
+                    "display_name": "BiGRU v2.0 SOTA (PyTorch .pt + Moving Avg W=7) — Recall: 97.2%, F1: 90.2%",
                     "architecture": "BiGRU (PyTorch)",
                     "metrics": {
                         "accuracy": 0.9705,
@@ -89,7 +89,7 @@ async def lifespan(app: FastAPI):
                 },
                 {
                     "filename": "fight_detection_final_BiGRU_BEST_NOW2_gpu.pt",
-                    "display_name": "BiGRU v1.0 SOTA (PyTorch .pt + Moving Avg W=7) — Acc: 97.4%, Precision: 90.6% ⚡",
+                    "display_name": "BiGRU v1.0 SOTA (PyTorch .pt + Moving Avg W=7) — Acc: 97.4%, Precision: 90.6%",
                     "architecture": "BiGRU (PyTorch)",
                     "metrics": {
                         "accuracy": 0.9735,
@@ -198,7 +198,7 @@ async def lifespan(app: FastAPI):
             ]
             await db.ai_models.delete_many({})
             await db.ai_models.insert_many(models_to_seed)
-            logger.info("✅ Seeded complete SOTA and Standard models registry in MongoDB")
+            logger.info("Seeded complete SOTA and Standard models registry in MongoDB")
     except Exception as e:
         logger.warning(f"Could not seed default AI models: {e}")
 
@@ -217,7 +217,7 @@ async def lifespan(app: FastAPI):
                 "last_seen": None,
                 "created_at": datetime.now(timezone.utc)
             })
-            logger.info("🎥 Default local webcam (Index 0) seeded into MongoDB.")
+            logger.info("Default local webcam (Index 0) seeded into MongoDB.")
     except Exception as e:
         logger.warning(f"Could not seed default camera: {e}")
 
@@ -226,7 +226,7 @@ async def lifespan(app: FastAPI):
         from app.api.stream import get_engine
         import asyncio
         asyncio.create_task(asyncio.to_thread(get_engine))
-        logger.info("⚡ Pre-warming AI Engine (YOLO + BiGRU) in memory...")
+        logger.info("Pre-warming AI Engine (YOLO + BiGRU) in memory...")
     except Exception as e:
         logger.warning(f"Could not pre-warm AI engine: {e}")
 

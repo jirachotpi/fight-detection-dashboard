@@ -18,9 +18,9 @@ async def connect_redis():
             socket_timeout=0.5
         )
         await redis_client.ping()
-        logger.info("✅ Connected to Redis")
+        logger.info("[REDIS] Connected to Redis")
     except Exception as e:
-        logger.warning(f"⚠️ Redis connection failed: {e} (alerts/realtime will use in-memory fallback)")
+        logger.warning(f"[REDIS] Connection failed: {e} (alerts/realtime will use in-memory fallback)")
         redis_client = None
 
 

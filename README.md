@@ -1,28 +1,32 @@
 # Fight Detection Dashboard — README
 
-## 🛡️ ระบบ AI เฝ้าระวังการทะเลาะวิวาทจากกล้อง CCTV
+## ระบบ AI เฝ้าระวังการทะเลาะวิวาทจากกล้อง CCTV
 
 ระบบ Real-time ตรวจจับการทะเลาะวิวาทจากกล้อง CCTV หลายตัว โดยใช้ AI (YOLO + BiGRU) พร้อม Web Dashboard
 
-### ✨ Features
-- 📷 รองรับกล้อง RTSP, HTTP Stream, Webcam, Video file
-- 🤖 AI inference: YOLO Pose + BiGRU (Accuracy 97.05%, AUC 0.9923, Recall 97.19%)
-- 📊 Live Dashboard แบบ Real-time (WebSocket)
-- 🔔 แจ้งเตือนทันที: Email + Banner บนเว็บ
-- 📹 **Event Video Clipping:** บันทึกคลิปวิดีโอช่วงเกิดเหตุ (8–10 วินาที) เป็นไฟล์ `.mp4` อัตโนมัติจาก Rolling Frame Buffer
-- 📥 **Video Segment Export:** สไลซ์และดาวน์โหลดคลิป 15 วินาทีตรงจุดเกิดเหตุจากผลการค้นหา Semantic Search หรือหน้ารายละเอียดเหตุการณ์
-- 🔍 **Semantic Video Search:** ค้นหาผู้ต้องสงสัยและเหตุการณ์ในวิดีโอด้วยภาษาไทยธรรมชาติ (Multilingual CLIP)
-- 📋 ประวัติเหตุการณ์พร้อม Snapshot + เครื่องเล่นวิดีโอคลิป HTML5 ย้อนหลัง
-- 🎬 ทดสอบกับวิดีโอที่อัปโหลดได้
-- 🔐 ระบบ Login เจ้าหน้าที่ (admin/viewer roles)
-- 🔄 อัปเกรดโมเดล AI ได้โดยไม่ต้อง restart
+### คุณสมบัติหลัก (Features)
+- รองรับกล้อง RTSP, HTTP Stream, Webcam, Video file
+- AI inference: YOLO Pose + BiGRU (Accuracy 97.05%, AUC 0.9923, Recall 97.19%)
+- Live Dashboard แบบ Real-time (WebSocket)
+- แจ้งเตือนทันที: Email + Banner บนเว็บ
+- **Event Video Clipping:** บันทึกคลิปวิดีโอช่วงเกิดเหตุ (8–10 วินาที) เป็นไฟล์ `.mp4` อัตโนมัติจาก Rolling Frame Buffer
+- **Video Segment Export:** สไลซ์และดาวน์โหลดคลิป 15 วินาทีตรงจุดเกิดเหตุจากผลการค้นหา Semantic Search หรือหน้ารายละเอียดเหตุการณ์
+- **Semantic Video Search:** ค้นหาผู้ต้องสงสัยและเหตุการณ์ในวิดีโอด้วยภาษาไทยธรรมชาติ (Multilingual CLIP)
+- **ประวัติเหตุการณ์แยกประเภท:** แยกประวัติการตรวจจับจากกล้องวงจรปิดจริง (Live CCTV) ออกจากการทดสอบ (Test Lab)
+- **ระบบจัดการและลบข้อมูล:** ลบเหตุการณ์เดี่ยวพร้อมลบไฟล์สื่อ และล้างประวัติการทดสอบทั้งหมดได้ใน 1 คลิก
+- **เชื่อมต่อกล้อง Webcam ทันที:** เชื่อมต่อ Local Webcam (Index 0) อัตโนมัติในคลิกเดียว
+- ประวัติเหตุการณ์พร้อม Snapshot + เครื่องเล่นวิดีโอคลิป HTML5 ย้อนหลัง
+- ทดสอบกับวิดีโอที่อัปโหลดได้
+- ระบบ Login เจ้าหน้าที่ (admin/viewer roles)
+- รองรับทั้ง Light Theme และ Dark Theme สมบูรณ์แบบ (ไม่ใช้อิโมจิในระบบ)
 
-> 📖 **เอกสารคู่มือเพิ่มเติม:**
+> เอกสารคู่มือเพิ่มเติม:
+> - [คู่มือการปรับปรุงระบบและการใช้งาน (SYSTEM_IMPROVEMENTS_AND_USER_GUIDE.md)](SYSTEM_IMPROVEMENTS_AND_USER_GUIDE.md)
 > - [คู่มือระบบบันทึกและส่งออกคลิปวิดีโอเหตุการณ์ (EVENT_CLIPPING_AND_EXPORT_GUIDE.md)](EVENT_CLIPPING_AND_EXPORT_GUIDE.md)
 
 ---
 
-## 🏗️ สถาปัตยกรรม
+## สถาปัตยกรรม (Architecture)
 
 ```
 [CCTV/กล้อง] → [AI Engine (Local)] → [Backend API] → [Frontend Dashboard]
@@ -32,7 +36,7 @@
 
 ---
 
-## 🚀 Quick Start (Local Development)
+## Quick Start (Local Development)
 
 ### ข้อกำหนด
 - Python 3.10+
@@ -111,7 +115,7 @@ python worker.py \
 
 ---
 
-## 📥 ดาวน์โหลด AI Model
+## ดาวน์โหลด AI Model (Models Download)
 
 ดูรายละเอียดที่ [ai_engine/MODELS.md](ai_engine/MODELS.md)
 
@@ -119,7 +123,7 @@ python worker.py \
 
 ---
 
-## 🌐 Cloud Deployment
+## Cloud Deployment
 
 ### Frontend → Vercel
 1. Push โค้ดขึ้น GitHub
@@ -140,7 +144,7 @@ python worker.py \
 
 ---
 
-## 👥 การทำงานร่วมกับทีม
+## การทำงานร่วมกับทีม (Team Workflow)
 
 1. Fork หรือ Clone repo นี้
 2. สร้าง branch ใหม่: `git checkout -b feature/your-feature`
@@ -154,7 +158,7 @@ python worker.py \
 
 ---
 
-## 📁 โครงสร้างโปรเจค
+## โครงสร้างโปรเจกต์ (Project Structure)
 
 ```
 fight-detection-dashboard/
@@ -166,7 +170,7 @@ fight-detection-dashboard/
 
 ---
 
-## 🔧 Tech Stack
+## Tech Stack
 
 | | Technology |
 |---|---|
