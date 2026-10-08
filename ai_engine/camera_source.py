@@ -80,10 +80,10 @@ class CameraSource:
             w = int(self.cap.get(cv2.CAP_PROP_FRAME_WIDTH))
             h = int(self.cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
             fps = self.cap.get(cv2.CAP_PROP_FPS)
-            logger.info(f"[{self.camera_id}] ✅ Connected {self.source_type}: {w}x{h} @ {fps:.1f}fps")
+            logger.info(f"[{self.camera_id}] [SOURCE] Connected {self.source_type}: {w}x{h} @ {fps:.1f}fps")
             return True
         else:
-            logger.error(f"[{self.camera_id}] ❌ Cannot connect to {self.source_type}: {self.source_url}")
+            logger.error(f"[{self.camera_id}] [SOURCE] Cannot connect to {self.source_type}: {self.source_url}")
             return False
 
     def disconnect(self):

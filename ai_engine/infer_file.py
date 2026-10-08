@@ -118,7 +118,7 @@ def main():
     if args.output_json:
         print(json.dumps(result, ensure_ascii=False))
     else:
-        print(f"✅ Processed {frame_idx} frames, found {len(detections)} fight events")
+        print(f"[RESULT] Processed {frame_idx} frames, found {len(detections)} fight events")
         for d in detections:
             print(f"  [{d['time_label']}] FIGHT! confidence={d['confidence']:.1%}")
 

@@ -115,7 +115,7 @@ class CameraWorker:
 
     def run(self):
         """Main loop"""
-        logger.info(f"[{self.camera_id}] 🚀 Worker started")
+        logger.info(f"[{self.camera_id}] [WORKER] Worker started")
         logger.info(f"[{self.camera_id}] Source: {self.camera_config['source_type']} → {self.camera_config['source_url']}")
         self.running = True
         self._update_camera_status("online")
@@ -144,14 +144,14 @@ class CameraWorker:
                 # Report fight event
                 if fight_events:
                     self.engine.report_event(fight_events, thumbnail=last_thumbnail)
-                    logger.warning(f"[{self.camera_id}] 🚨 FIGHT detected! {fight_events}")
+                    logger.warning(f"[{self.camera_id}] [ALERT] Fight detected! {fight_events}")
 
         except Exception as e:
             logger.error(f"[{self.camera_id}] Worker error: {e}", exc_info=True)
         finally:
             self.source.disconnect()
             self._update_camera_status("offline")
-            logger.info(f"[{self.camera_id}] 👋 Worker stopped. Processed {frame_count} frames")
+            logger.info(f"[{self.camera_id}] [WORKER] Worker stopped. Processed {frame_count} frames")
 
 
 def main():

@@ -145,7 +145,7 @@ class FightDetectionEngine:
         self.yolo = YOLO(yolo_model_path)
 
         self._load_fight_model(model_path)
-        logger.info(f"[{camera_id}] ✅ Engine ready")
+        logger.info(f"[{camera_id}] [ENGINE] Engine ready")
 
     def _load_fight_model(self, model_path: str):
         self.model_path = model_path
@@ -195,7 +195,7 @@ class FightDetectionEngine:
             import tensorflow as tf
             tf.keras.backend.clear_session()
         self._load_fight_model(new_model_path)
-        logger.info(f"[{self.camera_id}] ✅ Model reloaded")
+        logger.info(f"[{self.camera_id}] [ENGINE] Model reloaded")
 
     def reset_state(self):
         """ล้างประวัติ track เพื่อความสดใหม่ของวิดีโอ"""

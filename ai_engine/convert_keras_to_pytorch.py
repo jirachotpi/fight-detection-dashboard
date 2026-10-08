@@ -92,7 +92,7 @@ def convert_keras_gru_cell_weights(k_kernel, k_rec_kernel, k_bias):
     return weight_ih, weight_hh, bias_ih, bias_hh
 
 def convert_keras_to_pytorch(keras_path, output_pt_path):
-    print(f"\n🔄 Converting {os.path.basename(keras_path)} -> {os.path.basename(output_pt_path)}...")
+    print(f"\n[CONVERT] Converting {os.path.basename(keras_path)} -> {os.path.basename(output_pt_path)}...")
     km = tf.keras.models.load_model(keras_path, compile=False)
     pt_model = ExactBiGRU(input_dim=9, hidden_dim=64)
     
@@ -165,13 +165,13 @@ def convert_keras_to_pytorch(keras_path, output_pt_path):
     print(f"   PyTorch Pred: {pt_pred[:3]}")
     print(f"   Max absolute difference: {diff:.8f}")
     if diff < 1e-4:
-        print("   ✅ Perfect Numerical Equivalence Verified!")
+        print("   [EQUIV] Perfect Numerical Equivalence Verified!")
     else:
-        print(f"   ⚠️ Difference is {diff}")
+        print(f"   [NOTICE] Difference is {diff}")
         
     os.makedirs(os.path.dirname(output_pt_path), exist_ok=True)
     torch.save(pt_model.state_dict(), output_pt_path)
-    print(f"   💾 Saved PyTorch model to: {output_pt_path} ({os.path.getsize(output_pt_path)/1024:.1f} KB)")
+    print(f"   [SAVE] Saved PyTorch model to: {output_pt_path} ({os.path.getsize(output_pt_path)/1024:.1f} KB)")
     return pt_model
 
 def main():
@@ -190,7 +190,7 @@ def main():
     # Also overwrite the default fight_detection_final_BiGRU_gpu.pt with the flagship v2.0 weights!
     shutil.copy(v2_pt, os.path.join(ai_models_dir, "fight_detection_final_BiGRU_gpu.pt"))
     shutil.copy(v2_pt, os.path.join(backend_models_dir, "fight_detection_final_BiGRU_gpu.pt"))
-    print("   ✅ Updated default fight_detection_final_BiGRU_gpu.pt with Flagship v2.0 weights")
+    print("   [SYNC] Updated default fight_detection_final_BiGRU_gpu.pt with Flagship v2.0 weights")
     
     # 2. Convert Model 2: BEST_NOW2 (BiGRU v1.0 High-Precision)
     v1_keras = os.path.join(ai_models_dir, "fight_detection_final_BiGRU_BEST_NOW2.keras")
@@ -198,7 +198,7 @@ def main():
     convert_keras_to_pytorch(v1_keras, v1_pt)
     shutil.copy(v1_pt, os.path.join(backend_models_dir, "fight_detection_final_BiGRU_BEST_NOW2_gpu.pt"))
     
-    print("\n🎉 Both models successfully converted to PyTorch GPU (.pt) format and synced!")
+    print("\n[SYNC] Both models successfully converted to PyTorch GPU (.pt) format and synced!")
 
 if __name__ == "__main__":
     main()

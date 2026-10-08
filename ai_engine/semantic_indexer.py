@@ -470,7 +470,7 @@ class VideoSemanticIndexer:
                 progress_callback(pct, f"กำลังวิเคราะห์ช่วงเวลา {label} (พบ {people_count} คน)...")
 
         cap.release()
-        logger.info(f"✅ Indexed video {video_id}: Total {len(segments)} semantic segments created.")
+        logger.info(f"[INDEXER] Indexed video {video_id}: Total {len(segments)} semantic segments created.")
         return segments
 
 

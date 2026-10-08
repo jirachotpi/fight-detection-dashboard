@@ -54,7 +54,7 @@ class MultimodalClipEngine:
         logger.info(f"Loading Multilingual Text CLIP: {text_model_name}...")
         self.text_model = SentenceTransformer(text_model_name, cache_folder=self.cache_folder, device=self.device)
 
-        logger.info(f"✅ Multimodal Multilingual CLIP loaded successfully! (512-dim shared space)")
+        logger.info("[CLIP] Multimodal Multilingual CLIP loaded successfully! (512-dim shared space)")
 
     def encode_image(self, image: Union[Image.Image, np.ndarray]) -> List[float]:
         """
