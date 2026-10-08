@@ -46,6 +46,7 @@ export default function IncidentDetailPage({ params }: { params: Promise<{ id: s
   const [reviewed, setReviewed] = useState(false);
   const [reviewNote, setReviewNote] = useState("");
   const [mediaTab, setMediaTab] = useState<"video" | "snapshot">("video");
+  const [imgError, setImgError] = useState(false);
 
   async function handleDelete() {
     if (!incident) return;
@@ -281,12 +282,13 @@ export default function IncidentDetailPage({ params }: { params: Promise<{ id: s
                   playsInline
                   className="w-full h-full object-contain"
                 />
-              ) : thumbUrl ? (
+              ) : thumbUrl && !imgError ? (
                 /* eslint-disable-next-line @next/next/no-img-element */
                 <img
                   src={thumbUrl}
                   alt="Incident Evidence"
                   className="w-full h-full object-contain"
+                  onError={() => setImgError(true)}
                 />
               ) : (
                 <div className="flex flex-col items-center gap-2 text-zinc-600">

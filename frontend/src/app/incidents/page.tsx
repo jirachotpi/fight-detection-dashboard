@@ -455,15 +455,17 @@ export default function IncidentsPage() {
                 {incidents.map(inc => (
                   <tr key={inc.id} className="hover:bg-slate-50 dark:hover:bg-zinc-900/60 transition-colors">
                     <td className="px-4 py-3">
-                      <div className="w-14 h-9 rounded-lg bg-slate-100 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 flex items-center justify-center text-slate-400 dark:text-zinc-500 overflow-hidden">
-                        {inc.thumbnail_path ? (
+                      <div className="w-14 h-9 rounded-lg bg-slate-100 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 flex items-center justify-center text-slate-400 dark:text-zinc-500 overflow-hidden relative">
+                        <Video className="w-4 h-4 shrink-0 text-slate-400 dark:text-zinc-600" />
+                        {inc.thumbnail_path && (
                           <img
                             src={`${process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000"}/${inc.thumbnail_path}`}
                             alt="Incident thumbnail"
-                            className="w-full h-full object-cover"
+                            className="absolute inset-0 w-full h-full object-cover"
+                            onError={(e) => {
+                              e.currentTarget.style.display = "none";
+                            }}
                           />
-                        ) : (
-                          <Video className="w-4 h-4" />
                         )}
                       </div>
                     </td>
