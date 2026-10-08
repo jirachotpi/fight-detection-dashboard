@@ -172,3 +172,30 @@ async def get_thumbnail(filename: str):
 
     return FileResponse(file_path, media_type="image/jpeg")
 
+
+@router.get("/clip/{filename:path}")
+async def get_incident_clip(
+    filename: str,
+    download: bool = Query(default=False)
+):
+    """ให้บริการไฟล์วิดีโอคลิปเหตุการณ์ (.mp4) สำหรับเล่นในเว็บหรือดาวน์โหลดไปเป็นหลักฐาน"""
+    from app.core.config import settings
+    # ทำความสะอาดพาธ ป้องกัน Path traversal
+    normalized = os.path.normpath(filename).lstrip("\\/").replace("..", "")
+    file_path = os.path.abspath(os.path.join(settings.CLIPS_DIR, normalized))
+    clips_dir = os.path.abspath(settings.CLIPS_DIR)
+
+    # ป้องกัน Path Traversal
+    if not file_path.startswith(clips_dir + os.sep) and file_path != clips_dir:
+        raise HTTPException(status_code=403, detail="Access denied")
+    if not os.path.exists(file_path):
+        raise HTTPException(status_code=404, detail="Clip not found")
+
+    download_filename = os.path.basename(file_path)
+    headers = {}
+    if download:
+        headers["Content-Disposition"] = f'attachment; filename="{download_filename}"'
+
+    return FileResponse(file_path, media_type="video/mp4", headers=headers, filename=download_filename if download else None)
+
+

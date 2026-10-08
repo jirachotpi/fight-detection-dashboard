@@ -22,7 +22,10 @@ import {
   Cpu,
   Layers,
   ExternalLink,
-  Loader2
+  Loader2,
+  Video,
+  Play,
+  Download
 } from "lucide-react";
 
 export default function IncidentDetailPage({ params }: { params: Promise<{ id: string }> }) {
@@ -39,6 +42,7 @@ export default function IncidentDetailPage({ params }: { params: Promise<{ id: s
   // Review Form state
   const [reviewed, setReviewed] = useState(false);
   const [reviewNote, setReviewNote] = useState("");
+  const [mediaTab, setMediaTab] = useState<"video" | "snapshot">("video");
 
   useEffect(() => {
     async function loadIncident() {
@@ -49,6 +53,11 @@ export default function IncidentDetailPage({ params }: { params: Promise<{ id: s
         setIncident(data);
         setReviewed(data.reviewed || false);
         setReviewNote(data.review_note || "");
+        if (data.clip_path) {
+          setMediaTab("video");
+        } else {
+          setMediaTab("snapshot");
+        }
       } catch (err: unknown) {
         console.error("Failed to load incident:", err);
         setError(err instanceof Error ? err.message : "ไม่พบข้อมูลเหตุการณ์ที่ระบุ (404 Not Found)");
@@ -86,6 +95,12 @@ export default function IncidentDetailPage({ params }: { params: Promise<{ id: s
     const clean = path.replace(/\\/g, "/");
     const filename = clean.split("/").pop();
     return `${process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000"}/api/incidents/thumbnail/${filename}`;
+  };
+
+  // Generate clip video URL securely
+  const getClipSrc = (path?: string | null, download: boolean = false) => {
+    if (!path) return null;
+    return api.incidents.getClipUrl(path, download);
   };
 
   if (loading) {
@@ -175,21 +190,59 @@ export default function IncidentDetailPage({ params }: { params: Promise<{ id: s
 
       {/* Main Grid: Left Evidence & Right Metadata */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        {/* Left Column: Visual Evidence Snapshot (7 cols) */}
+        {/* Left Column: Visual Evidence Snapshot & Video Clip (7 cols) */}
         <div className="lg:col-span-7 space-y-4">
           <div className="bg-white dark:bg-zinc-950 border border-slate-200/90 dark:border-zinc-800 rounded-2xl p-4 space-y-3 shadow-sm">
             <div className="flex items-center justify-between border-b border-slate-200 dark:border-zinc-800 pb-2.5">
               <div className="flex items-center gap-2 text-xs font-bold text-slate-900 dark:text-white">
-                <Camera className="w-4 h-4 text-red-500" />
-                <span>ภาพหลักฐาน Snapshot (Visual Evidence)</span>
+                <Video className="w-4 h-4 text-red-500" />
+                <span>หลักฐานเหตุการณ์ (Visual Evidence)</span>
               </div>
-              <span className="text-[10px] font-mono text-slate-500 dark:text-zinc-400">
-                {new Date(incident.timestamp).toLocaleString("th-TH")}
-              </span>
+
+              {incident.clip_path ? (
+                <div className="flex items-center gap-1 bg-slate-100 dark:bg-zinc-900 p-0.5 rounded-lg border border-slate-200 dark:border-zinc-800 text-[11px]">
+                  <button
+                    type="button"
+                    onClick={() => setMediaTab("video")}
+                    className={`px-2.5 py-1 rounded-md font-medium transition flex items-center gap-1 ${
+                      mediaTab === "video"
+                        ? "bg-red-600 text-white shadow-xs"
+                        : "text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-white"
+                    }`}
+                  >
+                    <Play className="w-3 h-3 fill-current" />
+                    <span>วิดีโอคลิป (.mp4)</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setMediaTab("snapshot")}
+                    className={`px-2.5 py-1 rounded-md font-medium transition flex items-center gap-1 ${
+                      mediaTab === "snapshot"
+                        ? "bg-slate-800 dark:bg-zinc-800 text-white shadow-xs"
+                        : "text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-white"
+                    }`}
+                  >
+                    <Camera className="w-3 h-3" />
+                    <span>ภาพนิ่ง Snapshot</span>
+                  </button>
+                </div>
+              ) : (
+                <span className="text-[10px] font-mono text-slate-500 dark:text-zinc-400">
+                  {new Date(incident.timestamp).toLocaleString("th-TH")}
+                </span>
+              )}
             </div>
 
             <div className="relative aspect-video bg-black rounded-xl overflow-hidden border border-zinc-800 flex items-center justify-center group shadow-inner">
-              {thumbUrl ? (
+              {mediaTab === "video" && incident.clip_path ? (
+                <video
+                  src={getClipSrc(incident.clip_path) || ""}
+                  poster={thumbUrl || undefined}
+                  controls
+                  playsInline
+                  className="w-full h-full object-contain"
+                />
+              ) : thumbUrl ? (
                 /* eslint-disable-next-line @next/next/no-img-element */
                 <img
                   src={thumbUrl}
@@ -204,24 +257,54 @@ export default function IncidentDetailPage({ params }: { params: Promise<{ id: s
               )}
 
               {/* Confidence Overlay Badge */}
-              <div className="absolute bottom-3 left-3 bg-black/85 backdrop-blur-md px-3 py-1.5 rounded-lg border border-red-500/40 text-xs font-mono text-red-400 flex items-center gap-2">
+              <div className="absolute bottom-3 left-3 bg-black/85 backdrop-blur-md px-3 py-1.5 rounded-lg border border-red-500/40 text-xs font-mono text-red-400 flex items-center gap-2 pointer-events-none">
                 <span className="w-2 h-2 rounded-full bg-red-500 animate-ping" />
                 <span>ความมั่นใจ AI: {(incident.confidence * 100).toFixed(1)}%</span>
               </div>
             </div>
 
-            {incident.track_ids && incident.track_ids.length > 0 && (
-              <div className="flex items-center gap-2 pt-1 text-xs">
-                <span className="text-slate-500 dark:text-zinc-400 font-mono text-[11px]">บุคคลที่ตรวจพบ (Track IDs):</span>
-                <div className="flex items-center gap-1.5 flex-wrap">
-                  {incident.track_ids.map(tid => (
-                    <span key={tid} className="px-2 py-0.5 rounded-md bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-600/30 text-red-700 dark:text-red-400 text-[10px] font-mono font-bold">
-                      ID #{tid}
-                    </span>
-                  ))}
-                </div>
+            {/* Action Bar: Download Button & Track IDs */}
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100 dark:border-zinc-850">
+              <div className="flex items-center gap-2 text-xs">
+                {incident.track_ids && incident.track_ids.length > 0 && (
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    <span className="text-slate-500 dark:text-zinc-400 font-mono text-[11px]">Track IDs:</span>
+                    {incident.track_ids.map(tid => (
+                      <span key={tid} className="px-2 py-0.5 rounded-md bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-600/30 text-red-700 dark:text-red-400 text-[10px] font-mono font-bold">
+                        #{tid}
+                      </span>
+                    ))}
+                  </div>
+                )}
               </div>
-            )}
+
+              <div className="flex items-center gap-2">
+                {thumbUrl && (
+                  <a
+                    href={thumbUrl}
+                    download={`snapshot_${incident.id}.jpg`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-zinc-850 hover:bg-slate-200 dark:hover:bg-zinc-800 text-slate-700 dark:text-zinc-300 text-xs font-medium transition-colors"
+                    title="ดาวน์โหลดภาพนิ่งหลักฐาน"
+                  >
+                    <Camera className="w-3.5 h-3.5" />
+                    <span>โหลด Snapshot</span>
+                  </a>
+                )}
+                {incident.clip_path && (
+                  <a
+                    href={getClipSrc(incident.clip_path, true) || "#"}
+                    download={`incident_${incident.id}.mp4`}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs font-semibold shadow-sm transition-all"
+                    title="ดาวน์โหลดคลิปวิดีโอเหตุการณ์ (.mp4) สำหรับส่งมอบเป็นหลักฐาน"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    <span>ดาวน์โหลดคลิป (.mp4)</span>
+                  </a>
+                )}
+              </div>
+            </div>
           </div>
         </div>
 
@@ -287,6 +370,16 @@ export default function IncidentDetailPage({ params }: { params: Promise<{ id: s
                 </span>
                 <span className={`font-mono text-[11px] font-bold shrink-0 whitespace-nowrap ${incident.alert_sent ? "text-emerald-600 dark:text-emerald-400" : "text-slate-400 dark:text-zinc-500"}`}>
                   {incident.alert_sent ? "ส่งแจ้งเตือนแล้ว" : "ยังไม่ได้ส่ง"}
+                </span>
+              </div>
+
+              <div className="flex items-center justify-between gap-3">
+                <span className="text-slate-500 dark:text-zinc-400 flex items-center gap-1.5 shrink-0 whitespace-nowrap">
+                  <Video className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                  <span>คลิปบันทึกเหตุการณ์:</span>
+                </span>
+                <span className={`font-mono text-[11px] font-bold shrink-0 whitespace-nowrap ${incident.clip_path ? "text-emerald-600 dark:text-emerald-400" : "text-slate-400 dark:text-zinc-500"}`}>
+                  {incident.clip_path ? `มีคลิป MP4 (${incident.duration_seconds || 10}s)` : "ไม่มีคลิปวิดีโอ"}
                 </span>
               </div>
             </div>

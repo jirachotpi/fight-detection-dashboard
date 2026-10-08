@@ -24,7 +24,8 @@ import {
   FastForward,
   RotateCcw,
   Layers,
-  Info
+  Info,
+  Download
 } from "lucide-react";
 
 export default function SemanticSearchPage() {
@@ -614,19 +615,30 @@ export default function SemanticSearchPage() {
               <p className="text-xs text-zinc-700 dark:text-zinc-300 leading-relaxed">
                 {activeSegment.description}
               </p>
-              <div className="flex flex-wrap gap-1.5 pt-1">
-                {activeSegment.tags?.map((tag, i) => (
-                  <span
-                    key={i}
-                    onClick={() => {
-                      setQuery(tag);
-                      handleSearch(tag);
-                    }}
-                    className="cursor-pointer text-[11px] px-2 py-0.5 rounded-md bg-white dark:bg-zinc-900 text-indigo-600 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800/60 hover:border-indigo-400 transition"
-                  >
-                    #{tag}
-                  </span>
-                ))}
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-indigo-100 dark:border-indigo-900/40">
+                <div className="flex flex-wrap gap-1.5">
+                  {activeSegment.tags?.map((tag, i) => (
+                    <span
+                      key={i}
+                      onClick={() => {
+                        setQuery(tag);
+                        handleSearch(tag);
+                      }}
+                      className="cursor-pointer text-[11px] px-2 py-0.5 rounded-md bg-white dark:bg-zinc-900 text-indigo-600 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800/60 hover:border-indigo-400 transition"
+                    >
+                      #{tag}
+                    </span>
+                  ))}
+                </div>
+                <a
+                  href={api.semantic.getExportClipUrl(activeSegment.video_id, activeSegment.start_sec, 15)}
+                  download={`clip_${activeSegment.video_id}_${Math.floor(activeSegment.start_sec)}s.mp4`}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold shadow-sm transition shrink-0"
+                  title="ตัดและดาวน์โหลดคลิป 15 วินาทีตรงจุดนี้ออกมาเป็นไฟล์ MP4"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  <span>ดาวน์โหลดคลิปช่วงนี้ (.mp4)</span>
+                </a>
               </div>
             </div>
           )}
@@ -712,15 +724,27 @@ export default function SemanticSearchPage() {
                           <span className="text-zinc-500 flex items-center gap-1">
                             <Users className="w-3 h-3 text-zinc-400" /> {seg.people_count} คน
                           </span>
-                          <button
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              handleJumpToSegment(seg);
-                            }}
-                            className="inline-flex items-center gap-1 text-[11px] font-semibold text-indigo-600 dark:text-indigo-400 hover:text-indigo-300"
-                          >
-                            <Play className="w-3 h-3 fill-current" /> ดูช่วงเวลานี้
-                          </button>
+                          <div className="flex items-center gap-1.5">
+                            <button
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                handleJumpToSegment(seg);
+                              }}
+                              className="inline-flex items-center gap-1 text-[11px] font-semibold text-indigo-600 dark:text-indigo-400 hover:text-indigo-300"
+                            >
+                              <Play className="w-3 h-3 fill-current" /> ดูช่วงนี้
+                            </button>
+                            <a
+                              href={api.semantic.getExportClipUrl(seg.video_id, seg.start_sec, 15)}
+                              download={`clip_${seg.video_id}_${Math.floor(seg.start_sec)}s.mp4`}
+                              onClick={(e) => e.stopPropagation()}
+                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-zinc-100 hover:bg-zinc-200 dark:bg-zinc-800 dark:hover:bg-zinc-700 text-zinc-700 dark:text-zinc-300 hover:text-indigo-500 text-[10.5px] font-medium border border-zinc-200 dark:border-zinc-750 transition"
+                              title="ตัดและดาวน์โหลดคลิป 15 วินาทีช่วงนี้เป็นไฟล์ MP4"
+                            >
+                              <Download className="w-3 h-3 text-indigo-500" />
+                              <span>โหลดคลิป</span>
+                            </a>
+                          </div>
                         </div>
                       </div>
                     </div>

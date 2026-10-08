@@ -83,8 +83,15 @@ from collections import deque
 import asyncio
 
 
-async def _record_stream_incident(fight_events: list[dict], annotated_frame: np.ndarray, video_name: str, camera_info: dict = None):
-    """บันทึกภาพ Snapshot และ Incident ลง MongoDB พร้อมกระจายแจ้งเตือน Real-Time ผ่าน WebSocket"""
+async def _record_stream_incident(
+    fight_events: list[dict],
+    annotated_frame: np.ndarray,
+    video_name: str,
+    camera_info: dict = None,
+    buffered_frames: list[np.ndarray] = None,
+    fps: float = 30.0
+):
+    """บันทึกภาพ Snapshot, วิดีโอคลิปสั้นช่วงเกิดเหตุ, และ Incident ลง MongoDB พร้อมกระจายแจ้งเตือน Real-Time ผ่าน WebSocket"""
     try:
         from app.core.database import get_db
         from app.api.websocket import notify_fight_event
@@ -94,6 +101,7 @@ async def _record_stream_incident(fight_events: list[dict], annotated_frame: np.
 
         db = get_db()
         os.makedirs(settings.THUMBNAILS_DIR, exist_ok=True)
+        os.makedirs(settings.CLIPS_DIR, exist_ok=True)
 
         max_conf = max(e.get("confidence", 0.0) for e in fight_events) if fight_events else 0.5
         all_tracks = []
@@ -107,7 +115,32 @@ async def _record_stream_incident(fight_events: list[dict], annotated_frame: np.
         snapshot_disk_path = os.path.join(settings.THUMBNAILS_DIR, snapshot_filename)
         cv2.imwrite(snapshot_disk_path, annotated_frame, [cv2.IMWRITE_JPEG_QUALITY, 85])
 
-        # 2. บันทึกข้อมูลเหตุการณ์ลง MongoDB
+        # 2. บันทึกคลิปวิดีโอสั้นช่วงเกิดเหตุ (Event Video Clip) จาก Rolling Buffer
+        clip_filename = None
+        clip_rel_path = None
+        clip_duration = 3.0
+        if buffered_frames and len(buffered_frames) > 5:
+            clip_filename = f"incident_{uuid.uuid4().hex[:12]}.mp4"
+            clip_disk_path = os.path.join(settings.CLIPS_DIR, clip_filename)
+            clip_rel_path = f"/clips/{clip_filename}"
+            clip_duration = round(len(buffered_frames) / max(fps, 1.0), 1)
+
+            def _write_clip_sync(frames_to_write, target_path, write_fps):
+                try:
+                    if not frames_to_write:
+                        return
+                    fh, fw = frames_to_write[0].shape[:2]
+                    fourcc = cv2.VideoWriter_fourcc(*'mp4v')
+                    writer = cv2.VideoWriter(target_path, fourcc, write_fps, (fw, fh))
+                    for f in frames_to_write:
+                        writer.write(f)
+                    writer.release()
+                except Exception as ce:
+                    logger.error(f"Error writing incident video clip: {ce}")
+
+            asyncio.create_task(asyncio.to_thread(_write_clip_sync, list(buffered_frames), clip_disk_path, fps))
+
+        # 3. บันทึกข้อมูลเหตุการณ์ลง MongoDB
         now_iso = datetime.now(timezone.utc)
         cam_id = camera_info.get("camera_id") if camera_info else None
         cam_name = camera_info.get("camera_name") if camera_info else f"วิดีโอทดสอบ ({video_name[:25]})"
@@ -120,14 +153,14 @@ async def _record_stream_incident(fight_events: list[dict], annotated_frame: np.
             "confidence": round(float(max_conf), 4),
             "track_ids": all_tracks,
             "thumbnail_path": f"thumbnails/{snapshot_filename}",
-            "clip_path": None,
+            "clip_path": clip_rel_path,
             "model_used": model_used,
             "alert_sent": False,
             "reviewed": False,
             "reviewed_by": None,
             "review_note": None,
             "timestamp": now_iso,
-            "duration_seconds": 3
+            "duration_seconds": clip_duration
         }
         insert_res = await db.incidents.insert_one(incident_doc)
         incident_id_str = str(insert_res.inserted_id)
@@ -142,7 +175,7 @@ async def _record_stream_incident(fight_events: list[dict], annotated_frame: np.
             "timestamp": now_iso
         })
 
-        # 3. กระจายสัญญาณแจ้งเตือน WebSocket Real-time
+        # 4. กระจายสัญญาณแจ้งเตือน WebSocket Real-time
         ws_event = {
             "type": "fight_detected",
             "is_test_stream": True,
@@ -151,6 +184,7 @@ async def _record_stream_incident(fight_events: list[dict], annotated_frame: np.
             "location": incident_doc["location"],
             "confidence": incident_doc["confidence"],
             "thumbnail_url": f"/api/incidents/thumbnail/{snapshot_filename}",
+            "clip_url": clip_rel_path,
             "track_ids": all_tracks,
             "timestamp": now_iso.isoformat()
         }
@@ -160,7 +194,7 @@ async def _record_stream_incident(fight_events: list[dict], annotated_frame: np.
         if redis:
             await redis.publish("fight_events", json.dumps(ws_event, default=str))
 
-        logger.info(f"🚨 Auto-captured Fight Snapshot & Broadcasted Alert: {snapshot_filename} (Confidence: {max_conf*100:.1f}%)")
+        logger.info(f"🚨 Auto-captured Fight Snapshot & Clip: {snapshot_filename} (Clip: {clip_filename}, Conf: {max_conf*100:.1f}%)")
     except Exception as e:
         logger.error(f"Error recording stream incident: {e}")
 
@@ -317,7 +351,16 @@ async def generate_video_stream(
                 max_conf = max(e.get("confidence", 0.0) for e in fight_events)
                 if max_conf >= threshold:
                     last_incident_capture_time = t0
-                    asyncio.create_task(_record_stream_incident(fight_events, annotated.copy(), video_basename, camera_info))
+                    asyncio.create_task(
+                        _record_stream_incident(
+                            fight_events,
+                            annotated.copy(),
+                            video_basename,
+                            camera_info,
+                            buffered_frames=list(frame_buffer),
+                            fps=video_fps
+                        )
+                    )
 
             yield (b"--frame\r\n"
                    b"Content-Type: image/jpeg\r\n\r\n" + frame_bytes + b"\r\n")

@@ -3,9 +3,11 @@ import sys
 import glob
 import logging
 import asyncio
+import cv2
 from datetime import datetime, timezone
 from typing import Optional, List, Dict, Any
 from fastapi import APIRouter, HTTPException, Query, BackgroundTasks, Depends
+from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 from app.core.database import get_db
 from app.core.config import settings
@@ -368,3 +370,97 @@ async def delete_video_index(video_id: str, admin: dict = Depends(get_current_us
         "message": f"ลบข้อมูล Index ของวิดีโอ '{video_id}' สำเร็จแล้ว ({res1.deleted_count} รายการ)",
         "deleted_count": res1.deleted_count
     }
+
+
+@router.get("/export-clip")
+async def export_video_clip(
+    video_id: str = Query(..., description="ID ของวิดีโอ"),
+    start_sec: float = Query(..., ge=0.0, description="วินาทีเริ่มต้น"),
+    duration: float = Query(default=15.0, ge=1.0, le=60.0, description="ความยาวคลิป (วินาที)")
+):
+    """
+    ตัดคลิปวิดีโอสั้น (.mp4) เฉพาะช่วงเวลาที่ระบุ เพื่อดาวน์โหลดไปใช้งานเป็นหลักฐานภายนอก
+    """
+    db = get_db()
+    # 1. ค้นหา Path ไฟล์วิดีโอต้นฉบับ
+    video_doc = await db.semantic_videos.find_one({"video_id": video_id})
+    src_video_path = video_doc.get("video_path") if video_doc else None
+
+    if not src_video_path or not os.path.exists(src_video_path):
+        candidate_paths = [
+            os.path.join(settings.UPLOADS_DIR, f"{video_id}.mp4"),
+            os.path.join(settings.UPLOADS_DIR, f"{video_id}"),
+        ]
+        found = None
+        for cp in candidate_paths:
+            if os.path.exists(cp):
+                found = cp
+                break
+        if not found:
+            for ext in ("*.mp4", "*.avi", "*.mov", "*.mkv"):
+                matches = glob.glob(os.path.join(settings.UPLOADS_DIR, ext))
+                for m in matches:
+                    if video_id in os.path.basename(m):
+                        found = m
+                        break
+                if found:
+                    break
+        src_video_path = found
+
+    if not src_video_path or not os.path.exists(src_video_path):
+        raise HTTPException(status_code=404, detail=f"ไม่พบไฟล์วิดีโอสำหรับ video_id '{video_id}'")
+
+    os.makedirs(settings.CLIPS_DIR, exist_ok=True)
+    out_filename = f"clip_{video_id}_{int(start_sec)}s_{int(duration)}s.mp4"
+    out_path = os.path.join(settings.CLIPS_DIR, out_filename)
+
+    # 2. ตรวจสอบว่ามีไฟล์แคชที่ตัดไว้แล้วหรือไม่
+    if not (os.path.exists(out_path) and os.path.getsize(out_path) > 1000):
+        def _slice_video():
+            cap = cv2.VideoCapture(src_video_path)
+            if not cap.isOpened():
+                raise ValueError(f"Cannot open video: {src_video_path}")
+
+            fps = cap.get(cv2.CAP_PROP_FPS) or 30.0
+            width = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH) or 640)
+            height = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT) or 360)
+            total_frames = int(cap.get(cv2.CAP_PROP_FRAME_COUNT) or 0)
+
+            start_frame = int(start_sec * fps)
+            num_frames = int(duration * fps)
+
+            if start_frame >= total_frames and total_frames > 0:
+                start_frame = max(0, total_frames - num_frames)
+
+            cap.set(cv2.CAP_PROP_POS_FRAMES, start_frame)
+
+            fourcc = cv2.VideoWriter_fourcc(*'mp4v')
+            writer = cv2.VideoWriter(out_path, fourcc, fps, (width, height))
+
+            written = 0
+            while written < num_frames:
+                ret, frame = cap.read()
+                if not ret:
+                    break
+                writer.write(frame)
+                written += 1
+
+            writer.release()
+            cap.release()
+
+        try:
+            await asyncio.to_thread(_slice_video)
+        except Exception as e:
+            logger.error(f"Error slicing video clip: {e}")
+            raise HTTPException(status_code=500, detail=f"เกิดข้อผิดพลาดในการตัดต่อวิดีโอ: {str(e)}")
+
+    if not os.path.exists(out_path) or os.path.getsize(out_path) == 0:
+        raise HTTPException(status_code=500, detail="สร้างไฟล์คลิปวิดีโอไม่สำเร็จ")
+
+    return FileResponse(
+        path=out_path,
+        media_type="video/mp4",
+        filename=out_filename,
+        headers={"Content-Disposition": f'attachment; filename="{out_filename}"'}
+    )
+

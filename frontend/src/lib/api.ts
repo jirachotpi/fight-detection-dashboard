@@ -1,6 +1,7 @@
 // API client with JWT token management
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
+export const API_BASE_URL = API_URL;
 
 function getToken(): string | null {
   if (typeof window === "undefined") return null;
@@ -131,6 +132,12 @@ export const api = {
         { method: "POST", body: form }
       );
     },
+    getClipUrl: (clipPath?: string | null, download: boolean = false) => {
+      if (!clipPath) return null;
+      if (clipPath.startsWith("http")) return clipPath;
+      const filename = clipPath.replace(/\\/g, "/").split("/").pop();
+      return `${API_URL}/api/incidents/clip/${filename}${download ? "?download=true" : ""}`;
+    },
   },
 
   // ─── AI Models ────────────────────────────────────
@@ -194,5 +201,13 @@ export const api = {
       request<{ ok: boolean; message: string; deleted_count: number }>(`/api/semantic/index/${videoId}`, {
         method: "DELETE",
       }),
+    getExportClipUrl: (videoId: string, startSec: number, duration: number = 15) => {
+      const qs = new URLSearchParams({
+        video_id: videoId,
+        start_sec: String(startSec),
+        duration: String(duration),
+      });
+      return `${API_URL}/api/semantic/export-clip?${qs}`;
+    },
   },
 };
