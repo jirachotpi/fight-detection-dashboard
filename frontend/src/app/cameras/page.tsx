@@ -356,7 +356,7 @@ export default function CamerasPage() {
           </div>
         </div>
       ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {cameras.map(camera => (
             <div key={camera.id} className="bg-white dark:bg-zinc-950 border border-slate-200/90 dark:border-zinc-800 rounded-2xl p-4 space-y-3 shadow-sm shadow-slate-200/50 dark:shadow-none hover:border-slate-300 dark:hover:border-zinc-700 transition-all flex flex-col justify-between">
               <div className="space-y-3">

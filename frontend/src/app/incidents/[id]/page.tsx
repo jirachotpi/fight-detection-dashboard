@@ -166,7 +166,7 @@ export default function IncidentDetailPage({ params }: { params: Promise<{ id: s
   const thumbUrl = getThumbnailSrc(incident.thumbnail_path);
 
   return (
-    <div className="space-y-6 w-full max-w-[1560px] mx-auto">
+    <div className="space-y-6 max-w-5xl mx-auto">
       {/* Top Navigation & Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-200 dark:border-zinc-800 pb-4">
         <div className="flex items-center gap-3">
