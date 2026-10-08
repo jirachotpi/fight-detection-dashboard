@@ -57,10 +57,11 @@ export default function SemanticSearchPage() {
 
   // Quick suggestions
   const SUGGESTIONS = [
+    { label: "ถอดเสื้อ", query: "ถอดเสื้อ" },
+    { label: "เสื้อขาว", query: "เสื้อขาว" },
     { label: "เสื้อแดง", query: "เสื้อแดง" },
     { label: "เสื้อดำ", query: "เสื้อดำ" },
     { label: "กางเกงยีนส์", query: "กางเกงยีนส์" },
-    { label: "เสื้อขาว", query: "เสื้อขาว" },
     { label: "2 คน", query: "2 คน" },
     { label: "คนล้ม / นอนลง", query: "ล้ม" },
     { label: "เดิน / ยืน", query: "ยืน" },

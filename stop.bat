@@ -7,6 +7,10 @@ echo ========================================================
 echo.
 
 echo [1/2] Terminating processes on Port 8000 (Backend API)...
+where wsl >nul 2>&1
+if %ERRORLEVEL% EQU 0 (
+    wsl -u root killall -9 python >nul 2>&1
+)
 for /f "tokens=5" %%a in ('netstat -aon ^| findstr :8000 ^| findstr LISTENING 2^>nul') do (
     taskkill /F /PID %%a >nul 2>&1
 )
