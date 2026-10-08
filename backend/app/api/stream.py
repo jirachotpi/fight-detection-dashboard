@@ -89,10 +89,14 @@ async def _record_stream_incident(
     video_name: str,
     camera_info: dict = None,
     buffered_frames: list[np.ndarray] = None,
-    fps: float = 30.0
+    fps: float = 30.0,
+    cancel_event: asyncio.Event = None
 ):
     """บันทึกภาพ Snapshot, วิดีโอคลิปสั้นช่วงเกิดเหตุ, และ Incident ลง MongoDB พร้อมกระจายแจ้งเตือน Real-Time ผ่าน WebSocket"""
     try:
+        if cancel_event and cancel_event.is_set():
+            logger.info("[ALERT SUPPRESSED] Stream cancelled before incident processing.")
+            return
         from app.core.database import get_db
         from app.api.websocket import notify_fight_event
         from app.core.redis import get_redis
@@ -189,7 +193,10 @@ async def _record_stream_incident(
             "clip_url": clip_rel_path,
             "track_ids": all_tracks,
             "timestamp": now_iso.isoformat()
-        }
+        if cancel_event and cancel_event.is_set():
+            logger.info("[ALERT SUPPRESSED] Stream was stopped/paused before WebSocket notification.")
+            return
+
         await notify_fight_event(ws_event)
 
         redis = get_redis()
@@ -227,20 +234,29 @@ def _process_and_encode_frame(engine, frame: np.ndarray, is_yolo_only: bool = Fa
 
 _active_stream_cancellations: dict[str, asyncio.Event] = {}
 _stream_last_frame_pos: dict[str, int] = {}
+_stopped_session_ids: set[str] = set()
 
 
 @router.post("/stop")
 async def stop_stream(session_id: str = Query(None), video_path: str = Query(None), clear_pos: bool = Query(False)):
     """ยุติการสตรีมเฉพาะ session_id ที่ระบุ ป้องกันไม่ให้กระทบกับการทดสอบในแท็บอื่น"""
     cancelled_count = 0
-    if session_id and session_id in _active_stream_cancellations:
-        _active_stream_cancellations[session_id].set()
-        _active_stream_cancellations.pop(session_id, None)
-        cancelled_count += 1
-        logger.info(f"[STOP] Stopped specific stream session: {session_id} (clear_pos={clear_pos})")
-    elif not session_id:
-        logger.info("[INFO] Stop requested without session_id — ignoring to protect other active tabs.")
-        return {"status": "ignored", "reason": "no_session_id_provided"}
+    if session_id:
+        _stopped_session_ids.add(session_id)
+        if session_id in _active_stream_cancellations:
+            _active_stream_cancellations[session_id].set()
+            _active_stream_cancellations.pop(session_id, None)
+            cancelled_count += 1
+            logger.info(f"[STOP] Stopped specific stream session: {session_id} (clear_pos={clear_pos})")
+        else:
+            logger.info(f"[STOP] Registered stop for session: {session_id}")
+    else:
+        for sid, ev in list(_active_stream_cancellations.items()):
+            ev.set()
+            _stopped_session_ids.add(sid)
+            cancelled_count += 1
+        _active_stream_cancellations.clear()
+        logger.info(f"[STOP] Stopped all active stream sessions ({cancelled_count} sessions)")
 
     if clear_pos and video_path:
         clean_bn = os.path.basename(video_path.strip().replace("\\", "/"))
@@ -344,9 +360,17 @@ async def generate_video_stream(
             # บันทึกตำแหน่ง Frame ล่าสุดของเซิร์ฟเวอร์แบบ Real-time
             _stream_last_frame_pos[video_basename] = int(cap.get(cv2.CAP_PROP_POS_FRAMES))
 
+            # ตรวจสอบอีกครั้งก่อนรัน AI เผื่อมีคำสั่งหยุดเข้ามา
+            if (cancel_event and cancel_event.is_set()) or await request.is_disconnected():
+                break
+
             # 1. รัน AI และ JPEG Encoding แยก Thread ไม่บล็อก Event Loop
             frame_bytes, fight_events, annotated = await asyncio.to_thread(_process_and_encode_frame, engine, frame, is_yolo_only)
             frame_buffer.append(annotated)
+
+            # ตรวจสอบอีกครั้งหลังจากรัน AI ก่อนจะบันทึกหรือส่งข้อมูล
+            if (cancel_event and cancel_event.is_set()) or await request.is_disconnected():
+                break
 
             # 2. เมื่อตรวจพบ Fight ที่ความมั่นใจถึงเกณฑ์ที่กำหนด (Threshold) บันทึก Snapshot และแจ้งเตือน (Debounce 5 วินาทีต่อเหตุการณ์)
             if fight_events and (t0 - last_incident_capture_time > 5.0):
@@ -360,7 +384,8 @@ async def generate_video_stream(
                             video_basename,
                             camera_info,
                             buffered_frames=list(frame_buffer),
-                            fps=video_fps
+                            fps=video_fps,
+                            cancel_event=cancel_event
                         )
                     )
 
@@ -386,6 +411,10 @@ async def stream_video(
     session_id: str = Query(None),
     start_sec: float = Query(0.0)
 ):
+    if session_id and session_id in _stopped_session_ids:
+        logger.info(f"[STREAM] Rejected reconnection for stopped session: {session_id}")
+        raise HTTPException(status_code=409, detail="Stream session has been stopped")
+
     clean_path = video_path.strip().replace("\\", "/")
     
     # 1. Direct Live Stream (RTSP, HTTP/HTTPS, or local webcam index)

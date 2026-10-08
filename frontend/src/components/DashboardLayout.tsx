@@ -141,8 +141,23 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
     return () => clearInterval(interval);
   }, []);
 
+  // รับ Event คำสั่งเคลียร์การแจ้งเตือนของการทดสอบวิดีโอ (เมื่อผู้ใช้กด Pause หรือ Stop ในหน้า /test)
+  useEffect(() => {
+    const handleClearTestAlerts = () => {
+      setAlerts(prev => prev.filter(a => !(a as any).is_test_stream));
+    };
+    window.addEventListener("clear_test_alerts", handleClearTestAlerts);
+    return () => window.removeEventListener("clear_test_alerts", handleClearTestAlerts);
+  }, []);
+
   const handleWsEvent = useCallback((event: WSEvent) => {
     if (event.type === "fight_detected") {
+      // หากเหตุการณ์มาจากการทดสอบวิดีโอ (test stream) และผู้ใช้อยู่ที่หน้า /test อยู่แล้ว
+      // หน้า /test มีแบนเนอร์แจ้งเตือนเฉพาะของตนเองอยู่แล้ว จึงไม่ต้องแสดง Toast ซ้ำซ้อนที่มุมจอ
+      if ((event as any).is_test_stream && pathname === "/test") {
+        return;
+      }
+
       const formattedTime = new Date(event.timestamp).toLocaleTimeString("th-TH", { hour12: false });
       const camName = event.camera_name || "ตรวจพบเหตุการณ์";
 
@@ -169,7 +184,8 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
           camera_name: camName,
           confidence: event.confidence,
           incident_id: event.incident_id,
-          timestamp: formattedTime
+          timestamp: formattedTime,
+          is_test_stream: !!(event as any).is_test_stream
         };
 
         // ซ่อนแถบแจ้งเตือนอัตโนมัติใน 10 วินาที
@@ -183,7 +199,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
       setUnread(u => u + 1);
       playAlertSound();
     }
-  }, [playAlertSound]);
+  }, [playAlertSound, pathname]);
 
   useWebSocket(handleWsEvent);
 

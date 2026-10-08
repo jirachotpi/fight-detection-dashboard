@@ -110,6 +110,8 @@ export default function TestPage() {
   const sessionIdRef = useRef<string | null>(null);
   const playStartTimeRef = useRef<number>(0);
   const accumulatedSecRef = useRef<number>(0);
+  const isPausedRef = useRef<boolean>(false);
+  const isStoppedRef = useRef<boolean>(true);
 
   // Live Incident Snapshots & Real-Time Alert State
   const [capturedSnapshots, setCapturedSnapshots] = useState<Array<{
@@ -135,8 +137,8 @@ export default function TestPage() {
 
   // WebSocket Live Alert Listener for Test Stream
   const handleWsEvent = useCallback((event: WSEvent) => {
-    // หากไม่ได้เปิดสตรีม หรืออยู่ในสถานะหยุดชั่วคราว (Pause) ไม่รับการแจ้งเตือน
-    if (!streamUrl || isPaused) return;
+    // หากไม่ได้เปิดสตรีม หรืออยู่ในสถานะหยุดชั่วคราว (Pause) หรือสั่งหยุด (Stop) ไม่รับการแจ้งเตือนเด็ดขาด
+    if (!streamUrl || isPausedRef.current || isStoppedRef.current) return;
 
     if (event.type === "fight_detected") {
       const timeLabel = new Date(event.timestamp).toLocaleTimeString("th-TH", { hour12: false });
@@ -168,12 +170,14 @@ export default function TestPage() {
         incidentId: event.incident_id
       });
 
-      // Auto-dismiss the pulsing red alert card after 8 seconds
+      // Auto-dismiss the pulsing red alert card after 8 seconds (เฉพาะถ้ายังไม่ได้หยุดเล่น)
       setTimeout(() => {
-        setActiveAlert(curr => (curr?.incidentId === event.incident_id ? null : curr));
+        if (!isPausedRef.current && !isStoppedRef.current) {
+          setActiveAlert(curr => (curr?.incidentId === event.incident_id ? null : curr));
+        }
       }, 8000);
     }
-  }, [streamUrl, isPaused]);
+  }, [streamUrl]);
 
   useWebSocket(handleWsEvent);
 
@@ -254,7 +258,11 @@ export default function TestPage() {
         if (sess.mode) setMode(sess.mode);
         if (sess.selectedModelId) setSelectedModelId(sess.selectedModelId);
         if (sess.threshold !== undefined) setThreshold(sess.threshold);
-        if (sess.isPaused !== undefined) setIsPaused(sess.isPaused);
+        if (sess.isPaused !== undefined) {
+          setIsPaused(sess.isPaused);
+          isPausedRef.current = sess.isPaused;
+          isStoppedRef.current = false;
+        }
         if (sess.capturedSnapshots && sess.capturedSnapshots.length > 0) {
           setCapturedSnapshots(sess.capturedSnapshots);
         }
@@ -286,7 +294,12 @@ export default function TestPage() {
       if (savedMode) setMode(savedMode);
       if (savedModelId) setSelectedModelId(savedModelId);
       if (savedThreshold) setThreshold(parseFloat(savedThreshold));
-      if (savedIsPaused) setIsPaused(savedIsPaused === "true");
+      if (savedIsPaused) {
+        const p = savedIsPaused === "true";
+        setIsPaused(p);
+        isPausedRef.current = p;
+        isStoppedRef.current = false;
+      }
       if (savedStartTime) playStartTimeRef.current = parseInt(savedStartTime, 10);
       if (savedAccumulated) accumulatedSecRef.current = parseFloat(savedAccumulated);
       if (savedSnapshots) {
@@ -375,6 +388,8 @@ export default function TestPage() {
   }
 
   function handleStopStream() {
+    isStoppedRef.current = true;
+    isPausedRef.current = false;
     const activeSessionId = sessionIdRef.current || window.__GLOBAL_TEST_SESSION?.sessionId;
     delete window.__GLOBAL_TEST_SESSION;
     sessionStorage.removeItem("test_stream_url");
@@ -393,6 +408,9 @@ export default function TestPage() {
     setIsPaused(false);
     setStreamReady(false);
     setActiveAlert(null);
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(new CustomEvent("clear_test_alerts"));
+    }
     setCapturedSnapshots([]);
     setPreviewSnapshot(null);
     playStartTimeRef.current = 0;
@@ -410,6 +428,8 @@ export default function TestPage() {
     const apiUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
     if (isPaused) {
       // Resume: เริ่มเล่นต่อจากเฟรมและวินาทีเดิมทันที (Exact zero-skip frame resume)
+      isPausedRef.current = false;
+      isStoppedRef.current = false;
       setIsPaused(false);
       const newSessionId = `test_stream_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
       sessionIdRef.current = newSessionId;
@@ -420,8 +440,12 @@ export default function TestPage() {
       });
     } else {
       // Pause: บันทึกสถานะหยุด และสั่ง Backend หยุดสตรีม session นี้โดยยังจำตำแหน่งเฟรมล่าสุดไว้
+      isPausedRef.current = true;
       setIsPaused(true);
       setActiveAlert(null);
+      if (typeof window !== "undefined") {
+        window.dispatchEvent(new CustomEvent("clear_test_alerts"));
+      }
       const activeSessionId = sessionIdRef.current || window.__GLOBAL_TEST_SESSION?.sessionId;
       if (activeSessionId) {
         fetch(`${apiUrl}/api/stream/stop?session_id=${encodeURIComponent(activeSessionId)}&clear_pos=false`, { method: "POST" }).catch(() => {});
@@ -434,6 +458,8 @@ export default function TestPage() {
     if (sourceType === "file" && !file) return;
     if (sourceType === "camera" && !selectedCameraId) return;
 
+    isStoppedRef.current = false;
+    isPausedRef.current = false;
     setLoading(true);
     setError("");
     const displayName = sourceType === "camera"
