@@ -6,13 +6,19 @@
 
 ### ✨ Features
 - 📷 รองรับกล้อง RTSP, HTTP Stream, Webcam, Video file
-- 🤖 AI inference: YOLO Pose + BiGRU (Accuracy 95.96%, AUC 0.9923)
+- 🤖 AI inference: YOLO Pose + BiGRU (Accuracy 97.05%, AUC 0.9923, Recall 97.19%)
 - 📊 Live Dashboard แบบ Real-time (WebSocket)
 - 🔔 แจ้งเตือนทันที: Email + Banner บนเว็บ
-- 📋 ประวัติเหตุการณ์พร้อม thumbnail + video clip
+- 📹 **Event Video Clipping:** บันทึกคลิปวิดีโอช่วงเกิดเหตุ (8–10 วินาที) เป็นไฟล์ `.mp4` อัตโนมัติจาก Rolling Frame Buffer
+- 📥 **Video Segment Export:** สไลซ์และดาวน์โหลดคลิป 15 วินาทีตรงจุดเกิดเหตุจากผลการค้นหา Semantic Search หรือหน้ารายละเอียดเหตุการณ์
+- 🔍 **Semantic Video Search:** ค้นหาผู้ต้องสงสัยและเหตุการณ์ในวิดีโอด้วยภาษาไทยธรรมชาติ (Multilingual CLIP)
+- 📋 ประวัติเหตุการณ์พร้อม Snapshot + เครื่องเล่นวิดีโอคลิป HTML5 ย้อนหลัง
 - 🎬 ทดสอบกับวิดีโอที่อัปโหลดได้
 - 🔐 ระบบ Login เจ้าหน้าที่ (admin/viewer roles)
 - 🔄 อัปเกรดโมเดล AI ได้โดยไม่ต้อง restart
+
+> 📖 **เอกสารคู่มือเพิ่มเติม:**
+> - [คู่มือระบบบันทึกและส่งออกคลิปวิดีโอเหตุการณ์ (EVENT_CLIPPING_AND_EXPORT_GUIDE.md)](EVENT_CLIPPING_AND_EXPORT_GUIDE.md)
 
 ---
 
