@@ -359,7 +359,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
         </header>
 
         {/* Dynamic Page Content */}
-        <main className="flex-1 overflow-auto p-6 bg-slate-100/70 dark:bg-black text-slate-900 dark:text-zinc-100 transition-colors duration-200">
+        <main className="flex-1 overflow-auto p-4 sm:p-5 lg:p-6 bg-slate-100/70 dark:bg-black text-slate-900 dark:text-zinc-100 transition-colors duration-200">
           {children}
         </main>
       </div>

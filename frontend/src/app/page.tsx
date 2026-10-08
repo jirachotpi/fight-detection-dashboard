@@ -88,7 +88,7 @@ export default function WelcomePage() {
 
       {/* Navigation Header */}
       <header className="relative z-10 border-b border-slate-200 dark:border-zinc-800 bg-white/90 dark:bg-black/90 backdrop-blur-xl">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 h-14 flex items-center justify-between">
+        <div className="w-full max-w-[1480px] mx-auto px-4 sm:px-8 lg:px-12 h-14 flex items-center justify-between">
           <Link href={isLoggedIn ? "/dashboard" : "/"} className="flex items-center gap-2.5 group cursor-pointer">
             <div className="w-9 h-9 rounded-xl bg-slate-100 dark:bg-zinc-900 border border-red-500/40 group-hover:border-red-500 flex items-center justify-center text-red-500 shadow-xs transition-all">
               <ShieldAlert className="w-5 h-5 group-hover:scale-105 transition-transform" />
@@ -155,8 +155,8 @@ export default function WelcomePage() {
         </div>
       </header>
 
-      {/* Main Hero & Content (Compact Spacing) */}
-      <main className="relative z-10 max-w-6xl mx-auto px-4 sm:px-6 py-8 space-y-8">
+      {/* Main Hero & Content (Compact Spacing & Optimized Screen Width) */}
+      <main className="relative z-10 w-full max-w-[1480px] mx-auto px-4 sm:px-8 lg:px-12 py-8 space-y-8">
         {/* Hero Section */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
           {/* Left Column: Title & Information */}

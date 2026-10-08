@@ -268,7 +268,7 @@ export default function SemanticSearchPage() {
   const indexedCount = videos.filter((v) => v.is_indexed).length;
 
   return (
-    <div className="space-y-6 max-w-7xl mx-auto pb-12">
+    <div className="space-y-6 w-full max-w-[1560px] mx-auto pb-12">
       {/* ─── Page Header ─────────────────────────────────────────── */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-zinc-200 dark:border-zinc-800 pb-5">
         <div>

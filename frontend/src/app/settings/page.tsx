@@ -226,7 +226,7 @@ export default function SettingsPage() {
   }
 
   return (
-    <div className="max-w-4xl space-y-8">
+    <div className="w-full max-w-6xl space-y-8">
       {/* Title */}
       <div>
         <h1 className="text-xl font-bold text-slate-900 dark:text-white flex items-center gap-2">

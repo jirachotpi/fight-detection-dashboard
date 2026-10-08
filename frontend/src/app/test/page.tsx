@@ -544,8 +544,8 @@ export default function TestPage() {
 
   // Player container width class
   const playerWidthClass =
-    playerSize === "compact" ? "max-w-xl mx-auto" :
-    playerSize === "medium" ? "max-w-3xl mx-auto" : "w-full";
+    playerSize === "compact" ? "max-w-3xl mx-auto" :
+    playerSize === "medium" ? "max-w-5xl mx-auto" : "w-full";
 
   return (
     <div className="w-full space-y-6">
