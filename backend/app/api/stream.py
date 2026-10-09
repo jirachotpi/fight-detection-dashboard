@@ -193,6 +193,7 @@ async def _record_stream_incident(
             "clip_url": clip_rel_path,
             "track_ids": all_tracks,
             "timestamp": now_iso.isoformat()
+        }
         if cancel_event and cancel_event.is_set():
             logger.info("[ALERT SUPPRESSED] Stream was stopped/paused before WebSocket notification.")
             return

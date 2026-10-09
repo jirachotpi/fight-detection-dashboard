@@ -18,10 +18,26 @@ if %ERRORLEVEL% NEQ 0 (
 
 :: 1. Launch Backend in Parallel (Port 8000)
 echo [1/3] Launching Backend API (Port 8000)...
+set "b_running=0"
 netstat -aon | findstr :8000 | findstr LISTENING >nul 2>&1
 if %ERRORLEVEL% EQU 0 (
-    echo       - Backend is already active on Port 8000.
-) else (
+    curl.exe -s -f http://localhost:8000/health >nul 2>&1
+    if %ERRORLEVEL% EQU 0 (
+        set "b_running=1"
+        echo       - Backend is already active and healthy on Port 8000.
+    ) else (
+        echo       - Port 8000 is busy but not responding. Cleaning up stale process...
+        for /f "tokens=5" %%a in ('netstat -aon ^| findstr :8000 ^| findstr LISTENING 2^>nul') do (
+            taskkill /F /PID %%a >nul 2>&1
+        )
+        where wsl >nul 2>&1
+        if %ERRORLEVEL% EQU 0 (
+            wsl -u root killall -9 python >nul 2>&1
+        )
+        ping 127.0.0.1 -n 2 >nul
+    )
+)
+if %b_running% EQU 0 (
     if exist "%BACKEND_DIR%\venv\Scripts\python.exe" (
         start "Fight Detection Backend" /D "%BACKEND_DIR%" cmd /k ""%BACKEND_DIR%\venv\Scripts\python.exe" -m uvicorn app.main:app --host 0.0.0.0 --port 8000"
     ) else (
@@ -31,10 +47,22 @@ if %ERRORLEVEL% EQU 0 (
 
 :: 2. Launch Frontend in Parallel (Port 3000)
 echo [2/3] Launching Frontend Dashboard in Parallel (Port 3000)...
+set "f_running=0"
 netstat -aon | findstr :3000 | findstr LISTENING >nul 2>&1
 if %ERRORLEVEL% EQU 0 (
-    echo       - Frontend is already active on Port 3000.
-) else (
+    curl.exe -s -f http://localhost:3000 >nul 2>&1
+    if %ERRORLEVEL% EQU 0 (
+        set "f_running=1"
+        echo       - Frontend is already active and healthy on Port 3000.
+    ) else (
+        echo       - Port 3000 is busy but not responding. Cleaning up stale process...
+        for /f "tokens=5" %%a in ('netstat -aon ^| findstr :3000 ^| findstr LISTENING 2^>nul') do (
+            taskkill /F /PID %%a >nul 2>&1
+        )
+        ping 127.0.0.1 -n 2 >nul
+    )
+)
+if %f_running% EQU 0 (
     start "Fight Detection Frontend" /D "%FRONTEND_DIR%" cmd /k "npm run dev"
 )
 
