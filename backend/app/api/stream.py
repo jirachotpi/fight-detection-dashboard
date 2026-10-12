@@ -313,7 +313,7 @@ async def generate_video_stream(
         else:
             cap = cv2.VideoCapture(webcam_idx)
     elif str(video_path).startswith("rtsp://"):
-        os.environ["OPENCV_FFMPEG_CAPTURE_OPTIONS"] = "rtsp_transport;tcp"
+        os.environ["OPENCV_FFMPEG_CAPTURE_OPTIONS"] = "rtsp_transport;tcp|stimeout;3000000"
         cap = cv2.VideoCapture(video_path, cv2.CAP_FFMPEG)
     else:
         cap = cv2.VideoCapture(video_path)
