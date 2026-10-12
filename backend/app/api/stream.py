@@ -300,6 +300,9 @@ async def generate_video_stream(
     is_live = str(video_path).startswith(("rtsp://", "http://", "https://")) or is_webcam
 
     if is_webcam:
+        is_wsl = hasattr(os, "uname") and "microsoft" in getattr(os.uname(), "release", "").lower()
+        if is_wsl:
+            logger.error("[STREAM ERROR] Backend กำลังทำงานใน WSL2 (Linux VM) ซึ่ง Windows จะไม่แชร์กล้อง USB Webcam ให้ WSL โดยอัตโนมัติ กรุณารัน Backend บน Windows แท้โดยตรงผ่าน start.bat หรือ start_backend.bat เพื่อให้ OpenCV เชื่อมต่อ DirectShow กับกล้อง USB ได้")
         logger.info(f"[STREAM] Opening USB/Local Webcam Index {webcam_idx}...")
         if sys.platform == "win32":
             # DirectShow (CAP_DSHOW) บน Windows เปิดกล้อง USB ไวระดับ <0.6s ป้องกัน timeout/lag
@@ -442,10 +445,17 @@ async def stream_video(
 
     clean_path = video_path.strip().replace("\\", "/")
     clean_lower = clean_path.lower()
+    cam_info = None
     
     # 1. Direct Live Stream (RTSP, HTTP/HTTPS, or local webcam index)
     if clean_path.startswith(("rtsp://", "http://", "https://")) or clean_path.isdigit() or clean_lower.startswith("webcam") or clean_lower.startswith("/dev/video"):
         resolved_path = clean_path
+        if clean_path.isdigit() or clean_lower.startswith("webcam") or clean_lower.startswith("/dev/video"):
+            cam_info = {
+                "camera_id": "webcam",
+                "camera_name": f"กล้องเว็บแคม USB (Webcam {clean_path})",
+                "location": "จุดตรวจ USB ในเครื่อง"
+            }
     else:
         # 2. Check if video_path is a registered Camera ID or Camera Name
         from app.core.database import get_db
@@ -457,7 +467,6 @@ async def stream_video(
         if not cam:
             cam = await db.cameras.find_one({"name": clean_path})
             
-        cam_info = None
         if cam and cam.get("source_url"):
             resolved_path = cam["source_url"]
             cam_info = {
