@@ -19,9 +19,12 @@ import {
   CheckCircle2,
   Tv,
   Play,
+  Pause,
   X,
   ExternalLink,
-  Cpu
+  Cpu,
+  Camera as CameraIcon,
+  RotateCcw
 } from "lucide-react";
 
 export default function DashboardPage() {
@@ -33,9 +36,43 @@ export default function DashboardPage() {
   const [error, setError] = useState<string | null>(null);
   const [showHealth, setShowHealth] = useState(true);
 
+  // Featured Live Surveillance Monitor States
+  const [selectedLiveCamId, setSelectedLiveCamId] = useState<string | null>(null);
+  const [isLiveMonitorPlaying, setIsLiveMonitorPlaying] = useState<boolean>(true);
+  const [liveMonitorSessionId, setLiveMonitorSessionId] = useState<string>("");
+  const [monitorKey, setMonitorKey] = useState<number>(Date.now());
+
   // Live Stream Modal State
   const [activeStreamCam, setActiveStreamCam] = useState<Camera | null>(null);
   const [modalSessionId, setModalSessionId] = useState<string>("");
+
+  function handleSelectLiveCam(camId: string) {
+    if (selectedLiveCamId === camId && isLiveMonitorPlaying) return;
+    if (liveMonitorSessionId) {
+      const apiUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
+      fetch(`${apiUrl}/api/stream/stop?session_id=${encodeURIComponent(liveMonitorSessionId)}&clear_pos=true`, { method: "POST" }).catch(() => {});
+    }
+    const newSessionId = "dash_live_main_" + Math.random().toString(36).substring(2, 9);
+    setLiveMonitorSessionId(newSessionId);
+    setSelectedLiveCamId(camId);
+    setIsLiveMonitorPlaying(true);
+    setMonitorKey(Date.now());
+  }
+
+  function handleToggleLiveMonitor() {
+    const apiUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
+    if (isLiveMonitorPlaying) {
+      setIsLiveMonitorPlaying(false);
+      if (liveMonitorSessionId) {
+        fetch(`${apiUrl}/api/stream/stop?session_id=${encodeURIComponent(liveMonitorSessionId)}&clear_pos=false`, { method: "POST" }).catch(() => {});
+      }
+    } else {
+      const newSessionId = "dash_live_main_" + Math.random().toString(36).substring(2, 9);
+      setLiveMonitorSessionId(newSessionId);
+      setIsLiveMonitorPlaying(true);
+      setMonitorKey(Date.now());
+    }
+  }
 
   function handleStartLiveModal(camera: Camera) {
     const sId = "dash_live_" + Math.random().toString(36).substring(2, 9);
@@ -64,8 +101,15 @@ export default function DashboardPage() {
       
       let hasAnySuccess = false;
       if (results[0].status === "fulfilled") {
-        setCameras(results[0].value);
+        const loadedCams = results[0].value;
+        setCameras(loadedCams);
         hasAnySuccess = true;
+        setSelectedLiveCamId(prev => {
+          if (prev && loadedCams.some(c => c.id === prev)) return prev;
+          const webcamCam = loadedCams.find(c => c.source_type === "webcam");
+          return webcamCam ? webcamCam.id : (loadedCams[0]?.id || null);
+        });
+        setLiveMonitorSessionId(prev => prev || ("dash_live_main_" + Math.random().toString(36).substring(2, 9)));
       }
       if (results[1].status === "fulfilled") {
         setStats(results[1].value);
@@ -125,6 +169,8 @@ export default function DashboardPage() {
   }, [loadData]);
 
   useWebSocket(handleWsEvent);
+
+  const selectedCam = cameras.find(c => c.id === selectedLiveCamId) || cameras.find(c => c.source_type === "webcam") || cameras[0] || null;
 
   if (loading) {
     return (
@@ -204,6 +250,136 @@ export default function DashboardPage() {
         })}
       </div>
 
+      {/* Featured Live Surveillance Monitor Section */}
+      {cameras.length > 0 && selectedCam && (
+        <div className="bg-white dark:bg-zinc-950 border border-slate-200/90 dark:border-zinc-800 rounded-2xl overflow-hidden shadow-sm shadow-slate-200/50 dark:shadow-none space-y-0">
+          {/* Monitor Header */}
+          <div className="p-4 sm:px-6 sm:py-3.5 border-b border-slate-200/90 dark:border-zinc-800 flex flex-col md:flex-row md:items-center justify-between gap-3 bg-slate-50/50 dark:bg-zinc-900/40">
+            <div className="flex items-center gap-3">
+              <div className="relative flex items-center justify-center">
+                <span className="w-3 h-3 rounded-full bg-red-500 animate-ping absolute" />
+                <span className="w-2.5 h-2.5 rounded-full bg-red-600 relative" />
+              </div>
+              <div>
+                <div className="flex items-center gap-2 flex-wrap">
+                  <h2 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
+                    <span>{language === "th" ? "จอมอนิเตอร์ตรวจจับแบบเรียลไทม์ (LIVE MONITOR)" : "LIVE SURVEILLANCE MONITOR"}</span>
+                  </h2>
+                  <span className="text-[10px] font-mono uppercase bg-red-100 dark:bg-red-950/80 text-red-700 dark:text-red-400 border border-red-200 dark:border-red-800 px-2 py-0.5 rounded-md font-semibold">
+                    {selectedCam.source_type === "webcam" ? "USB WEBCAM" : "CCTV STREAM"}
+                  </span>
+                  <span className={`text-[10px] font-mono px-2 py-0.5 rounded-md border ${
+                    selectedCam.status === "online" 
+                      ? "bg-emerald-50 dark:bg-emerald-950/50 border-emerald-200 dark:border-emerald-600/50 text-emerald-700 dark:text-emerald-400 font-medium"
+                      : "bg-slate-100 dark:bg-zinc-900 border-slate-200 dark:border-zinc-800 text-slate-500 dark:text-zinc-400"
+                  }`}>
+                    {selectedCam.name}
+                  </span>
+                </div>
+                <p className="text-xs text-slate-500 dark:text-zinc-400 font-mono mt-0.5">
+                  {selectedCam.location || (language === "th" ? "ตำแหน่งกล้อง" : "Location")} • Threshold: {(selectedCam.threshold * 100).toFixed(0)}%
+                </p>
+              </div>
+            </div>
+
+            {/* Monitor Controls */}
+            <div className="flex items-center gap-2 flex-wrap sm:self-auto self-start">
+              {/* Camera Switcher Dropdown */}
+              <div className="relative">
+                <select
+                  value={selectedCam.id}
+                  onChange={(e) => handleSelectLiveCam(e.target.value)}
+                  className="text-xs bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-700 text-slate-800 dark:text-zinc-200 rounded-xl px-3 py-1.5 focus:outline-none focus:ring-2 focus:ring-red-500 font-medium cursor-pointer"
+                >
+                  {cameras.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.source_type === "webcam" ? "[USB] " : "[CCTV] "} {c.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {/* Play / Pause Toggle */}
+              <button
+                onClick={handleToggleLiveMonitor}
+                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold transition-all border shadow-sm ${
+                  isLiveMonitorPlaying
+                    ? "bg-amber-50 dark:bg-amber-950/40 border-amber-200 dark:border-amber-800 text-amber-700 dark:text-amber-400 hover:bg-amber-100"
+                    : "bg-emerald-50 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-400 hover:bg-emerald-100"
+                }`}
+                title={isLiveMonitorPlaying ? "Pause Live Feed" : "Resume Live Feed"}
+              >
+                {isLiveMonitorPlaying ? (
+                  <>
+                    <Pause className="w-3.5 h-3.5 fill-current" />
+                    <span>{language === "th" ? "พักภาพสด" : "Pause"}</span>
+                  </>
+                ) : (
+                  <>
+                    <Play className="w-3.5 h-3.5 fill-current" />
+                    <span>{language === "th" ? "เริ่มเล่นภาพสด" : "Play"}</span>
+                  </>
+                )}
+              </button>
+
+              {/* Deep Link to Video Test / AI Lab */}
+              <Link
+                href={`/test?camera_id=${selectedCam.id}&autostart=1`}
+                className="flex items-center gap-1.5 px-3 py-1.5 bg-red-600 hover:bg-red-700 text-white rounded-xl text-xs font-semibold shadow-sm transition-all"
+                title="Open in AI Detection Lab for Detailed Keypoints"
+              >
+                <ExternalLink className="w-3.5 h-3.5" />
+                <span>{language === "th" ? "ทดสอบในแล็บ AI" : "AI Lab"}</span>
+              </Link>
+            </div>
+          </div>
+
+          {/* Video Player Display */}
+          <div className="relative aspect-video max-h-[520px] w-full bg-black flex items-center justify-center overflow-hidden">
+            {isLiveMonitorPlaying ? (
+              <>
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  key={`monitor-${selectedCam.id}-${monitorKey}`}
+                  src={`${process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000"}/api/stream/video?video_path=${encodeURIComponent(selectedCam.id)}&session_id=${encodeURIComponent(liveMonitorSessionId)}&threshold=${selectedCam.threshold}&_t=${monitorKey}`}
+                  alt={`Live Feed - ${selectedCam.name}`}
+                  className="w-full h-full object-contain"
+                />
+
+                {/* Live Overlays */}
+                <div className="absolute top-3 left-3 bg-black/75 backdrop-blur-md px-3 py-1.5 rounded-lg text-xs font-mono text-emerald-400 border border-emerald-500/30 flex items-center gap-2 shadow-md">
+                  <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+                  <span className="font-semibold">{language === "th" ? "ระบบตรวจจับ AI กำลังทำงานสด" : "LIVE AI INFERENCE ACTIVE"}</span>
+                </div>
+
+                <div className="absolute top-3 right-3 bg-black/75 backdrop-blur-md px-3 py-1.5 rounded-lg text-xs font-mono text-slate-300 border border-zinc-700 flex items-center gap-2 shadow-md">
+                  <span className="text-red-400 font-bold">{selectedCam.name}</span>
+                  <span className="text-zinc-500">|</span>
+                  <span>Threshold: {(selectedCam.threshold * 100).toFixed(0)}%</span>
+                </div>
+              </>
+            ) : (
+              <div 
+                onClick={handleToggleLiveMonitor}
+                className="w-full h-full flex flex-col items-center justify-center gap-3 cursor-pointer group bg-zinc-950 p-6"
+              >
+                <div className="w-16 h-16 rounded-full bg-red-600/90 text-white flex items-center justify-center shadow-lg group-hover:scale-110 transition-transform">
+                  <Play className="w-8 h-8 fill-current ml-1" />
+                </div>
+                <div className="text-center space-y-1">
+                  <p className="text-sm font-semibold text-slate-200">
+                    {language === "th" ? "การแสดงผลสดถูกหยุดชั่วคราว" : "Live Stream Paused"}
+                  </p>
+                  <p className="text-xs text-slate-400">
+                    {language === "th" ? "คลิกเพื่อเริ่มรับชมภาพสดและระบบตรวจจับการต่อสู้แบบเรียลไทม์" : "Click to resume live stream and real-time detection"}
+                  </p>
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
       {/* Camera Grid Section */}
       <div className="space-y-3">
         <div className="flex items-center justify-between">
@@ -230,53 +406,89 @@ export default function DashboardPage() {
           </div>
         ) : (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
-            {cameras.map(camera => (
-              <div key={camera.id} className="bg-white dark:bg-zinc-950 border border-slate-200/90 dark:border-zinc-800 rounded-2xl p-4 space-y-3 shadow-sm shadow-slate-200/50 dark:shadow-none hover:border-slate-300 dark:hover:border-zinc-700 transition-all flex flex-col justify-between">
-                <div>
-                  <div className="flex items-start justify-between">
-                    <div>
-                      <h3 className="font-bold text-sm text-slate-900 dark:text-white truncate">{camera.name}</h3>
-                      <p className="text-slate-500 dark:text-zinc-400 text-xs mt-0.5">{camera.location || (language === "th" ? "ไม่ได้ระบุสถานที่" : "Unspecified location")}</p>
-                    </div>
-                    <span className={`px-2 py-0.5 rounded-full text-[10px] font-mono border ${
-                      camera.status === "online" ? "bg-emerald-50 dark:bg-emerald-950/50 border-emerald-200 dark:border-emerald-600/50 text-emerald-700 dark:text-emerald-400 font-medium" : "bg-slate-100 dark:bg-zinc-900 border-slate-200 dark:border-zinc-800 text-slate-500 dark:text-zinc-400"
-                    }`}>
-                      {camera.status}
-                    </span>
-                  </div>
-
-                  <div 
-                    onClick={() => handleStartLiveModal(camera)}
-                    className="aspect-video bg-black rounded-xl overflow-hidden relative border border-zinc-800 flex items-center justify-center cursor-pointer group mt-3"
-                  >
-                    <Tv className="w-8 h-8 text-zinc-700 group-hover:scale-110 transition-transform" />
-                    <div className="absolute top-2 left-2 bg-black/80 backdrop-blur-md px-2 py-1 rounded text-[10px] font-mono text-zinc-400 flex items-center gap-1.5">
-                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-                      <span>{t.dash_live_badge}</span>
-                    </div>
-                    <div className="absolute inset-0 bg-black/60 backdrop-blur-[2px] opacity-0 group-hover:opacity-100 transition-opacity flex flex-col items-center justify-center gap-1.5 text-white">
-                      <div className="w-10 h-10 rounded-full bg-red-600/90 flex items-center justify-center shadow-lg group-hover:scale-105 transition-transform">
-                        <Play className="w-4 h-4 fill-current ml-0.5" />
+            {cameras.map(camera => {
+              const isSelected = selectedCam?.id === camera.id;
+              return (
+                <div
+                  key={camera.id}
+                  className={`bg-white dark:bg-zinc-950 border rounded-2xl p-4 space-y-3 transition-all flex flex-col justify-between ${
+                    isSelected
+                      ? "border-red-500 ring-2 ring-red-500/30 shadow-md shadow-red-500/10 dark:shadow-red-950/30 bg-red-50/10 dark:bg-red-950/10"
+                      : "border-slate-200/90 dark:border-zinc-800 shadow-sm shadow-slate-200/50 dark:shadow-none hover:border-slate-300 dark:hover:border-zinc-700"
+                  }`}
+                >
+                  <div>
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1.5">
+                          <h3 className="font-bold text-sm text-slate-900 dark:text-white truncate">{camera.name}</h3>
+                          {isSelected && (
+                            <span className="w-2 h-2 rounded-full bg-red-500 animate-pulse flex-shrink-0" title="Active on Main Monitor" />
+                          )}
+                        </div>
+                        <p className="text-slate-500 dark:text-zinc-400 text-xs mt-0.5 truncate">{camera.location || (language === "th" ? "ไม่ได้ระบุสถานที่" : "Unspecified location")}</p>
                       </div>
-                      <span className="text-[11px] font-medium tracking-wide">{t.dash_click_preview}</span>
+                      <span className={`px-2 py-0.5 rounded-full text-[10px] font-mono border whitespace-nowrap ${
+                        camera.status === "online" ? "bg-emerald-50 dark:bg-emerald-950/50 border-emerald-200 dark:border-emerald-600/50 text-emerald-700 dark:text-emerald-400 font-medium" : "bg-slate-100 dark:bg-zinc-900 border-slate-200 dark:border-zinc-800 text-slate-500 dark:text-zinc-400"
+                      }`}>
+                        {camera.status}
+                      </span>
+                    </div>
+
+                    <div 
+                      onClick={() => handleSelectLiveCam(camera.id)}
+                      className={`aspect-video bg-black rounded-xl overflow-hidden relative border flex items-center justify-center cursor-pointer group mt-3 ${
+                        isSelected ? "border-red-500/60" : "border-zinc-800"
+                      }`}
+                      title={language === "th" ? "คลิกเพื่อสลับภาพสดไปยังจอมอนิเตอร์หลัก" : "Click to show on main live monitor"}
+                    >
+                      <Tv className="w-8 h-8 text-zinc-700 group-hover:scale-110 transition-transform" />
+                      <div className="absolute top-2 left-2 bg-black/80 backdrop-blur-md px-2 py-1 rounded text-[10px] font-mono text-zinc-400 flex items-center gap-1.5">
+                        <span className={`w-1.5 h-1.5 rounded-full ${isSelected ? "bg-red-500 animate-ping" : "bg-emerald-400 animate-pulse"}`} />
+                        <span>{isSelected ? (language === "th" ? "จอมอนิเตอร์" : "MONITOR") : t.dash_live_badge}</span>
+                      </div>
+                      <div className="absolute inset-0 bg-black/60 backdrop-blur-[2px] opacity-0 group-hover:opacity-100 transition-opacity flex flex-col items-center justify-center gap-1.5 text-white">
+                        <div className="w-10 h-10 rounded-full bg-red-600/90 flex items-center justify-center shadow-lg group-hover:scale-105 transition-transform">
+                          <Play className="w-4 h-4 fill-current ml-0.5" />
+                        </div>
+                        <span className="text-[11px] font-medium tracking-wide">
+                          {isSelected 
+                            ? (language === "th" ? "กำลังแสดงผลบนหน้าจอหลัก" : "Active on Main Monitor")
+                            : (language === "th" ? "แสดงบนหน้าจอหลัก" : "Show on Main Monitor")
+                          }
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center justify-between pt-2 border-t border-slate-100 dark:border-zinc-900">
+                    <span className="text-[10px] font-mono text-slate-500 dark:text-zinc-400">
+                      Threshold: {(camera.threshold * 100).toFixed(0)}%
+                    </span>
+                    <div className="flex items-center gap-2">
+                      <button
+                        onClick={() => handleStartLiveModal(camera)}
+                        className="text-xs text-slate-500 hover:text-slate-800 dark:text-zinc-400 dark:hover:text-zinc-200 font-medium transition-colors"
+                        title={language === "th" ? "เปิดดูแบบหน้าต่างป๊อปอัป" : "Open as modal"}
+                      >
+                        {language === "th" ? "ป๊อปอัป" : "Modal"}
+                      </button>
+                      <button
+                        onClick={() => handleSelectLiveCam(camera.id)}
+                        className={`text-xs font-medium flex items-center gap-1 cursor-pointer transition-colors ${
+                          isSelected
+                            ? "text-red-600 dark:text-red-400 font-semibold"
+                            : "text-slate-700 dark:text-zinc-300 hover:text-red-600 dark:hover:text-red-400"
+                        }`}
+                      >
+                        <span>{isSelected ? (language === "th" ? "กำลังรับชม" : "Active") : (language === "th" ? "เลือกดู" : "Select")}</span>
+                        <ChevronRight className="w-3.5 h-3.5" />
+                      </button>
                     </div>
                   </div>
                 </div>
-
-                <div className="flex items-center justify-between pt-1 border-t border-slate-100 dark:border-zinc-900">
-                  <span className="text-[10px] font-mono text-slate-500 dark:text-zinc-400">
-                    Threshold: {(camera.threshold * 100).toFixed(0)}%
-                  </span>
-                  <button
-                    onClick={() => handleStartLiveModal(camera)}
-                    className="text-xs text-red-600 dark:text-red-400 hover:text-red-700 dark:hover:text-red-300 font-medium flex items-center gap-1 cursor-pointer"
-                  >
-                    <span>{t.dash_open_stream}</span>
-                    <ChevronRight className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-              </div>
-            ))}
+              );
+            })}
             <Link
               href="/cameras"
               className="border border-dashed border-slate-300 dark:border-zinc-800 hover:border-slate-400 dark:hover:border-zinc-700 bg-white/60 dark:bg-zinc-950 hover:bg-white dark:hover:bg-zinc-900 rounded-2xl p-6 flex flex-col items-center justify-center text-slate-500 dark:text-zinc-500 hover:text-slate-800 dark:hover:text-zinc-300 transition-all group min-h-[180px] shadow-sm shadow-slate-200/30 dark:shadow-none"
