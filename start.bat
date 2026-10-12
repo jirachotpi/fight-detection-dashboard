@@ -21,7 +21,9 @@ echo [1/3] Launching Backend API (Port 8000)...
 :: Ensure WSL does not intercept Port 8000 (Native Windows Python is required for DirectShow USB Webcam)
 where wsl >nul 2>&1
 if %ERRORLEVEL% EQU 0 (
+    wsl -u root pkill -9 -f uvicorn >nul 2>&1
     wsl -u root killall -9 python >nul 2>&1
+    wsl -u root killall -9 python3 >nul 2>&1
     ping 127.0.0.1 -n 2 >nul
 )
 set "b_running=0"
@@ -38,7 +40,9 @@ if %ERRORLEVEL% EQU 0 (
         )
         where wsl >nul 2>&1
         if %ERRORLEVEL% EQU 0 (
+            wsl -u root pkill -9 -f uvicorn >nul 2>&1
             wsl -u root killall -9 python >nul 2>&1
+            wsl -u root killall -9 python3 >nul 2>&1
         )
         ping 127.0.0.1 -n 2 >nul
     )

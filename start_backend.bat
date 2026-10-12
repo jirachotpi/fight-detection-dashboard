@@ -18,7 +18,9 @@ if %ERRORLEVEL% NEQ 0 (
 :: Ensure any WSL background python is stopped so Windows gets Port 8000
 where wsl >nul 2>&1
 if %ERRORLEVEL% EQU 0 (
+    wsl -u root pkill -9 -f uvicorn >nul 2>&1
     wsl -u root killall -9 python >nul 2>&1
+    wsl -u root killall -9 python3 >nul 2>&1
     ping 127.0.0.1 -n 2 >nul
 )
 
