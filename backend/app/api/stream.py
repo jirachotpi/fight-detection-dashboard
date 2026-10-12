@@ -299,24 +299,27 @@ async def generate_video_stream(
 
     is_live = str(video_path).startswith(("rtsp://", "http://", "https://")) or is_webcam
 
-    if is_webcam:
-        is_wsl = hasattr(os, "uname") and "microsoft" in getattr(os.uname(), "release", "").lower()
-        if is_wsl:
-            logger.error("[STREAM ERROR] Backend กำลังทำงานใน WSL2 (Linux VM) ซึ่ง Windows จะไม่แชร์กล้อง USB Webcam ให้ WSL โดยอัตโนมัติ กรุณารัน Backend บน Windows แท้โดยตรงผ่าน start.bat หรือ start_backend.bat เพื่อให้ OpenCV เชื่อมต่อ DirectShow กับกล้อง USB ได้")
-        logger.info(f"[STREAM] Opening USB/Local Webcam Index {webcam_idx}...")
-        if sys.platform == "win32":
-            # DirectShow (CAP_DSHOW) บน Windows เปิดกล้อง USB ไวระดับ <0.6s ป้องกัน timeout/lag
-            cap = cv2.VideoCapture(webcam_idx, cv2.CAP_DSHOW)
-            if not cap.isOpened():
-                logger.warning(f"[STREAM] CAP_DSHOW failed for index {webcam_idx}, fallback to default...")
-                cap = cv2.VideoCapture(webcam_idx)
+    def _open_capture():
+        if is_webcam:
+            is_wsl = hasattr(os, "uname") and "microsoft" in getattr(os.uname(), "release", "").lower()
+            if is_wsl:
+                logger.error("[STREAM ERROR] Backend กำลังทำงานใน WSL2 (Linux VM) ซึ่ง Windows จะไม่แชร์กล้อง USB Webcam ให้ WSL โดยอัตโนมัติ กรุณารัน Backend บน Windows แท้โดยตรงผ่าน start.bat หรือ start_backend.bat เพื่อให้ OpenCV เชื่อมต่อ DirectShow กับกล้อง USB ได้")
+            logger.info(f"[STREAM] Opening USB/Local Webcam Index {webcam_idx}...")
+            if sys.platform == "win32":
+                c = cv2.VideoCapture(webcam_idx, cv2.CAP_DSHOW)
+                if not c.isOpened():
+                    logger.warning(f"[STREAM] CAP_DSHOW failed for index {webcam_idx}, fallback to default...")
+                    c = cv2.VideoCapture(webcam_idx)
+                return c
+            else:
+                return cv2.VideoCapture(webcam_idx)
+        elif str(video_path).startswith("rtsp://"):
+            os.environ["OPENCV_FFMPEG_CAPTURE_OPTIONS"] = "rtsp_transport;tcp"
+            return cv2.VideoCapture(video_path, cv2.CAP_FFMPEG)
         else:
-            cap = cv2.VideoCapture(webcam_idx)
-    elif str(video_path).startswith("rtsp://"):
-        os.environ["OPENCV_FFMPEG_CAPTURE_OPTIONS"] = "rtsp_transport;tcp|stimeout;3000000"
-        cap = cv2.VideoCapture(video_path, cv2.CAP_FFMPEG)
-    else:
-        cap = cv2.VideoCapture(video_path)
+            return cv2.VideoCapture(video_path)
+
+    cap = await asyncio.to_thread(_open_capture)
 
     if not cap.isOpened():
         logger.error(f"Cannot open video for stream: {video_path}")
@@ -375,7 +378,7 @@ async def generate_video_stream(
                 break
 
             t0 = time.time()
-            ret, frame = cap.read()
+            ret, frame = await asyncio.to_thread(cap.read)
             if not ret:
                 # สิ้นสุดวิดีโอ ล้างตำแหน่งเพื่อเริ่มใหม่ในรอบถัดไป
                 _stream_last_frame_pos.pop(video_basename, None)
