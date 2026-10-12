@@ -27,6 +27,7 @@ import {
   Maximize2,
   Minimize2,
   Camera,
+  Video,
   ExternalLink,
   X
 } from "lucide-react";
@@ -85,7 +86,8 @@ export default function TestPage() {
   const { language, t } = useLanguage();
   const [file, setFile] = useState<File | null>(null);
   const [fileName, setFileName] = useState<string>("");
-  const [sourceType, setSourceType] = useState<"file" | "camera">("file");
+  const [sourceType, setSourceType] = useState<"file" | "camera" | "webcam">("file");
+  const [webcamIndex, setWebcamIndex] = useState<number>(0);
   const [cameras, setCameras] = useState<CameraType[]>([]);
   const [selectedCameraId, setSelectedCameraId] = useState<string>("");
   const [threshold, setThreshold] = useState(0.5);
@@ -462,7 +464,9 @@ export default function TestPage() {
     isPausedRef.current = false;
     setLoading(true);
     setError("");
-    const displayName = sourceType === "camera"
+    const displayName = sourceType === "webcam"
+      ? `กล้องเว็บแคม USB (Webcam Index ${webcamIndex})`
+      : sourceType === "camera"
       ? (cameras.find(c => c.id === selectedCameraId)?.name || selectedCameraId)
       : (file?.name || "");
     setFileName(displayName);
@@ -475,15 +479,17 @@ export default function TestPage() {
     playStartTimeRef.current = Date.now();
 
     sessionStorage.setItem("test_file_name", displayName);
-    sessionStorage.setItem("test_mode", sourceType === "camera" ? "stream" : mode);
+    sessionStorage.setItem("test_mode", sourceType === "camera" || sourceType === "webcam" ? "stream" : mode);
     sessionStorage.setItem("test_model_id", selectedModelId);
 
-    if (sourceType === "camera" || mode === "stream") {
+    if (sourceType === "camera" || sourceType === "webcam" || mode === "stream") {
       const taskPromise = (async () => {
         const apiUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
         let targetVideoPath = "";
 
-        if (sourceType === "camera") {
+        if (sourceType === "webcam") {
+          targetVideoPath = String(webcamIndex);
+        } else if (sourceType === "camera") {
           targetVideoPath = selectedCameraId;
         } else {
           const formData = new FormData();
@@ -606,23 +612,39 @@ export default function TestPage() {
               <span>แหล่งสัญญาณวิดีโอ (Video Source):</span>
             </span>
             <span className="text-[11px] text-slate-500 dark:text-zinc-400 font-mono">
-              {sourceType === "file" ? "FILE UPLOAD" : "LIVE CCTV RTSP/HTTP"}
+              {sourceType === "file" ? "FILE UPLOAD" : sourceType === "webcam" ? "USB WEBCAM DIRECT" : "LIVE CCTV RTSP/HTTP"}
             </span>
           </label>
-          <div className="grid grid-cols-2 gap-3 bg-slate-100 dark:bg-zinc-950 p-1.5 rounded-2xl border border-slate-200 dark:border-zinc-800">
+          <div className="grid grid-cols-3 gap-3 bg-slate-100 dark:bg-zinc-950 p-1.5 rounded-2xl border border-slate-200 dark:border-zinc-800">
             <button
               type="button"
               onClick={() => {
                 setSourceType("file");
               }}
-              className={`py-2.5 px-4 rounded-xl text-xs font-semibold flex items-center justify-center gap-2 transition-all ${
+              className={`py-2.5 px-3 rounded-xl text-xs font-semibold flex items-center justify-center gap-2 transition-all ${
                 sourceType === "file"
                   ? "bg-white dark:bg-zinc-800 text-slate-900 dark:text-white shadow-sm border border-slate-200/80 dark:border-zinc-700"
                   : "text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-white"
               }`}
             >
               <FileVideo className="w-4 h-4 text-emerald-500" />
-              <span>ไฟล์วิดีโอ (Upload Video File)</span>
+              <span>ไฟล์วิดีโอ (File)</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setSourceType("webcam");
+                setMode("stream");
+              }}
+              className={`py-2.5 px-3 rounded-xl text-xs font-semibold flex items-center justify-center gap-2 transition-all ${
+                sourceType === "webcam"
+                  ? "bg-white dark:bg-zinc-800 text-slate-900 dark:text-white shadow-sm border border-slate-200/80 dark:border-zinc-700"
+                  : "text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-white"
+              }`}
+            >
+              <Video className="w-4 h-4 text-blue-500" />
+              <span>เว็บแคม USB (Webcam)</span>
             </button>
 
             <button
@@ -631,14 +653,14 @@ export default function TestPage() {
                 setSourceType("camera");
                 setMode("stream");
               }}
-              className={`py-2.5 px-4 rounded-xl text-xs font-semibold flex items-center justify-center gap-2 transition-all ${
+              className={`py-2.5 px-3 rounded-xl text-xs font-semibold flex items-center justify-center gap-2 transition-all ${
                 sourceType === "camera"
                   ? "bg-white dark:bg-zinc-800 text-slate-900 dark:text-white shadow-sm border border-slate-200/80 dark:border-zinc-700"
                   : "text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-white"
               }`}
             >
               <Camera className="w-4 h-4 text-red-500" />
-              <span>กล้อง CCTV ในระบบ (Registered CCTV)</span>
+              <span>กล้อง CCTV ในระบบ</span>
               {cameras.length > 0 && (
                 <span className="ml-1 text-[10px] bg-red-100 dark:bg-red-950/60 text-red-600 dark:text-red-400 px-1.5 py-0.5 rounded-full font-mono font-bold">
                   {cameras.length}
@@ -649,14 +671,14 @@ export default function TestPage() {
         </div>
 
         {/* Mode Selector */}
-        {sourceType === "camera" ? (
+        {sourceType === "camera" || sourceType === "webcam" ? (
           <div className="bg-red-50/50 dark:bg-red-950/20 border border-red-200/60 dark:border-red-900/40 rounded-2xl p-3 px-4 flex items-center justify-between text-xs">
             <span className="flex items-center gap-2 text-slate-700 dark:text-zinc-300 font-medium">
               <Radio className="w-4 h-4 text-red-500 animate-pulse" />
               <span>โหมดการทำงาน: <strong className="text-red-600 dark:text-red-400">เล่นวิดีโอสดแบบ Real-Time (Live Detection)</strong></span>
             </span>
             <span className="text-[10px] text-slate-500 dark:text-zinc-400 font-mono">
-              CCTV STREAMING MODE
+              {sourceType === "webcam" ? "USB WEBCAM STREAM" : "CCTV STREAMING MODE"}
             </span>
           </div>
         ) : (
@@ -689,8 +711,52 @@ export default function TestPage() {
           </div>
         )}
 
-        {/* Source Input Area (File Dropzone or Camera Selector) */}
-        {sourceType === "camera" ? (
+        {/* Source Input Area (File Dropzone, Webcam Selector, or Camera Selector) */}
+        {sourceType === "webcam" ? (
+          <div className="bg-white dark:bg-zinc-950 border border-slate-200/90 dark:border-zinc-800 rounded-2xl p-5 space-y-4 shadow-sm">
+            <div className="flex items-center justify-between">
+              <label className="text-xs font-medium text-slate-700 dark:text-zinc-300 flex items-center gap-2">
+                <Video className="w-4 h-4 text-blue-500" />
+                <span>เลือกหมายเลขกล้องเว็บแคม USB (Camera Device Index):</span>
+              </label>
+              <span className="text-[11px] text-blue-600 dark:text-blue-400 font-mono font-bold bg-blue-50 dark:bg-blue-950/60 px-2 py-0.5 rounded border border-blue-200 dark:border-blue-800">
+                DIRECTSHOW ACTIVE
+              </span>
+            </div>
+
+            <div className="grid grid-cols-3 gap-3">
+              {[0, 1, 2].map((idx) => (
+                <button
+                  key={idx}
+                  type="button"
+                  onClick={() => {
+                    setWebcamIndex(idx);
+                    setStreamUrl(null);
+                    setResult(null);
+                  }}
+                  className={`py-3 px-4 rounded-xl text-xs font-semibold flex flex-col items-center justify-center gap-1 border transition-all ${
+                    webcamIndex === idx
+                      ? "bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-400 border-blue-500 shadow-sm"
+                      : "bg-slate-50 dark:bg-zinc-900 text-slate-600 dark:text-zinc-400 border-slate-200 dark:border-zinc-800 hover:bg-slate-100 dark:hover:bg-zinc-800"
+                  }`}
+                >
+                  <span className="font-bold flex items-center gap-1.5">
+                    <Video className="w-3.5 h-3.5" />
+                    <span>Webcam Index {idx}</span>
+                  </span>
+                  <span className="text-[10px] font-normal text-slate-500 dark:text-zinc-400">
+                    {idx === 0 ? "(กล้อง USB หลัก / Default)" : `(กล้องสำรอง ${idx + 1})`}
+                  </span>
+                </button>
+              ))}
+            </div>
+
+            <div className="flex items-center gap-2 text-[11px] text-slate-500 dark:text-zinc-400 bg-slate-50 dark:bg-zinc-900 p-2.5 rounded-xl border border-slate-200/60 dark:border-zinc-800">
+              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+              <span>เชื่อมต่อกล้องเว็บแคม USB โดยตรงผ่าน Windows DirectShow ความเร็วสูง ไม่ต้องตั้งค่า RTSP</span>
+            </div>
+          </div>
+        ) : sourceType === "camera" ? (
           <div className="bg-white dark:bg-zinc-950 border border-slate-200/90 dark:border-zinc-800 rounded-2xl p-5 space-y-3 shadow-sm">
             <div className="flex items-center justify-between">
               <label className="text-xs font-medium text-slate-700 dark:text-zinc-300 flex items-center gap-2">
@@ -888,7 +954,13 @@ export default function TestPage() {
           {loading ? (
             <>
               <Loader2 className="w-4 h-4 animate-spin" />
-              <span>{sourceType === "camera" ? "กำลังเชื่อมต่อสัญญาณกล้อง CCTV และเริ่มประมวลผล AI..." : "กำลังอัปโหลดวิดีโอและเริ่มประมวลผล AI..."}</span>
+              <span>
+                {sourceType === "webcam"
+                  ? "กำลังเชื่อมต่อกล้องเว็บแคม USB และเริ่มประมวลผล AI..."
+                  : sourceType === "camera"
+                  ? "กำลังเชื่อมต่อสัญญาณกล้อง CCTV และเริ่มประมวลผล AI..."
+                  : "กำลังอัปโหลดวิดีโอและเริ่มประมวลผล AI..."}
+              </span>
             </>
           ) : (streamUrl && mode === "stream") ? (
             <>
@@ -899,7 +971,9 @@ export default function TestPage() {
             <>
               <Play className="w-4 h-4 fill-current" />
               <span>
-                {sourceType === "camera"
+                {sourceType === "webcam"
+                  ? "เริ่มสตรีมและวิเคราะห์สดจาก USB Webcam"
+                  : sourceType === "camera"
                   ? "เริ่มดึงสัญญาณสดและตรวจจับแบบ Real-Time"
                   : mode === "stream"
                   ? "เริ่มเล่นวิดีโอและตรวจจับแบบ Real-Time"

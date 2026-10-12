@@ -285,15 +285,35 @@ async def generate_video_stream(
     engine = get_engine(model_path, threshold)
     engine.reset_state()
 
-    is_live = str(video_path).startswith(("rtsp://", "http://", "https://")) or str(video_path).isdigit()
-    if str(video_path).isdigit():
-        cap = cv2.VideoCapture(int(video_path))
-    else:
-        if str(video_path).startswith("rtsp://"):
-            os.environ["OPENCV_FFMPEG_CAPTURE_OPTIONS"] = "rtsp_transport;tcp"
-            cap = cv2.VideoCapture(video_path, cv2.CAP_FFMPEG)
+    # ตรวจสอบว่าเป็นกล้อง Webcam ในเครื่องหรือไม่ (เช่น "0", "1", "webcam", "webcam:0")
+    clean_str = str(video_path).strip().lower()
+    is_webcam = False
+    webcam_idx = 0
+    if clean_str.isdigit():
+        is_webcam = True
+        webcam_idx = int(clean_str)
+    elif clean_str.startswith("webcam") or clean_str.startswith("/dev/video"):
+        is_webcam = True
+        digits = "".join(ch for ch in clean_str if ch.isdigit())
+        webcam_idx = int(digits) if digits else 0
+
+    is_live = str(video_path).startswith(("rtsp://", "http://", "https://")) or is_webcam
+
+    if is_webcam:
+        logger.info(f"[STREAM] Opening USB/Local Webcam Index {webcam_idx}...")
+        if sys.platform == "win32":
+            # DirectShow (CAP_DSHOW) บน Windows เปิดกล้อง USB ไวระดับ <0.6s ป้องกัน timeout/lag
+            cap = cv2.VideoCapture(webcam_idx, cv2.CAP_DSHOW)
+            if not cap.isOpened():
+                logger.warning(f"[STREAM] CAP_DSHOW failed for index {webcam_idx}, fallback to default...")
+                cap = cv2.VideoCapture(webcam_idx)
         else:
-            cap = cv2.VideoCapture(video_path)
+            cap = cv2.VideoCapture(webcam_idx)
+    elif str(video_path).startswith("rtsp://"):
+        os.environ["OPENCV_FFMPEG_CAPTURE_OPTIONS"] = "rtsp_transport;tcp"
+        cap = cv2.VideoCapture(video_path, cv2.CAP_FFMPEG)
+    else:
+        cap = cv2.VideoCapture(video_path)
 
     if not cap.isOpened():
         logger.error(f"Cannot open video for stream: {video_path}")
@@ -393,10 +413,14 @@ async def generate_video_stream(
             yield (b"--frame\r\n"
                    b"Content-Type: image/jpeg\r\n\r\n" + frame_bytes + b"\r\n")
 
-            # 3. ควบคุมความเร็วการเล่นให้อยู่ที่ความเร็วปกติ 1.0x ธรรมชาติ (สมูท ไม่เร่ง ไม่สโลว์)
-            elapsed = time.time() - t0
-            sleep_time = max(0.005, frame_delay - elapsed)
-            await asyncio.sleep(sleep_time)
+            # 3. ควบคุมความเร็วการเล่น
+            if is_live:
+                # สำหรับกล้องสด/Webcam ไม่ใส่ artificial delay ป้องกัน Frame Buffer สะสมกระตุก
+                await asyncio.sleep(0.001)
+            else:
+                elapsed = time.time() - t0
+                sleep_time = max(0.005, frame_delay - elapsed)
+                await asyncio.sleep(sleep_time)
     finally:
         cap.release()
         if session_id and session_id in _active_stream_cancellations:
@@ -417,9 +441,10 @@ async def stream_video(
         raise HTTPException(status_code=409, detail="Stream session has been stopped")
 
     clean_path = video_path.strip().replace("\\", "/")
+    clean_lower = clean_path.lower()
     
     # 1. Direct Live Stream (RTSP, HTTP/HTTPS, or local webcam index)
-    if clean_path.startswith(("rtsp://", "http://", "https://")) or clean_path.isdigit():
+    if clean_path.startswith(("rtsp://", "http://", "https://")) or clean_path.isdigit() or clean_lower.startswith("webcam") or clean_lower.startswith("/dev/video"):
         resolved_path = clean_path
     else:
         # 2. Check if video_path is a registered Camera ID or Camera Name

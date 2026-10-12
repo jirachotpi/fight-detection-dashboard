@@ -202,22 +202,22 @@ async def lifespan(app: FastAPI):
     except Exception as e:
         logger.warning(f"Could not seed default AI models: {e}")
 
-    # Ensure default camera (Webcam 0) exists for zero-config first run
+    # Ensure default USB webcam exists for zero-config live testing
     try:
-        camera_count = await db.cameras.count_documents({})
-        if camera_count == 0:
+        webcam_cam = await db.cameras.find_one({"source_type": "webcam"})
+        if not webcam_cam:
             await db.cameras.insert_one({
-                "name": "กล้องเว็บแคม (Local Webcam Index 0)",
+                "name": "กล้องเว็บแคม USB (Local Webcam 0)",
                 "source_type": "webcam",
                 "source_url": "0",
-                "location": "จุดตรวจหลัก (Main Station)",
-                "status": "stopped",
+                "location": "จุดตรวจหลัก (USB Connected)",
+                "status": "online",
                 "threshold": 0.5,
                 "is_active": True,
-                "last_seen": None,
+                "last_seen": datetime.now(timezone.utc),
                 "created_at": datetime.now(timezone.utc)
             })
-            logger.info("Default local webcam (Index 0) seeded into MongoDB.")
+            logger.info("Default local USB webcam (Index 0) seeded into MongoDB.")
     except Exception as e:
         logger.warning(f"Could not seed default camera: {e}")
 
