@@ -28,7 +28,7 @@ import {
 } from "lucide-react";
 
 export default function SettingsPage() {
-  const { language, t } = useLanguage();
+  const { language } = useLanguage();
   const [models, setModels] = useState<AIModel[]>([]);
   const [loading, setLoading] = useState(true);
   const [uploading, setUploading] = useState(false);
@@ -122,20 +122,20 @@ export default function SettingsPage() {
       await api.models.activate(id);
       await loadModels();
     } catch (err: unknown) {
-      alert(err instanceof Error ? err.message : "เปิดใช้งานไม่สำเร็จ");
+      alert(err instanceof Error ? err.message : (language === "th" ? "เปิดใช้งานไม่สำเร็จ" : "Failed to activate model"));
     } finally {
       setActivatingId(null);
     }
   }
 
   async function handleDelete(id: string, name: string) {
-    if (!confirm(`ต้องการลบโมเดล "${name}" ใช่หรือไม่?`)) return;
+    if (!confirm(language === "th" ? `ต้องการลบโมเดล "${name}" ใช่หรือไม่?` : `Are you sure you want to delete model "${name}"?`)) return;
     setDeletingId(id);
     try {
       await api.models.delete(id);
       await loadModels();
     } catch (err: unknown) {
-      alert(err instanceof Error ? err.message : "ลบไม่สำเร็จ");
+      alert(err instanceof Error ? err.message : (language === "th" ? "ลบไม่สำเร็จ" : "Failed to delete model"));
     } finally {
       setDeletingId(null);
     }
@@ -145,9 +145,9 @@ export default function SettingsPage() {
     e.preventDefault();
     if (!file) return;
 
-    // M-04 Fix: ตรวจสอบนามสกุลไฟล์ฝั่ง Client ก่อนอัปโหลด
+    // M-04 Fix: Validate file extension on client before upload
     if (!file.name.endsWith('.keras') && !file.name.endsWith('.h5')) {
-      setUploadError("รองรับเฉพาะไฟล์ .keras หรือ .h5 เท่านั้น");
+      setUploadError(language === "th" ? "รองรับเฉพาะไฟล์ .keras หรือ .h5 เท่านั้น" : "Only .keras or .h5 model files are supported");
       return;
     }
 
@@ -156,16 +156,16 @@ export default function SettingsPage() {
     setUploadSuccess("");
 
     try {
-      // H-06 Fix: ใช้ API client กลางแทน fetch ตรงๆ เพื่อจัดการ Auth + Error อัตโนมัติ
+      // H-06 Fix: Use centralized API client for automatic Auth + Error handling
       await api.models.upload(file, displayName, architecture, accuracy);
 
-      setUploadSuccess("อัปโหลดโมเดลใหม่เข้าสู่ระบบสำเร็จ!");
+      setUploadSuccess(language === "th" ? "อัปโหลดโมเดลใหม่เข้าสู่ระบบสำเร็จ!" : "New AI model uploaded to registry successfully!");
       setDisplayName("");
       setFile(null);
       setAccuracy("");
       await loadModels();
     } catch (err: unknown) {
-      setUploadError(err instanceof Error ? err.message : "อัปโหลดไม่สำเร็จ");
+      setUploadError(err instanceof Error ? err.message : (language === "th" ? "อัปโหลดไม่สำเร็จ" : "Model upload failed"));
     } finally {
       setUploading(false);
     }
@@ -198,10 +198,10 @@ export default function SettingsPage() {
       }
 
       await api.system.updateSettings(payload);
-      setSmtpSaveSuccess("บันทึกการตั้งค่าระบบและ Email Alert ลงฐานข้อมูลสำเร็จแล้ว!");
+      setSmtpSaveSuccess(language === "th" ? "บันทึกการตั้งค่าระบบและ Email Alert ลงฐานข้อมูลสำเร็จแล้ว!" : "System & Email Alert settings saved to database successfully!");
       await loadSystemSettings();
     } catch (err: unknown) {
-      setSmtpSaveError(err instanceof Error ? err.message : "บันทึกการตั้งค่าไม่สำเร็จ");
+      setSmtpSaveError(err instanceof Error ? err.message : (language === "th" ? "บันทึกการตั้งค่าไม่สำเร็จ" : "Failed to save settings"));
     } finally {
       setSavingSmtp(false);
     }
@@ -219,7 +219,7 @@ export default function SettingsPage() {
     } catch (err: unknown) {
       setTestResult({
         ok: false,
-        message: err instanceof Error ? err.message : "ทดสอบส่งอีเมลล้มเหลว"
+        message: err instanceof Error ? err.message : (language === "th" ? "ทดสอบส่งอีเมลล้มเหลว" : "Test email delivery failed")
       });
     } finally {
       setTestingEmail(false);
@@ -245,7 +245,7 @@ export default function SettingsPage() {
         <div className="flex items-center justify-between border-b border-slate-200 dark:border-zinc-800 pb-3">
           <h2 className="text-sm font-bold text-slate-900 dark:text-white uppercase tracking-wider flex items-center gap-2">
             <Cpu className="w-4 h-4 text-red-500" />
-            <span>โมเดล AI ในระบบ (AI Engine Registry)</span>
+            <span>{language === "th" ? "โมเดล AI ในระบบ (AI Engine Registry)" : "AI Engine Model Registry"}</span>
           </h2>
           <span className="text-[10px] font-mono bg-slate-100 dark:bg-zinc-900 text-slate-600 dark:text-zinc-400 border border-slate-200 dark:border-zinc-800 px-2.5 py-1 rounded-full">
             HOT-SWAP ENABLED
@@ -254,11 +254,15 @@ export default function SettingsPage() {
 
         {loading ? (
           <div className="text-center py-8 text-xs text-slate-500 dark:text-zinc-400 font-mono animate-pulse">
-            กำลังโหลดรายการโมเดล...
+            {language === "th" ? "กำลังโหลดรายการโมเดล..." : "Loading registered models..."}
           </div>
         ) : models.length === 0 ? (
           <div className="bg-slate-50 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 border-dashed rounded-xl p-6 text-center text-xs text-slate-500 dark:text-zinc-400 font-mono">
-            ยังไม่มีข้อมูลโมเดลใน DB (ระบบใช้โมเดลหลักบนดิสก์: <code className="text-red-500 font-bold">fight_detection_final_BiGRU.keras</code>)
+            {language === "th" ? (
+              <>ยังไม่มีข้อมูลโมเดลใน DB (ระบบใช้โมเดลหลักบนดิสก์: <code className="text-red-500 font-bold">fight_detection_final_BiGRU.keras</code>)</>
+            ) : (
+              <>No models registered in DB (using default on-disk weight: <code className="text-red-500 font-bold">fight_detection_final_BiGRU.keras</code>)</>
+            )}
           </div>
         ) : (
           <div className="space-y-3">
@@ -302,7 +306,7 @@ export default function SettingsPage() {
                     {m.metrics?.auc_roc && (
                       <span>AUC: <strong className="text-blue-600 dark:text-blue-400 font-mono">{m.metrics.auc_roc}</strong></span>
                     )}
-                    <span className="text-[11px]">อัปโหลดโดย: {m.uploaded_by}</span>
+                    <span className="text-[11px]">{language === "th" ? "อัปโหลดโดย:" : "Uploaded by:"} {m.uploaded_by}</span>
                   </div>
                 </div>
 
@@ -317,17 +321,17 @@ export default function SettingsPage() {
                         {activatingId === m.id ? (
                           <>
                             <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                            <span>กำลังสลับ...</span>
+                            <span>{language === "th" ? "กำลังสลับ..." : "Switching..."}</span>
                           </>
                         ) : (
-                          <span>เปิดใช้งาน</span>
+                          <span>{language === "th" ? "เปิดใช้งาน" : "Activate"}</span>
                         )}
                       </button>
                       <button
                         onClick={() => handleDelete(m.id, m.display_name)}
                         disabled={deletingId === m.id}
                         className="p-1.5 bg-white dark:bg-zinc-900 hover:bg-red-50 dark:hover:bg-red-950/60 text-slate-400 dark:text-zinc-500 hover:text-red-600 dark:hover:text-red-400 rounded-xl transition-all border border-slate-200 dark:border-zinc-800 disabled:opacity-50"
-                        title="ลบโมเดล"
+                        title={language === "th" ? "ลบโมเดล" : "Delete model"}
                       >
                         {deletingId === m.id ? (
                           <Loader2 className="w-4 h-4 animate-spin text-red-500" />
@@ -348,25 +352,29 @@ export default function SettingsPage() {
       <div className="bg-white dark:bg-zinc-950 border border-slate-200/90 dark:border-zinc-800 rounded-2xl p-6 space-y-4 shadow-sm shadow-slate-200/50 dark:shadow-none">
         <h2 className="text-sm font-bold text-slate-900 dark:text-white uppercase tracking-wider flex items-center gap-2 border-b border-slate-200 dark:border-zinc-800 pb-3">
           <Upload className="w-4 h-4 text-red-500" />
-          <span>อัปโหลดโมเดล AI ใหม่ (.keras)</span>
+          <span>{language === "th" ? "อัปโหลดโมเดล AI ใหม่ (.keras)" : "Upload New AI Model (.keras)"}</span>
         </h2>
 
         <form onSubmit={handleUpload} className="space-y-4">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
-              <label className="block text-xs font-medium text-slate-700 dark:text-zinc-300 mb-1">ชื่อเรียกโมเดล *</label>
+              <label className="block text-xs font-medium text-slate-700 dark:text-zinc-300 mb-1">
+                {language === "th" ? "ชื่อเรียกโมเดล *" : "Model Display Name *"}
+              </label>
               <input
                 type="text"
                 required
                 value={displayName}
                 onChange={(e) => setDisplayName(e.target.value)}
-                placeholder="เช่น BiGRU v2 (New Dataset)"
+                placeholder={language === "th" ? "เช่น BiGRU v2 (New Dataset)" : "e.g. BiGRU v2 (New Dataset)"}
                 className="w-full bg-slate-50 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-zinc-500 rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-red-500/50"
               />
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-slate-700 dark:text-zinc-300 mb-1">สถาปัตยกรรม (Architecture)</label>
+              <label className="block text-xs font-medium text-slate-700 dark:text-zinc-300 mb-1">
+                {language === "th" ? "สถาปัตยกรรม (Architecture)" : "Model Architecture"}
+              </label>
               <select
                 value={architecture}
                 onChange={(e) => setArchitecture(e.target.value as "BiGRU" | "BiLSTM" | "BiLSTM-Attn" | "Transformer")}
@@ -382,7 +390,9 @@ export default function SettingsPage() {
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
-              <label className="block text-xs font-medium text-slate-700 dark:text-zinc-300 mb-1">Accuracy ประมาณการ (เช่น 0.9596)</label>
+              <label className="block text-xs font-medium text-slate-700 dark:text-zinc-300 mb-1">
+                {language === "th" ? "Accuracy ประมาณการ (เช่น 0.9596)" : "Estimated Accuracy (e.g. 0.9596)"}
+              </label>
               <input
                 type="number"
                 step="0.0001"
@@ -396,7 +406,9 @@ export default function SettingsPage() {
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-slate-700 dark:text-zinc-300 mb-1">เลือกไฟล์โมเดล (.keras, .h5, .pt, .pth) *</label>
+              <label className="block text-xs font-medium text-slate-700 dark:text-zinc-300 mb-1">
+                {language === "th" ? "เลือกไฟล์โมเดล (.keras, .h5, .pt, .pth) *" : "Select Model File (.keras, .h5, .pt, .pth) *"}
+              </label>
               <input
                 type="file"
                 required
@@ -429,12 +441,12 @@ export default function SettingsPage() {
             {uploading ? (
               <>
                 <Loader2 className="w-4 h-4 animate-spin" />
-                <span>กำลังอัปโหลดไฟล์โมเดล...</span>
+                <span>{language === "th" ? "กำลังอัปโหลดไฟล์โมเดล..." : "Uploading model weights..."}</span>
               </>
             ) : (
               <>
                 <Upload className="w-4 h-4" />
-                <span>อัปโหลดโมเดลขึ้นเซิร์ฟเวอร์</span>
+                <span>{language === "th" ? "อัปโหลดโมเดลขึ้นเซิร์ฟเวอร์" : "Upload Model to Server"}</span>
               </>
             )}
           </button>
@@ -450,10 +462,12 @@ export default function SettingsPage() {
             </div>
             <div>
               <h2 className="text-sm font-bold text-slate-900 dark:text-white uppercase tracking-wider flex items-center gap-2">
-                <span>ระบบแจ้งเตือนทางอีเมลอัตโนมัติ (Email Alert &amp; SMTP Settings)</span>
+                <span>{language === "th" ? "ระบบแจ้งเตือนทางอีเมลอัตโนมัติ (Email Alert & SMTP Settings)" : "Automated Email Alert & SMTP Configuration"}</span>
               </h2>
               <p className="text-xs text-slate-500 dark:text-zinc-400 mt-0.5">
-                ส่งภาพ Snapshot และรายละเอียดเหตุการณ์เมื่อ AI ตรวจพบการต่อสู้ บันทึกเข้าฐานข้อมูลทันทีโดยไม่ต้องแก้ไขโค้ด
+                {language === "th"
+                  ? "ส่งภาพ Snapshot และรายละเอียดเหตุการณ์เมื่อ AI ตรวจพบการต่อสู้ บันทึกเข้าฐานข้อมูลทันทีโดยไม่ต้องแก้ไขโค้ด"
+                  : "Automatically dispatches incident snapshots and telemetry upon fight detection. Persisted directly to database with zero code changes."}
               </p>
             </div>
           </div>
@@ -466,14 +480,16 @@ export default function SettingsPage() {
               className="accent-red-600 w-4 h-4 rounded"
             />
             <span className={smtpSettings.is_enabled ? "text-slate-900 dark:text-white font-semibold" : "text-slate-500 dark:text-zinc-400"}>
-              {smtpSettings.is_enabled ? "เปิดใช้งานระบบแจ้งเตือน" : "ปิดการแจ้งเตือน"}
+              {smtpSettings.is_enabled
+                ? (language === "th" ? "เปิดใช้งานระบบแจ้งเตือน" : "Alerts Enabled")
+                : (language === "th" ? "ปิดการแจ้งเตือน" : "Alerts Disabled")}
             </span>
           </label>
         </div>
 
         {smtpLoading ? (
           <div className="py-8 text-center text-xs text-slate-500 dark:text-zinc-400 font-mono animate-pulse">
-            กำลังโหลดข้อมูลการตั้งค่าระบบ...
+            {language === "th" ? "กำลังโหลดข้อมูลการตั้งค่าระบบ..." : "Loading system alert configuration..."}
           </div>
         ) : (
           <form onSubmit={handleSaveSmtp} className="space-y-5">
@@ -501,7 +517,7 @@ export default function SettingsPage() {
                   onChange={(e) => setSmtpSettings(prev => ({ ...prev, smtp_port: Number(e.target.value) }))}
                   className="w-full bg-slate-50 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 text-slate-900 dark:text-white rounded-xl px-3 py-2 text-xs font-mono focus:outline-none focus:border-red-500/50"
                 >
-                  <option value={465}>465 (SSL - แนะนำสำหรับ Gmail)</option>
+                  <option value={465}>{language === "th" ? "465 (SSL - แนะนำสำหรับ Gmail)" : "465 (SSL - Recommended for Gmail)"}</option>
                   <option value={587}>587 (TLS / STARTTLS)</option>
                   <option value={25}>25 (Standard Port)</option>
                 </select>
@@ -510,8 +526,10 @@ export default function SettingsPage() {
 
             <div>
               <label className="block text-xs font-medium text-slate-700 dark:text-zinc-300 mb-1 flex items-center justify-between">
-                <span>ชื่อผู้ส่งที่แสดง (Sender Display Name)</span>
-                <span className="text-[10px] text-slate-500 dark:text-zinc-400 font-mono">ชื่อที่ปรากฏในช่อง จาก/From ของผู้รับ</span>
+                <span>{language === "th" ? "ชื่อผู้ส่งที่แสดง (Sender Display Name)" : "Sender Display Name"}</span>
+                <span className="text-[10px] text-slate-500 dark:text-zinc-400 font-mono">
+                  {language === "th" ? "ชื่อที่ปรากฏในช่อง จาก/From ของผู้รับ" : "Displayed in the recipient's From header"}
+                </span>
               </label>
               <div className="relative">
                 <User className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-2.5" />
@@ -519,7 +537,7 @@ export default function SettingsPage() {
                   type="text"
                   value={smtpSettings.smtp_from}
                   onChange={(e) => setSmtpSettings(prev => ({ ...prev, smtp_from: e.target.value }))}
-                  placeholder="เช่น ระบบเฝ้าระวังความปลอดภัย CCTV (AI SOC)"
+                  placeholder={language === "th" ? "เช่น ระบบเฝ้าระวังความปลอดภัย CCTV (AI SOC)" : "e.g. CCTV Security Operations Center (AI SOC)"}
                   className="w-full bg-slate-50 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-zinc-500 rounded-xl pl-8 pr-3 py-2 text-xs focus:outline-none focus:border-red-500/50"
                 />
               </div>
@@ -528,7 +546,7 @@ export default function SettingsPage() {
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
                 <label className="block text-xs font-medium text-slate-700 dark:text-zinc-300 mb-1">
-                  บัญชีผู้ส่ง (Username / Gmail) *
+                  {language === "th" ? "บัญชีผู้ส่ง (Username / Gmail) *" : "Sender Account (Username / Gmail) *"}
                 </label>
                 <div className="relative">
                   <AtSign className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-2.5" />
@@ -545,11 +563,11 @@ export default function SettingsPage() {
 
               <div>
                 <label className="block text-xs font-medium text-slate-700 dark:text-zinc-300 mb-1 flex items-center justify-between">
-                  <span>รหัสผ่าน App Password *</span>
+                  <span>{language === "th" ? "รหัสผ่าน App Password *" : "SMTP App Password *"}</span>
                   {smtpSettings.has_password && (
                     <span className="text-[10px] text-emerald-600 dark:text-emerald-400 font-medium flex items-center gap-1">
                       <Check className="w-3 h-3" />
-                      <span>มีรหัสผ่านบันทึกอยู่</span>
+                      <span>{language === "th" ? "มีรหัสผ่านบันทึกอยู่" : "Password saved"}</span>
                     </span>
                   )}
                 </label>
@@ -559,7 +577,11 @@ export default function SettingsPage() {
                     type={showPassword ? "text" : "password"}
                     value={smtpSettings.smtp_password}
                     onChange={(e) => setSmtpSettings(prev => ({ ...prev, smtp_password: e.target.value }))}
-                    placeholder={smtpSettings.has_password ? "•••••••••••••••• (กรอกใหม่หากต้องการเปลี่ยน)" : "รหัสผ่าน App Password 16 หลัก"}
+                    placeholder={
+                      smtpSettings.has_password
+                        ? (language === "th" ? "•••••••••••••••• (กรอกใหม่หากต้องการเปลี่ยน)" : "•••••••••••••••• (Enter new password to replace)")
+                        : (language === "th" ? "รหัสผ่าน App Password 16 หลัก" : "16-character App Password")
+                    }
                     className="w-full bg-slate-50 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-zinc-500 rounded-xl pl-8 pr-9 py-2 text-xs font-mono focus:outline-none focus:border-red-500/50"
                   />
                   <button
@@ -575,8 +597,10 @@ export default function SettingsPage() {
 
             <div>
               <label className="block text-xs font-medium text-slate-700 dark:text-zinc-300 mb-1 flex items-center justify-between">
-                <span>รายชื่ออีเมลผู้รับการแจ้งเตือน (Alert Recipient Emails)</span>
-                <span className="text-[10px] text-slate-500 dark:text-zinc-400 font-mono">คั่นด้วยเครื่องหมายจุลภาค (,)</span>
+                <span>{language === "th" ? "รายชื่ออีเมลผู้รับการแจ้งเตือน (Alert Recipient Emails)" : "Alert Recipient Emails"}</span>
+                <span className="text-[10px] text-slate-500 dark:text-zinc-400 font-mono">
+                  {language === "th" ? "คั่นด้วยเครื่องหมายจุลภาค (,)" : "Comma-separated (,)"}
+                </span>
               </label>
               <textarea
                 rows={2}
@@ -614,7 +638,11 @@ export default function SettingsPage() {
                   <AlertCircle className="w-4 h-4 shrink-0 text-red-500 mt-0.5" />
                 )}
                 <div>
-                  <div className="font-semibold">{testResult.ok ? "ทดสอบส่งอีเมลสำเร็จ" : "การทดสอบส่งอีเมลล้มเหลว"}</div>
+                  <div className="font-semibold">
+                    {testResult.ok
+                      ? (language === "th" ? "ทดสอบส่งอีเมลสำเร็จ" : "Test Email Sent Successfully")
+                      : (language === "th" ? "การทดสอบส่งอีเมลล้มเหลว" : "Test Email Delivery Failed")}
+                  </div>
                   <div className="mt-0.5 leading-relaxed">{testResult.message}</div>
                 </div>
               </div>
@@ -627,7 +655,7 @@ export default function SettingsPage() {
                   type="email"
                   value={testRecipient}
                   onChange={(e) => setTestRecipient(e.target.value)}
-                  placeholder="อีเมลสำหรับรับข้อความทดสอบ"
+                  placeholder={language === "th" ? "อีเมลสำหรับรับข้อความทดสอบ" : "Recipient email for test alert"}
                   className="bg-slate-50 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-zinc-500 rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-red-500/50 w-full sm:w-64"
                 />
                 <button
@@ -635,14 +663,14 @@ export default function SettingsPage() {
                   onClick={handleTestEmail}
                   disabled={testingEmail || !smtpSettings.smtp_user || (!smtpSettings.smtp_password && !smtpSettings.has_password)}
                   className="px-3.5 py-2 bg-slate-100 dark:bg-zinc-900 hover:bg-slate-200 dark:hover:bg-zinc-800 text-slate-800 dark:text-zinc-200 rounded-xl text-xs font-semibold transition-all border border-slate-200 dark:border-zinc-800 flex items-center justify-center gap-1.5 disabled:opacity-50 cursor-pointer"
-                  title="ทดสอบส่งอีเมลไปยังที่อยู่ที่ระบุทันที"
+                  title={language === "th" ? "ทดสอบส่งอีเมลไปยังที่อยู่ที่ระบุทันที" : "Send an immediate test email to the specified address"}
                 >
                   {testingEmail ? (
                     <Loader2 className="w-3.5 h-3.5 animate-spin" />
                   ) : (
                     <Send className="w-3.5 h-3.5" />
                   )}
-                  <span>ทดสอบส่งอีเมล</span>
+                  <span>{language === "th" ? "ทดสอบส่งอีเมล" : "Send Test Email"}</span>
                 </button>
               </div>
 
@@ -654,12 +682,12 @@ export default function SettingsPage() {
                 {savingSmtp ? (
                   <>
                     <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                    <span>กำลังบันทึก...</span>
+                    <span>{language === "th" ? "กำลังบันทึก..." : "Saving..."}</span>
                   </>
                 ) : (
                   <>
                     <Check className="w-3.5 h-3.5" />
-                    <span>บันทึกการตั้งค่าระบบ</span>
+                    <span>{language === "th" ? "บันทึกการตั้งค่าระบบ" : "Save System Settings"}</span>
                   </>
                 )}
               </button>
@@ -671,12 +699,16 @@ export default function SettingsPage() {
         <div className="bg-slate-50 dark:bg-zinc-900/60 p-4 rounded-xl border border-slate-200/60 dark:border-zinc-800 text-xs text-slate-600 dark:text-zinc-400 space-y-2">
           <div className="font-semibold text-slate-800 dark:text-zinc-200 flex items-center gap-2">
             <ShieldCheck className="w-4 h-4 text-emerald-500" />
-            <span>คำแนะนำ: วิธีรับ App Password สำหรับ Gmail ใน 3 ขั้นตอน</span>
+            <span>{language === "th" ? "คำแนะนำ: วิธีรับ App Password สำหรับ Gmail ใน 3 ขั้นตอน" : "Guide: How to Generate a Gmail App Password in 3 Steps"}</span>
           </div>
           <ol className="list-decimal list-inside space-y-1 text-[11px] leading-relaxed text-slate-500 dark:text-zinc-400">
-            <li>เปิดใช้งานระบบยืนยันตัวตน 2 ขั้นตอน (2-Step Verification) ในบัญชี Google Account</li>
             <li>
-              เข้าสู่หน้าสร้างรหัสผ่านแอป:{" "}
+              {language === "th"
+                ? "เปิดใช้งานระบบยืนยันตัวตน 2 ขั้นตอน (2-Step Verification) ในบัญชี Google Account"
+                : "Enable 2-Step Verification on your Google Account."}
+            </li>
+            <li>
+              {language === "th" ? "เข้าสู่หน้าสร้างรหัสผ่านแอป:" : "Open Google App Passwords:"}{" "}
               <a
                 href="https://myaccount.google.com/apppasswords"
                 target="_blank"
@@ -687,7 +719,11 @@ export default function SettingsPage() {
                 <ExternalLink className="w-3 h-3" />
               </a>
             </li>
-            <li>ตั้งชื่อแอป เช่น &quot;CCTV Alert&quot; แล้วนำรหัสผ่าน 16 ตัวอักษรที่ระบบสร้างให้ มาวางในช่อง &quot;รหัสผ่าน App Password&quot; ด้านบน</li>
+            <li>
+              {language === "th"
+                ? "ตั้งชื่อแอป เช่น \"CCTV Alert\" แล้วนำรหัสผ่าน 16 ตัวอักษรที่ระบบสร้างให้ มาวางในช่อง \"รหัสผ่าน App Password\" ด้านบน"
+                : "Create an app entry (e.g. \"CCTV Alert\") and paste the generated 16-character password into the \"SMTP App Password\" field above."}
+            </li>
           </ol>
         </div>
       </div>

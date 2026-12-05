@@ -197,7 +197,7 @@ export default function TestPage() {
       isStoppedRef.current = false;
       isPausedRef.current = false;
       setStreamReady(true);
-      setFileName("กล้องในตัวเครื่อง (Built-in Camera)");
+      setFileName(language === "th" ? "กล้องในตัวเครื่อง (Built-in Camera)" : "Built-in Camera");
       const sId = `notebook_cam_${Date.now()}`;
       sessionIdRef.current = sId;
 
@@ -234,7 +234,7 @@ export default function TestPage() {
               formData.append("file", blob, "frame.jpg");
               formData.append("threshold", String(threshold));
               if (selectedModelId) formData.append("model_id", selectedModelId);
-              formData.append("camera_name", "กล้องในตัวเครื่อง (Built-in Camera)");
+              formData.append("camera_name", language === "th" ? "กล้องในตัวเครื่อง (Built-in Camera)" : "Built-in Camera");
               formData.append("session_id", sessionIdRef.current || sId);
 
               const apiUrl = getApiBaseUrl();
@@ -260,9 +260,10 @@ export default function TestPage() {
 
                   if (data.fight_detected) {
                     const snapId = `snap_${Date.now()}`;
+                    const locale = language === "th" ? "th-TH" : "en-US";
                     setActiveAlert({
                       confidence: data.confidence,
-                      time: new Date().toLocaleTimeString("th-TH", { hour12: false }),
+                      time: new Date().toLocaleTimeString(locale, { hour12: false }),
                       incidentId: data.incident_id || snapId
                     });
                     if (data.annotated_frame) {
@@ -270,7 +271,7 @@ export default function TestPage() {
                         id: snapId,
                         url: data.annotated_frame,
                         confidence: data.confidence,
-                        time: new Date().toLocaleTimeString("th-TH", { hour12: false }),
+                        time: new Date().toLocaleTimeString(locale, { hour12: false }),
                         trackIds: data.track_ids || [],
                         incidentId: data.incident_id
                       }, ...prev].slice(0, 20));
@@ -292,14 +293,18 @@ export default function TestPage() {
       console.error("Camera access error:", err);
       setNotebookError(
         err.name === "NotAllowedError" || err.name === "PermissionDeniedError"
-          ? "กรุณากด 'อนุญาต (Allow)' สิทธิ์การเข้าถึงกล้องในเบราว์เซอร์ เพื่อใช้งานกล้องในตัวเครื่อง"
-          : `ไม่สามารถเปิดกล้องในตัวเครื่องได้: ${err.message || err.name}`
+          ? (language === "th"
+              ? "กรุณากด 'อนุญาต (Allow)' สิทธิ์การเข้าถึงกล้องในเบราว์เซอร์ เพื่อใช้งานกล้องในตัวเครื่อง"
+              : "Camera access denied. Please allow browser camera permissions to use the built-in camera.")
+          : (language === "th"
+              ? `ไม่สามารถเปิดกล้องในตัวเครื่องได้: ${err.message || err.name}`
+              : `Failed to initialize built-in camera: ${err.message || err.name}`)
       );
       setIsNotebookLive(false);
     } finally {
       setLoading(false);
     }
-  }, [threshold, selectedModelId]);
+  }, [threshold, selectedModelId, language]);
 
   useEffect(() => {
     return () => {
@@ -313,7 +318,7 @@ export default function TestPage() {
     if (!streamUrl || isPausedRef.current || isStoppedRef.current) return;
 
     if (event.type === "fight_detected") {
-      const timeLabel = new Date(event.timestamp).toLocaleTimeString("th-TH", { hour12: false });
+      const timeLabel = new Date(event.timestamp).toLocaleTimeString(language === "th" ? "th-TH" : "en-US", { hour12: false });
       const incidentId = event.incident_id || `inc_${Date.now()}`;
       const rawUrl = (event as any).thumbnail_url;
       const thumbUrl = rawUrl 
@@ -349,7 +354,7 @@ export default function TestPage() {
         }
       }, 8000);
     }
-  }, [streamUrl]);
+  }, [streamUrl, language]);
 
   useWebSocket(handleWsEvent);
 
@@ -380,7 +385,7 @@ export default function TestPage() {
 
             // ดึงเหตุการณ์ที่เกิดขึ้นภายใน 10 นาทีล่าสุด
             if (Date.now() - itemTime < 600000) {
-              const timeLabel = new Date(itemIso).toLocaleTimeString("th-TH", { hour12: false });
+              const timeLabel = new Date(itemIso).toLocaleTimeString(language === "th" ? "th-TH" : "en-US", { hour12: false });
               let thumbUrl = item.thumbnail_path || "";
               if (thumbUrl && !thumbUrl.startsWith("http")) {
                 thumbUrl = `${getApiBaseUrl()}/${thumbUrl.replace(/^\/+/, "")}`;
@@ -427,7 +432,7 @@ export default function TestPage() {
 
     const pollInterval = setInterval(checkLatestTestIncidents, 2000);
     return () => clearInterval(pollInterval);
-  }, [streamUrl]);
+  }, [streamUrl, language]);
 
   useEffect(() => {
     Promise.allSettled([
@@ -723,7 +728,7 @@ export default function TestPage() {
     setLoading(true);
     setError("");
     const displayName = sourceType === "webcam"
-      ? `กล้องในตัวเครื่อง/เว็บแคมฮาร์ดแวร์ (Port Index ${webcamIndex})`
+      ? (language === "th" ? `กล้องในตัวเครื่อง/เว็บแคมฮาร์ดแวร์ (Port Index ${webcamIndex})` : `Hardware Webcam (Port Index ${webcamIndex})`)
       : sourceType === "camera"
       ? (cameras.find(c => c.id === selectedCameraId)?.name || selectedCameraId)
       : (file?.name || "");
@@ -756,7 +761,7 @@ export default function TestPage() {
             method: "POST",
             body: formData
           });
-          if (!res.ok) throw new Error("ไม่สามารถอัปโหลดวิดีโอเพื่อเล่นสดได้");
+          if (!res.ok) throw new Error(language === "th" ? "ไม่สามารถอัปโหลดวิดีโอเพื่อเล่นสดได้" : "Failed to upload video for live streaming");
           const data = await res.json();
           targetVideoPath = data.video_path;
         }
@@ -783,14 +788,14 @@ export default function TestPage() {
         const url = await taskPromise;
         setStreamUrl(url);
       } catch (err: unknown) {
-        setError(err instanceof Error ? err.message : "เกิดข้อผิดพลาดในการโหลดวิดีโอสด");
+        setError(err instanceof Error ? err.message : (language === "th" ? "เกิดข้อผิดพลาดในการโหลดวิดีโอสด" : "Error loading live video stream"));
       } finally {
         setLoading(false);
         sessionStorage.removeItem("test_loading");
       }
     } else {
       if (!file) {
-        setError("โหมดสรุปรายงานย้อนหลังรองรับเฉพาะไฟล์วิดีโอ กรุณาเลือกไฟล์วิดีโอ");
+        setError(language === "th" ? "โหมดสรุปรายงานย้อนหลังรองรับเฉพาะไฟล์วิดีโอ กรุณาเลือกไฟล์วิดีโอ" : "Batch inference summary mode only supports video files. Please select a video file.");
         setLoading(false);
         return;
       }
@@ -813,7 +818,7 @@ export default function TestPage() {
         const res = await taskPromise;
         setResult(res);
       } catch (err: unknown) {
-        setError(err instanceof Error ? err.message : "เกิดข้อผิดพลาดในการประมวลผล");
+        setError(err instanceof Error ? err.message : (language === "th" ? "เกิดข้อผิดพลาดในการประมวลผล" : "Inference processing failed"));
       } finally {
         setLoading(false);
         sessionStorage.removeItem("test_loading");
@@ -867,7 +872,7 @@ export default function TestPage() {
           <label className="text-xs font-semibold text-slate-700 dark:text-zinc-300 flex items-center justify-between">
             <span className="flex items-center gap-2">
               <Tv className="w-4 h-4 text-red-500" />
-              <span>แหล่งสัญญาณวิดีโอ (Video Source):</span>
+              <span>{language === "th" ? "แหล่งสัญญาณวิดีโอ (Video Source):" : "Video Input Source:"}</span>
             </span>
             <span className="text-[11px] text-slate-500 dark:text-zinc-400 font-mono">
               {sourceType === "file" ? "FILE UPLOAD" : sourceType === "webcam" ? "USB WEBCAM DIRECT" : "LIVE CCTV RTSP/HTTP"}
@@ -887,7 +892,7 @@ export default function TestPage() {
               }`}
             >
               <Laptop className="w-4 h-4 text-emerald-400" />
-              <span>กล้องในตัวเครื่อง (Direct)</span>
+              <span>{language === "th" ? "กล้องในตัวเครื่อง (Direct)" : "Built-in Cam (Direct)"}</span>
             </button>
 
             <button
@@ -903,7 +908,7 @@ export default function TestPage() {
               }`}
             >
               <FileVideo className="w-4 h-4 text-emerald-500" />
-              <span>ไฟล์วิดีโอ (File)</span>
+              <span>{language === "th" ? "ไฟล์วิดีโอ (File)" : "Video File"}</span>
             </button>
 
             <button
@@ -937,7 +942,7 @@ export default function TestPage() {
               }`}
             >
               <Camera className="w-4 h-4 text-red-500" />
-              <span>กล้อง CCTV ในระบบ</span>
+              <span>{language === "th" ? "กล้อง CCTV ในระบบ" : "System CCTV"}</span>
               {cameras.length > 0 && (
                 <span className="ml-1 text-[10px] bg-red-100 dark:bg-red-950/60 text-red-600 dark:text-red-400 px-1.5 py-0.5 rounded-full font-mono font-bold">
                   {cameras.length}
@@ -952,7 +957,12 @@ export default function TestPage() {
           <div className="bg-emerald-50/50 dark:bg-emerald-950/20 border border-emerald-200/60 dark:border-emerald-900/40 rounded-2xl p-3 px-4 flex items-center justify-between text-xs">
             <span className="flex items-center gap-2 text-slate-700 dark:text-zinc-300 font-medium">
               <Laptop className="w-4 h-4 text-emerald-500 animate-pulse" />
-              <span>โหมดการทำงาน: <strong className="text-emerald-600 dark:text-emerald-400">กล้องในตัวเครื่อง (Built-in Web Camera)</strong></span>
+              <span>
+                {language === "th" ? "โหมดการทำงาน:" : "Operating Mode:"}{" "}
+                <strong className="text-emerald-600 dark:text-emerald-400">
+                  {language === "th" ? "กล้องในตัวเครื่อง (Built-in Web Camera)" : "Built-in Web Camera (Direct Browser Capture)"}
+                </strong>
+              </span>
             </span>
             <span className="text-[10px] text-emerald-600 dark:text-emerald-400 font-mono font-bold">
               NO USB CABLE NEEDED
@@ -962,7 +972,12 @@ export default function TestPage() {
           <div className="bg-red-50/50 dark:bg-red-950/20 border border-red-200/60 dark:border-red-900/40 rounded-2xl p-3 px-4 flex items-center justify-between text-xs">
             <span className="flex items-center gap-2 text-slate-700 dark:text-zinc-300 font-medium">
               <Radio className="w-4 h-4 text-red-500 animate-pulse" />
-              <span>โหมดการทำงาน: <strong className="text-red-600 dark:text-red-400">เล่นวิดีโอสดแบบ Real-Time (Live Detection)</strong></span>
+              <span>
+                {language === "th" ? "โหมดการทำงาน:" : "Operating Mode:"}{" "}
+                <strong className="text-red-600 dark:text-red-400">
+                  {language === "th" ? "เล่นวิดีโอสดแบบ Real-Time (Live Detection)" : "Real-Time Live Stream Detection"}
+                </strong>
+              </span>
             </span>
             <span className="text-[10px] text-slate-500 dark:text-zinc-400 font-mono">
               {sourceType === "webcam" ? "HARDWARE PORT STREAM" : "CCTV STREAMING MODE"}
@@ -980,7 +995,7 @@ export default function TestPage() {
               }`}
             >
               <Radio className={`w-4 h-4 ${mode === "stream" ? "animate-pulse text-white" : ""}`} />
-              <span>เล่นวิดีโอสดแบบ Real-Time (Live Detection)</span>
+              <span>{language === "th" ? "เล่นวิดีโอสดแบบ Real-Time (Live Detection)" : "Real-Time Live Stream Detection"}</span>
             </button>
 
             <button
@@ -993,7 +1008,7 @@ export default function TestPage() {
               }`}
             >
               <Activity className="w-4 h-4" />
-              <span>สรุปรายงานย้อนหลังทั้งไฟล์ (Full Summary)</span>
+              <span>{language === "th" ? "สรุปรายงานย้อนหลังทั้งไฟล์ (Full Summary)" : "Full File Batch Inference Summary"}</span>
             </button>
           </div>
         )}
@@ -1004,7 +1019,7 @@ export default function TestPage() {
             <div className="flex items-center justify-between">
               <label className="text-xs font-semibold text-slate-700 dark:text-zinc-300 flex items-center gap-2">
                 <Laptop className="w-4 h-4 text-emerald-500" />
-                <span>เชื่อมต่อกล้องในตัวเครื่อง (Built-in Camera):</span>
+                <span>{language === "th" ? "เชื่อมต่อกล้องในตัวเครื่อง (Built-in Camera):" : "Built-in Camera Connection:"}</span>
               </label>
               <span className={`text-[10px] font-mono font-bold px-2 py-0.5 rounded border ${
                 isNotebookLive 
@@ -1020,10 +1035,14 @@ export default function TestPage() {
                 <CheckCircle2 className="w-4 h-4 text-emerald-500 mt-0.5 shrink-0" />
                 <div className="text-xs text-slate-600 dark:text-zinc-300 space-y-0.5">
                   <p className="font-semibold text-slate-800 dark:text-zinc-200">
-                    เปิดใช้งานกล้องหน้าหรือกล้องในตัวเครื่องได้ทันที โดยไม่ต้องใช้สาย USB
+                    {language === "th"
+                      ? "เปิดใช้งานกล้องหน้าหรือกล้องในตัวเครื่องได้ทันที โดยไม่ต้องใช้สาย USB"
+                      : "Instant browser-direct built-in webcam capture — no USB hardware setup required"}
                   </p>
                   <p className="text-[11px] text-slate-500 dark:text-zinc-400">
-                    ระบบดึงภาพจากกล้องในตัวเครื่องผ่านเบราว์เซอร์ แล้วส่งไปประมวลผลโมเดล AI (BiGRU BEST_NOW2) บนการ์ดจอ GPU แบบ Sub-Millisecond
+                    {language === "th"
+                      ? "ระบบดึงภาพจากกล้องในตัวเครื่องผ่านเบราว์เซอร์ แล้วส่งไปประมวลผลโมเดล AI (BiGRU BEST_NOW2) บนการ์ดจอ GPU แบบ Sub-Millisecond"
+                      : "Frames are captured directly via the browser and streamed to the GPU AI engine (BiGRU BEST_NOW2) for sub-millisecond inference."}
                   </p>
                 </div>
               </div>
@@ -1062,10 +1081,10 @@ export default function TestPage() {
                 )}
                 <span>
                   {loading
-                    ? "กำลังเปิดกล้องในตัวเครื่อง..."
+                    ? (language === "th" ? "กำลังเปิดกล้องในตัวเครื่อง..." : "Initializing built-in camera...")
                     : isNotebookLive
-                    ? "หยุดการทำงานกล้อง (Stop Camera)"
-                    : "เปิดใช้งานกล้องในตัวเครื่อง (Start Built-in Camera)"}
+                    ? (language === "th" ? "หยุดการทำงานกล้อง (Stop Camera)" : "Stop Camera")
+                    : (language === "th" ? "เปิดใช้งานกล้องในตัวเครื่อง (Start Built-in Camera)" : "Start Built-in Camera")}
                 </span>
               </button>
 
@@ -1086,7 +1105,9 @@ export default function TestPage() {
                         : "bg-slate-100 dark:bg-zinc-800 text-slate-500 dark:text-zinc-400 border-slate-200 dark:border-zinc-700"
                     }`}
                   >
-                    {showAiOverlay ? "ซ่อน AI Skeleton" : "แสดง AI Skeleton"}
+                    {showAiOverlay
+                      ? (language === "th" ? "ซ่อน AI Skeleton" : "Hide AI Skeleton")
+                      : (language === "th" ? "แสดง AI Skeleton" : "Show AI Skeleton")}
                   </button>
                 </div>
               )}
@@ -1097,7 +1118,7 @@ export default function TestPage() {
             <div className="flex items-center justify-between">
               <label className="text-xs font-medium text-slate-700 dark:text-zinc-300 flex items-center gap-2">
                 <Video className="w-4 h-4 text-blue-500" />
-                <span>เลือกพอร์ตกล้องฮาร์ดแวร์ในเครื่อง (Device Port Index):</span>
+                <span>{language === "th" ? "เลือกพอร์ตกล้องฮาร์ดแวร์ในเครื่อง (Device Port Index):" : "Select Local Hardware Camera Port (Device Port Index):"}</span>
               </label>
               <span className="text-[11px] text-blue-600 dark:text-blue-400 font-mono font-bold bg-blue-50 dark:bg-blue-950/60 px-2 py-0.5 rounded border border-blue-200 dark:border-blue-800">
                 DIRECTSHOW / MSMF
@@ -1125,7 +1146,9 @@ export default function TestPage() {
                     <span>Device Index {idx}</span>
                   </span>
                   <span className="text-[10px] font-normal text-slate-500 dark:text-zinc-400">
-                    {idx === 0 ? "(กล้องหลักในเครื่อง / Port 0)" : `(กล้องภายนอก ${idx + 1})`}
+                    {idx === 0
+                      ? (language === "th" ? "(กล้องหลักในเครื่อง / Port 0)" : "(Primary Camera / Port 0)")
+                      : (language === "th" ? `(กล้องภายนอก ${idx + 1})` : `(External Camera ${idx + 1})`)}
                   </span>
                 </button>
               ))}
@@ -1133,7 +1156,11 @@ export default function TestPage() {
 
             <div className="flex items-center gap-2 text-[11px] text-slate-500 dark:text-zinc-400 bg-slate-50 dark:bg-zinc-900 p-2.5 rounded-xl border border-slate-200/60 dark:border-zinc-800">
               <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
-              <span>เปิดกล้องฮาร์ดแวร์โดยตรงผ่าน OpenCV DirectShow / MSMF (Index 0 = กล้องหลักในเครื่อง)</span>
+              <span>
+                {language === "th"
+                  ? "เปิดกล้องฮาร์ดแวร์โดยตรงผ่าน OpenCV DirectShow / MSMF (Index 0 = กล้องหลักในเครื่อง)"
+                  : "Direct hardware capture via OpenCV DirectShow / MSMF (Index 0 = Primary Device Camera)"}
+              </span>
             </div>
           </div>
         ) : sourceType === "camera" ? (
@@ -1141,13 +1168,13 @@ export default function TestPage() {
             <div className="flex items-center justify-between">
               <label className="text-xs font-medium text-slate-700 dark:text-zinc-300 flex items-center gap-2">
                 <Camera className="w-4 h-4 text-red-500" />
-                <span>เลือกกล้อง CCTV ที่ลงทะเบียนในระบบ:</span>
+                <span>{language === "th" ? "เลือกกล้อง CCTV ที่ลงทะเบียนในระบบ:" : "Select Registered System CCTV Camera:"}</span>
               </label>
               <Link
                 href="/cameras"
                 className="text-[11px] text-red-600 dark:text-red-400 hover:underline flex items-center gap-1 font-medium"
               >
-                <span>จัดการกล้อง</span>
+                <span>{language === "th" ? "จัดการกล้อง" : "Manage Cameras"}</span>
                 <ExternalLink className="w-3 h-3" />
               </Link>
             </div>
@@ -1155,12 +1182,14 @@ export default function TestPage() {
             {cameras.length === 0 ? (
               <div className="text-center py-6 border border-dashed border-slate-200 dark:border-zinc-800 rounded-xl space-y-2">
                 <Camera className="w-8 h-8 text-slate-500 dark:text-zinc-400 mx-auto" />
-                <p className="text-xs text-slate-600 dark:text-zinc-400">ยังไม่มีกล้องวงจรปิดในระบบ</p>
+                <p className="text-xs text-slate-600 dark:text-zinc-400">
+                  {language === "th" ? "ยังไม่มีกล้องวงจรปิดในระบบ" : "No CCTV cameras registered in the system"}
+                </p>
                 <Link
                   href="/cameras"
                   className="inline-block text-xs font-semibold text-red-600 dark:text-red-400 hover:underline"
                 >
-                  คลิกที่นี่เพื่อไปเพิ่มกล้องวงจรปิด
+                  {language === "th" ? "คลิกที่นี่เพื่อไปเพิ่มกล้องวงจรปิด" : "Click here to register a CCTV camera"}
                 </Link>
               </div>
             ) : (
@@ -1190,14 +1219,14 @@ export default function TestPage() {
                         <span className={`w-2 h-2 rounded-full ${
                           currentCam.status === "online" ? "bg-emerald-500 animate-pulse" : "bg-slate-400"
                         }`} />
-                        <span>สถานะ: {currentCam.status.toUpperCase()}</span>
+                        <span>{language === "th" ? "สถานะ:" : "Status:"} {currentCam.status.toUpperCase()}</span>
                       </span>
                       <span>•</span>
-                      <span>ประเภท: {currentCam.source_type.toUpperCase()}</span>
+                      <span>{language === "th" ? "ประเภท:" : "Protocol:"} {currentCam.source_type.toUpperCase()}</span>
                       {currentCam.location && (
                         <>
                           <span>•</span>
-                          <span>ตำแหน่ง: {currentCam.location}</span>
+                          <span>{language === "th" ? "ตำแหน่ง:" : "Location:"} {currentCam.location}</span>
                         </>
                       )}
                       <span className="truncate max-w-xs text-slate-400 dark:text-zinc-500">
@@ -1244,13 +1273,21 @@ export default function TestPage() {
               </div>
             ) : fileName ? (
               <div className="space-y-1">
-                <p className="text-emerald-600 dark:text-emerald-400 font-medium text-sm">{fileName}</p>
-                <p className="text-emerald-600 dark:text-emerald-400 text-xs font-mono">กำลังเล่นวิดีโอจากเซสชันเดิม (คลิกหากต้องการเปลี่ยนไฟล์)</p>
+                <p className="text-emerald-600 dark:text-emerald-400 font-medium text-sm">
+                  {language === "en" && fileName === "กล้องในตัวเครื่อง (Built-in Camera)" ? "Built-in Camera" : fileName}
+                </p>
+                <p className="text-emerald-600 dark:text-emerald-400 text-xs font-mono">
+                  {language === "th" ? "กำลังเล่นวิดีโอจากเซสชันเดิม (คลิกหากต้องการเปลี่ยนไฟล์)" : "Active session video loaded (click to select a different file)"}
+                </p>
               </div>
             ) : (
               <div className="space-y-1">
-                <p className="text-slate-800 dark:text-zinc-200 font-medium text-sm">ลากไฟล์วิดีโอมาวางที่นี่เพื่อเริ่มต้น</p>
-                <p className="text-slate-500 dark:text-zinc-400 text-xs">หรือคลิกเพื่อเลือกไฟล์วิดีโอจากเครื่อง</p>
+                <p className="text-slate-800 dark:text-zinc-200 font-medium text-sm">
+                  {language === "th" ? "ลากไฟล์วิดีโอมาวางที่นี่เพื่อเริ่มต้น" : "Drag and drop a video file here to begin"}
+                </p>
+                <p className="text-slate-500 dark:text-zinc-400 text-xs">
+                  {language === "th" ? "หรือคลิกเพื่อเลือกไฟล์วิดีโอจากเครื่อง" : "or click to browse local video files"}
+                </p>
                 <p className="text-slate-500 dark:text-zinc-400 text-[10px] font-mono pt-1">SUPPORTED FORMATS: .MP4, .AVI, .MOV, .MKV</p>
               </div>
             )}
@@ -1264,7 +1301,7 @@ export default function TestPage() {
             <label className="text-xs font-medium text-slate-700 dark:text-zinc-300 flex items-center justify-between">
               <span className="flex items-center gap-2">
                 <Cpu className="w-4 h-4 text-red-500" />
-                <span>เลือก AI Model สำหรับทดสอบ (จากหน้าตั้งค่าระบบ):</span>
+                <span>{language === "th" ? "เลือก AI Model สำหรับทดสอบ (จากหน้าตั้งค่าระบบ):" : "Select AI Inference Model (from System Settings):"}</span>
               </span>
               {activeModel && (
                 <span className="text-[11px] text-emerald-600 dark:text-emerald-400 font-mono">
@@ -1278,11 +1315,13 @@ export default function TestPage() {
               className="w-full bg-slate-50 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 text-slate-900 dark:text-white rounded-xl px-3.5 py-2.5 text-xs focus:outline-none focus:border-red-500/50 font-medium"
             >
               <option value="yolo_only">
-                [Benchmark] เฉพาะ YOLO11 Pose (ไม่ใช้โมเดลตรวจจับการต่อสู้ — โหมดความเร็วสูงสุด)
+                {language === "th"
+                  ? "[Benchmark] เฉพาะ YOLO11 Pose (ไม่ใช้โมเดลตรวจจับการต่อสู้ — โหมดความเร็วสูงสุด)"
+                  : "[Benchmark] YOLO11 Pose Only (Classifier Bypassed — Max FPS Mode)"}
               </option>
               {models.map(m => (
                 <option key={m.id} value={m.id}>
-                  {m.display_name} — {m.architecture} {m.is_active ? "[Active ในระบบ]" : ""} ({m.filename})
+                  {m.display_name} — {m.architecture} {m.is_active ? (language === "th" ? "[Active ในระบบ]" : "[System Active]") : ""} ({m.filename})
                 </option>
               ))}
             </select>
@@ -1292,7 +1331,7 @@ export default function TestPage() {
             <div className="flex items-center justify-between">
               <label className="text-xs font-medium text-slate-700 dark:text-zinc-300 flex items-center gap-2">
                 <Sliders className="w-4 h-4 text-slate-500 dark:text-zinc-400" />
-                <span>กำหนดเกณฑ์ตัดสิน (Confidence Threshold):</span>
+                <span>{language === "th" ? "กำหนดเกณฑ์ตัดสิน (Confidence Threshold):" : "Detection Confidence Threshold:"}</span>
               </label>
               <span className="font-mono text-red-600 dark:text-red-400 font-bold text-sm">{(threshold * 100).toFixed(0)}%</span>
             </div>
@@ -1308,8 +1347,8 @@ export default function TestPage() {
             />
 
             <div className="flex justify-between text-[10px] font-mono text-slate-500 dark:text-zinc-400">
-              <span>10% (ความไวสูง)</span>
-              <span>95% (ความเข้มงวดสูง)</span>
+              <span>{language === "th" ? "10% (ความไวสูง)" : "10% (High Sensitivity)"}</span>
+              <span>{language === "th" ? "95% (ความเข้มงวดสูง)" : "95% (Strict Precision)"}</span>
             </div>
           </div>
         </div>
@@ -1339,17 +1378,17 @@ export default function TestPage() {
             {loading ? (
               <>
                 <Loader2 className="w-4 h-4 animate-spin" />
-                <span>กำลังเชื่อมต่อกล้องในตัวเครื่องและเริ่มประมวลผล AI...</span>
+                <span>{language === "th" ? "กำลังเชื่อมต่อกล้องในตัวเครื่องและเริ่มประมวลผล AI..." : "Connecting built-in camera & starting AI inference..."}</span>
               </>
             ) : isNotebookLive ? (
               <>
                 <Square className="w-4 h-4 fill-current text-red-400" />
-                <span>หยุดการทำงานกล้อง (Stop Camera)</span>
+                <span>{language === "th" ? "หยุดการทำงานกล้อง (Stop Camera)" : "Stop Camera"}</span>
               </>
             ) : (
               <>
                 <Play className="w-4 h-4 fill-current" />
-                <span>เปิดใช้งานกล้องในตัวเครื่อง (Start Built-in Camera)</span>
+                <span>{language === "th" ? "เปิดใช้งานกล้องในตัวเครื่อง (Start Built-in Camera)" : "Start Built-in Camera"}</span>
               </>
             )}
           </button>
@@ -1370,28 +1409,28 @@ export default function TestPage() {
                 <Loader2 className="w-4 h-4 animate-spin" />
                 <span>
                   {sourceType === "webcam"
-                    ? "กำลังเชื่อมต่อกล้องฮาร์ดแวร์ Index และเริ่มประมวลผล AI..."
+                    ? (language === "th" ? "กำลังเชื่อมต่อกล้องฮาร์ดแวร์ Index และเริ่มประมวลผล AI..." : "Connecting hardware camera port & starting AI inference...")
                     : sourceType === "camera"
-                    ? "กำลังเชื่อมต่อสัญญาณกล้อง CCTV และเริ่มประมวลผล AI..."
-                    : "กำลังอัปโหลดวิดีโอและเริ่มประมวลผล AI..."}
+                    ? (language === "th" ? "กำลังเชื่อมต่อสัญญาณกล้อง CCTV และเริ่มประมวลผล AI..." : "Connecting CCTV stream & starting AI inference...")
+                    : (language === "th" ? "กำลังอัปโหลดวิดีโอและเริ่มประมวลผล AI..." : "Uploading video & starting AI inference...")}
                 </span>
               </>
             ) : (streamUrl && mode === "stream") ? (
               <>
                 <Radio className="w-4 h-4 animate-pulse text-emerald-200" />
-                <span>กำลังเล่นสัญญาณสด Real-Time (กดอีกครั้งเพื่อเชื่อมต่อใหม่)</span>
+                <span>{language === "th" ? "กำลังเล่นสัญญาณสด Real-Time (กดอีกครั้งเพื่อเชื่อมต่อใหม่)" : "Live Real-Time Stream Active (Click to Reconnect)"}</span>
               </>
             ) : (
               <>
                 <Play className="w-4 h-4 fill-current" />
                 <span>
                   {sourceType === "webcam"
-                    ? "เริ่มสตรีมและวิเคราะห์สดจาก Device Index"
+                    ? (language === "th" ? "เริ่มสตรีมและวิเคราะห์สดจาก Device Index" : "Start Live Stream & AI Inference from Device Port")
                     : sourceType === "camera"
-                    ? "เริ่มดึงสัญญาณสดและตรวจจับแบบ Real-Time"
+                    ? (language === "th" ? "เริ่มดึงสัญญาณสดและตรวจจับแบบ Real-Time" : "Start Live CCTV Feed & Real-Time Detection")
                     : mode === "stream"
-                    ? "เริ่มเล่นวิดีโอและตรวจจับแบบ Real-Time"
-                    : "เริ่มวิเคราะห์สรุปผลทั้งวิดีโอ"}
+                    ? (language === "th" ? "เริ่มเล่นวิดีโอและตรวจจับแบบ Real-Time" : "Start Video Stream & Real-Time Detection")
+                    : (language === "th" ? "เริ่มวิเคราะห์สรุปผลทั้งวิดีโอ" : "Run Full-Video Batch Inference")}
                 </span>
               </>
             )}
@@ -1407,12 +1446,12 @@ export default function TestPage() {
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 dark:border-zinc-800 pb-3">
               <div className="flex items-center gap-2 text-sm font-bold text-slate-900 dark:text-white">
                 <Laptop className="w-4 h-4 text-emerald-500 animate-pulse" />
-                <span>ภาพสดจากกล้องในตัวเครื่อง (Live Built-in Camera)</span>
+                <span>{language === "th" ? "ภาพสดจากกล้องในตัวเครื่อง (Live Built-in Camera)" : "Live Built-in Camera Feed"}</span>
               </div>
 
               {/* Player Size Selector */}
               <div className="flex items-center gap-1.5 bg-slate-100 dark:bg-zinc-900 p-1 rounded-xl border border-slate-200 dark:border-zinc-800">
-                <span className="text-[10px] font-mono text-slate-500 dark:text-zinc-400 px-1.5">ขนาดจอ:</span>
+                <span className="text-[10px] font-mono text-slate-500 dark:text-zinc-400 px-1.5">{language === "th" ? "ขนาดจอ:" : "Viewport:"}</span>
                 <button
                   type="button"
                   onClick={() => setPlayerSize("compact")}
@@ -1422,7 +1461,7 @@ export default function TestPage() {
                       : "text-slate-500 hover:text-slate-900 dark:hover:text-white"
                   }`}
                 >
-                  กะทัดรัด
+                  {language === "th" ? "กะทัดรัด" : "Compact"}
                 </button>
                 <button
                   type="button"
@@ -1433,7 +1472,7 @@ export default function TestPage() {
                       : "text-slate-500 hover:text-slate-900 dark:hover:text-white"
                   }`}
                 >
-                  มาตรฐาน
+                  {language === "th" ? "มาตรฐาน" : "Standard"}
                 </button>
                 <button
                   type="button"
@@ -1444,7 +1483,7 @@ export default function TestPage() {
                       : "text-slate-500 hover:text-slate-900 dark:hover:text-white"
                   }`}
                 >
-                  กว้างสุด
+                  {language === "th" ? "กว้างสุด" : "Wide"}
                 </button>
               </div>
             </div>
@@ -1460,7 +1499,7 @@ export default function TestPage() {
                 />
               ) : (
                 <div className="w-full h-full flex items-center justify-center text-zinc-500 font-mono text-xs">
-                  <span>กำลังรอเฟรมประมวลผล AI...</span>
+                  <span>{language === "th" ? "กำลังรอเฟรมประมวลผล AI..." : "Awaiting AI inference frames..."}</span>
                 </div>
               )}
 
@@ -1488,14 +1527,16 @@ export default function TestPage() {
                   className="px-4 py-2 bg-red-600 hover:bg-red-700 text-white rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-all shadow-sm cursor-pointer"
                 >
                   <Square className="w-3.5 h-3.5 fill-current" />
-                  <span>หยุดกล้อง (Stop)</span>
+                  <span>{language === "th" ? "หยุดกล้อง (Stop)" : "Stop Camera"}</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => setShowAiOverlay(prev => !prev)}
                   className="px-3.5 py-2 bg-slate-100 dark:bg-zinc-900 hover:bg-slate-200 dark:hover:bg-zinc-800 text-slate-700 dark:text-zinc-300 rounded-xl text-xs font-medium border border-slate-200 dark:border-zinc-800 transition-colors cursor-pointer"
                 >
-                  {showAiOverlay ? "ซ่อน Skeleton" : "แสดง Skeleton"}
+                  {showAiOverlay
+                    ? (language === "th" ? "ซ่อน Skeleton" : "Hide Skeleton")
+                    : (language === "th" ? "แสดง Skeleton" : "Show Skeleton")}
                 </button>
               </div>
 
@@ -1516,12 +1557,12 @@ export default function TestPage() {
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 dark:border-zinc-800 pb-3">
               <h2 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
                 <Radio className="w-4 h-4 text-red-500 animate-pulse" />
-                <span>เครื่องเล่นวิดีโอสด Real-time</span>
+                <span>{language === "th" ? "เครื่องเล่นวิดีโอสด Real-time" : "Real-Time Inference Stream Player"}</span>
               </h2>
 
               {/* Player Size Selector */}
               <div className="flex items-center gap-1.5 bg-slate-100 dark:bg-zinc-900 p-1 rounded-xl border border-slate-200 dark:border-zinc-800">
-                <span className="text-[10px] font-mono text-slate-500 dark:text-zinc-400 px-1.5">ขนาดจอ:</span>
+                <span className="text-[10px] font-mono text-slate-500 dark:text-zinc-400 px-1.5">{language === "th" ? "ขนาดจอ:" : "Viewport:"}</span>
                 <button
                   type="button"
                   onClick={() => setPlayerSize("compact")}
@@ -1531,7 +1572,7 @@ export default function TestPage() {
                       : "text-slate-500 hover:text-slate-900 dark:hover:text-white"
                   }`}
                 >
-                  กะทัดรัด
+                  {language === "th" ? "กะทัดรัด" : "Compact"}
                 </button>
                 <button
                   type="button"
@@ -1542,7 +1583,7 @@ export default function TestPage() {
                       : "text-slate-500 hover:text-slate-900 dark:hover:text-white"
                   }`}
                 >
-                  มาตรฐาน
+                  {language === "th" ? "มาตรฐาน" : "Standard"}
                 </button>
                 <button
                   type="button"
@@ -1553,7 +1594,7 @@ export default function TestPage() {
                       : "text-slate-500 hover:text-slate-900 dark:hover:text-white"
                   }`}
                 >
-                  กว้างสุด
+                  {language === "th" ? "กว้างสุด" : "Wide"}
                 </button>
               </div>
             </div>
@@ -1569,7 +1610,7 @@ export default function TestPage() {
                   className="w-full h-full object-contain"
                   onError={() => {
                     if (!isPaused) {
-                      setError("เกิดข้อผิดพลาดในการโหลด Live Stream กรุณากดทดสอบใหม่อีกครั้ง");
+                      setError(language === "th" ? "เกิดข้อผิดพลาดในการโหลด Live Stream กรุณากดทดสอบใหม่อีกครั้ง" : "Live stream connection lost. Please start a new test session.");
                     }
                   }}
                 />
@@ -1583,8 +1624,8 @@ export default function TestPage() {
                       <Pause className="w-5 h-5" />
                     </div>
                     <div className="text-center">
-                      <p className="text-xs font-mono text-white font-bold tracking-wider">PAUSED (หยุดชั่วคราว)</p>
-                      <p className="text-[10px] text-zinc-400 font-mono mt-0.5">วิดีโอหยุดอยู่ที่เฟรมปัจจุบัน</p>
+                      <p className="text-xs font-mono text-white font-bold tracking-wider">{language === "th" ? "PAUSED (หยุดชั่วคราว)" : "STREAM PAUSED"}</p>
+                      <p className="text-[10px] text-zinc-400 font-mono mt-0.5">{language === "th" ? "วิดีโอหยุดอยู่ที่เฟรมปัจจุบัน" : "Playback held at current frame"}</p>
                     </div>
                     <button
                       type="button"
@@ -1592,7 +1633,7 @@ export default function TestPage() {
                       className="px-5 py-2 bg-gradient-to-r from-red-600 to-red-700 hover:from-red-500 hover:to-red-600 text-white rounded-xl text-xs font-semibold flex items-center gap-2 shadow-lg shadow-red-600/30 transition-all hover:scale-105 cursor-pointer"
                     >
                       <Play className="w-4 h-4 fill-current" />
-                      <span>เล่นต่อ (Resume)</span>
+                      <span>{language === "th" ? "เล่นต่อ (Resume)" : "Resume"}</span>
                     </button>
                   </div>
                 </div>
@@ -1603,7 +1644,7 @@ export default function TestPage() {
                 <span className={`h-2 w-2 rounded-full ${isPaused ? "bg-amber-500" : "bg-red-500 animate-ping"}`} />
                 <span>
                   {isPaused
-                    ? "STREAM PAUSED (หยุดชั่วคราว)"
+                    ? (language === "th" ? "STREAM PAUSED (หยุดชั่วคราว)" : "STREAM PAUSED")
                     : selectedModelId === "yolo_only"
                       ? "LIVE BENCHMARK: YOLO11 POSE ONLY"
                       : `LIVE INFERENCE: ${models.find(m => m.id === selectedModelId)?.architecture || "BiGRU"}`}
@@ -1626,12 +1667,12 @@ export default function TestPage() {
                   {isPaused ? (
                     <>
                       <Play className="w-4 h-4 fill-current" />
-                      <span>เล่นต่อ (Resume)</span>
+                      <span>{language === "th" ? "เล่นต่อ (Resume)" : "Resume"}</span>
                     </>
                   ) : (
                     <>
                       <Pause className="w-4 h-4 fill-current" />
-                      <span>หยุดชั่วคราว (Pause)</span>
+                      <span>{language === "th" ? "หยุดชั่วคราว (Pause)" : "Pause"}</span>
                     </>
                   )}
                 </button>
@@ -1642,7 +1683,7 @@ export default function TestPage() {
                   className="px-4 py-2 bg-slate-200 dark:bg-zinc-900 hover:bg-red-600 hover:text-white text-slate-700 dark:text-zinc-300 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-all shadow-sm"
                 >
                   <Square className="w-3.5 h-3.5 fill-current" />
-                  <span>หยุดการเล่น (Stop)</span>
+                  <span>{language === "th" ? "หยุดการเล่น (Stop)" : "Stop Stream"}</span>
                 </button>
               </div>
 
@@ -1652,7 +1693,7 @@ export default function TestPage() {
                 className="px-3.5 py-2 bg-slate-100 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 hover:border-slate-300 dark:hover:border-zinc-700 text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-white rounded-xl text-xs font-mono flex items-center gap-1.5 transition-all"
               >
                 <RefreshCw className="w-3.5 h-3.5" />
-                <span>รีโหลดสตรีมใหม่</span>
+                <span>{language === "th" ? "รีโหลดสตรีมใหม่" : "Reload Stream"}</span>
               </button>
             </div>
 
@@ -1665,13 +1706,15 @@ export default function TestPage() {
                   </div>
                   <div>
                     <div className="text-sm font-bold text-red-600 dark:text-red-400 flex items-center gap-2">
-                      <span>ตรวจพบการทะเลาะวิวาท (FIGHT DETECTED)!</span>
+                      <span>{language === "th" ? "ตรวจพบการทะเลาะวิวาท (FIGHT DETECTED)!" : "FIGHT INCIDENT DETECTED!"}</span>
                       <span className="px-2 py-0.5 rounded-md bg-red-600 text-white text-[10px] font-mono">
                         {(activeAlert.confidence * 100).toFixed(1)}% CONFIDENCE
                       </span>
                     </div>
                     <div className="text-xs text-slate-600 dark:text-zinc-400 font-mono mt-0.5">
-                      เวลาที่ตรวจพบ: {activeAlert.time} | บันทึกภาพ Snapshot และสร้างประวัติเหตุการณ์เรียบร้อย
+                      {language === "th"
+                        ? `เวลาที่ตรวจพบ: ${activeAlert.time} | บันทึกภาพ Snapshot และสร้างประวัติเหตุการณ์เรียบร้อย`
+                        : `Detected at: ${activeAlert.time} | Snapshot captured & incident logged`}
                     </div>
                   </div>
                 </div>
@@ -1681,7 +1724,7 @@ export default function TestPage() {
                   rel="noopener noreferrer"
                   className="px-3.5 py-2 bg-red-600 hover:bg-red-500 text-white rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-all shadow-md shrink-0"
                 >
-                  <span>ดูเหตุการณ์</span>
+                  <span>{language === "th" ? "ดูเหตุการณ์" : "View Incident"}</span>
                   <ExternalLink className="w-3.5 h-3.5" />
                 </Link>
               </div>
@@ -1693,10 +1736,10 @@ export default function TestPage() {
                 <div className="flex items-center gap-2">
                   <Camera className="w-4 h-4 text-red-500" />
                   <span className="text-xs font-bold text-slate-900 dark:text-white">
-                    ภาพหลักฐานที่ตรวจพบอัตโนมัติ (Live Snapshots Gallery)
+                    {language === "th" ? "ภาพหลักฐานที่ตรวจพบอัตโนมัติ (Live Snapshots Gallery)" : "Automated Fight Evidence Snapshots"}
                   </span>
                   <span className="px-2 py-0.5 rounded-full bg-red-500/10 text-red-600 dark:text-red-400 text-[10px] font-mono font-bold">
-                    {capturedSnapshots.length} รูป
+                    {language === "th" ? `${capturedSnapshots.length} รูป` : `${capturedSnapshots.length} ${capturedSnapshots.length === 1 ? "frame" : "frames"}`}
                   </span>
                 </div>
                 {capturedSnapshots.length > 0 && (
@@ -1705,14 +1748,16 @@ export default function TestPage() {
                     onClick={() => setCapturedSnapshots([])}
                     className="text-[11px] font-mono text-slate-500 dark:text-zinc-400 hover:text-red-600 dark:hover:text-red-400 transition-colors"
                   >
-                    ล้างประวัติในเซสชันนี้
+                    {language === "th" ? "ล้างประวัติในเซสชันนี้" : "Clear Session Gallery"}
                   </button>
                 )}
               </div>
 
               {capturedSnapshots.length === 0 ? (
                 <div className="py-8 text-center text-xs text-slate-500 dark:text-zinc-400 font-mono">
-                  ยังไม่พบเหตุการณ์ทะเลาะวิวาท — เมื่อ AI ตรวจพบจะบันทึกภาพหลักฐานและแสดงที่นี่อัตโนมัติ
+                  {language === "th"
+                    ? "ยังไม่พบเหตุการณ์ทะเลาะวิวาท — เมื่อ AI ตรวจพบจะบันทึกภาพหลักฐานและแสดงที่นี่อัตโนมัติ"
+                    : "No fight incidents detected yet — automated evidence snapshots will appear here in real time"}
                 </div>
               ) : (
                 <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
@@ -1759,7 +1804,7 @@ export default function TestPage() {
             <div className="flex items-center justify-between border-b border-slate-200 dark:border-zinc-800 pb-3">
               <div className="flex items-center gap-2 text-sm font-bold text-slate-900 dark:text-white">
                 <Camera className="w-4 h-4 text-red-500" />
-                <span>ภาพหลักฐานเหตุการณ์ (Fight Snapshot Evidence)</span>
+                <span>{language === "th" ? "ภาพหลักฐานเหตุการณ์ (Fight Snapshot Evidence)" : "Fight Snapshot Evidence"}</span>
               </div>
               <button
                 type="button"
@@ -1781,10 +1826,12 @@ export default function TestPage() {
             <div className="flex items-center justify-between text-xs font-mono">
               <div className="flex items-center gap-2">
                 <span className="px-2.5 py-1 rounded-md bg-red-500/10 text-red-600 dark:text-red-400 font-bold">
-                  ความมั่นใจ: {(previewSnapshot.confidence * 100).toFixed(1)}%
+                  {language === "th"
+                    ? `ความมั่นใจ: ${(previewSnapshot.confidence * 100).toFixed(1)}%`
+                    : `Confidence: ${(previewSnapshot.confidence * 100).toFixed(1)}%`}
                 </span>
                 <span className="text-slate-500 dark:text-zinc-400">
-                  เวลา: {previewSnapshot.time}
+                  {language === "th" ? `เวลา: ${previewSnapshot.time}` : `Timestamp: ${previewSnapshot.time}`}
                 </span>
               </div>
               {previewSnapshot.incidentId && (
@@ -1794,7 +1841,7 @@ export default function TestPage() {
                   rel="noopener noreferrer"
                   className="px-3.5 py-2 bg-red-600 hover:bg-red-500 text-white rounded-xl font-sans text-xs font-semibold flex items-center gap-1.5 transition-all shadow-md"
                 >
-                  <span>เปิดดูหน้าประวัติเหตุการณ์</span>
+                  <span>{language === "th" ? "เปิดดูหน้าประวัติเหตุการณ์" : "Open Incident Record"}</span>
                   <ExternalLink className="w-3.5 h-3.5" />
                 </Link>
               )}
@@ -1808,7 +1855,7 @@ export default function TestPage() {
         <div className="bg-white dark:bg-zinc-950 border border-slate-200/90 dark:border-zinc-800 rounded-2xl p-6 space-y-5 shadow-sm shadow-slate-200/50 dark:shadow-none">
           <h2 className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2 border-b border-slate-200 dark:border-zinc-800 pb-3">
             <Activity className="w-4 h-4 text-red-500" />
-            <span>รายงานผลการวิเคราะห์ (Inference Summary)</span>
+            <span>{language === "th" ? "รายงานผลการวิเคราะห์ (Inference Summary)" : "Batch Inference Summary"}</span>
           </h2>
 
           {result.error ? (
@@ -1821,21 +1868,21 @@ export default function TestPage() {
                   <div className={`text-xl font-bold font-mono ${result.total_fights > 0 ? "text-red-700 dark:text-red-400" : "text-emerald-700 dark:text-emerald-400"}`}>
                     {result.total_fights}
                   </div>
-                  <div className="text-[10px] font-mono text-slate-600 dark:text-zinc-400 mt-1">จำนวนการพบเหตุ</div>
+                  <div className="text-[10px] font-mono text-slate-600 dark:text-zinc-400 mt-1">{language === "th" ? "จำนวนการพบเหตุ" : "Detected Incidents"}</div>
                 </div>
 
                 <div className="bg-slate-50 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 rounded-xl p-3 text-center shadow-sm">
                   <div className="text-xl font-bold font-mono text-slate-900 dark:text-white">
                     {result.duration_seconds?.toFixed(1)}s
                   </div>
-                  <div className="text-[10px] font-mono text-slate-600 dark:text-zinc-400 mt-1">ความยาววิดีโอ</div>
+                  <div className="text-[10px] font-mono text-slate-600 dark:text-zinc-400 mt-1">{language === "th" ? "ความยาววิดีโอ" : "Video Duration"}</div>
                 </div>
 
                 <div className="bg-slate-50 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 rounded-xl p-3 text-center shadow-sm">
                   <div className="text-xl font-bold font-mono text-slate-900 dark:text-white">
                     {result.total_frames}
                   </div>
-                  <div className="text-[10px] font-mono text-slate-600 dark:text-zinc-400 mt-1">จำนวนเฟรมทั้งหมด</div>
+                  <div className="text-[10px] font-mono text-slate-600 dark:text-zinc-400 mt-1">{language === "th" ? "จำนวนเฟรมทั้งหมด" : "Total Frames"}</div>
                 </div>
               </div>
 
@@ -1849,8 +1896,8 @@ export default function TestPage() {
                   {result.total_fights > 0 ? <AlertOctagon className="w-5 h-5 text-red-600 dark:text-red-500" /> : <CheckCircle2 className="w-5 h-5 text-emerald-600 dark:text-emerald-400" />}
                   <span>
                     {result.total_fights > 0
-                      ? `ตรวจพบพฤติกรรมทะเลาะวิวาท ${result.total_fights} ครั้ง`
-                      : "ไม่พบพฤติกรรมทะเลาะวิวาทในวิดีโอนี้"}
+                      ? (language === "th" ? `ตรวจพบพฤติกรรมทะเลาะวิวาท ${result.total_fights} ครั้ง` : `Detected ${result.total_fights} fight ${result.total_fights === 1 ? "incident" : "incidents"}`)
+                      : (language === "th" ? "ไม่พบพฤติกรรมทะเลาะวิวาทในวิดีโอนี้" : "No fight or violent behavior detected in this video")}
                   </span>
                 </div>
               </div>
@@ -1858,7 +1905,9 @@ export default function TestPage() {
               {/* Timeline List */}
               {result.detections && result.detections.length > 0 && (
                 <div className="space-y-2">
-                  <h3 className="text-xs font-mono uppercase text-slate-600 dark:text-zinc-400 font-medium">ลำดับช่วงเวลาที่พบการทะเลาะ:</h3>
+                  <h3 className="text-xs font-mono uppercase text-slate-600 dark:text-zinc-400 font-medium">
+                    {language === "th" ? "ลำดับช่วงเวลาที่พบการทะเลาะ:" : "Detected Fight Timestamps:"}
+                  </h3>
                   <div className="space-y-1.5 max-h-60 overflow-y-auto pr-1">
                     {result.detections.map((d, i) => (
                       <div key={i} className="bg-slate-50 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 rounded-xl px-4 py-2.5 flex items-center justify-between text-xs shadow-sm">

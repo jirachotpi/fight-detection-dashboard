@@ -25,7 +25,7 @@ import {
 import { useLanguage } from "@/components/LanguageProvider";
 
 export default function IncidentsPage() {
-  const { language, t } = useLanguage();
+  const { language } = useLanguage();
   const [incidents, setIncidents] = useState<Incident[]>([]);
   const [cameras, setCameras] = useState<Camera[]>([]);
   const [total, setTotal] = useState(0);
@@ -144,7 +144,7 @@ export default function IncidentsPage() {
       await api.incidents.delete(id);
       await loadData();
     } catch (err: unknown) {
-      alert(err instanceof Error ? err.message : "ลบไม่สำเร็จ");
+      alert(err instanceof Error ? err.message : (language === "th" ? "ลบไม่สำเร็จ" : "Failed to delete incident"));
     } finally {
       setDeletingId(null);
     }
@@ -158,7 +158,7 @@ export default function IncidentsPage() {
       alert(language === "th" ? `ล้างประวัติการทดสอบเรียบร้อยแล้ว (${res.deleted_count || 0} รายการ)` : `Test history cleared (${res.deleted_count || 0} items)`);
       await loadData();
     } catch (err: unknown) {
-      alert(err instanceof Error ? err.message : "ล้างประวัติไม่สำเร็จ");
+      alert(err instanceof Error ? err.message : (language === "th" ? "ล้างประวัติไม่สำเร็จ" : "Failed to clear test history"));
     } finally {
       setClearingTest(false);
     }
@@ -198,39 +198,53 @@ export default function IncidentsPage() {
 
       const items = data.items || [];
       if (items.length === 0) {
-        alert("ไม่พบข้อมูลเหตุการณ์สำหรับส่งออก");
+        alert(language === "th" ? "ไม่พบข้อมูลเหตุการณ์สำหรับส่งออก" : "No incident records found for export");
         return;
       }
 
       // Headers
-      const headers = [
-        "รหัสเหตุการณ์ (Incident ID)",
-        "วัน-เวลา (Timestamp)",
-        "ชื่อกล้อง (Camera)",
-        "ตำแหน่งติดตั้ง (Location)",
-        "ความเชื่อมั่น AI (Confidence %)",
-        "โมเดล AI (Model Used)",
-        "สถานะตรวจสอบ (Review Status)",
-        "ผู้ตรวจสอบ (Reviewed By)",
-        "บันทึกเพิ่มเติม (Note)",
-        "ส่งการแจ้งเตือน (Alert Sent)",
-        "Track IDs"
-      ];
+      const headers = language === "th"
+        ? [
+            "รหัสเหตุการณ์ (Incident ID)",
+            "วัน-เวลา (Timestamp)",
+            "ชื่อกล้อง (Camera)",
+            "ตำแหน่งติดตั้ง (Location)",
+            "ความเชื่อมั่น AI (Confidence %)",
+            "โมเดล AI (Model Used)",
+            "สถานะตรวจสอบ (Review Status)",
+            "ผู้ตรวจสอบ (Reviewed By)",
+            "บันทึกเพิ่มเติม (Note)",
+            "ส่งการแจ้งเตือน (Alert Sent)",
+            "Track IDs"
+          ]
+        : [
+            "Incident ID",
+            "Timestamp",
+            "Camera",
+            "Location",
+            "AI Confidence (%)",
+            "Model Used",
+            "Review Status",
+            "Reviewed By",
+            "Audit Note",
+            "Alert Sent",
+            "Track IDs"
+          ];
 
       const csvRows = [headers.join(",")];
 
       for (const item of items) {
         const row = [
           `"${item.id}"`,
-          `"${new Date(item.timestamp).toLocaleString("th-TH")}"`,
+          `"${new Date(item.timestamp).toLocaleString(language === "th" ? "th-TH" : "en-US")}"`,
           `"${(item.camera_name || "").replace(/"/g, '""')}"`,
           `"${(item.location || "").replace(/"/g, '""')}"`,
           `"${(item.confidence * 100).toFixed(1)}%"`,
           `"${(item.model_used || "").replace(/"/g, '""')}"`,
-          `"${item.reviewed ? "ตรวจสอบแล้ว" : "ยังไม่ตรวจสอบ"}"`,
+          `"${item.reviewed ? (language === "th" ? "ตรวจสอบแล้ว" : "Reviewed") : (language === "th" ? "ยังไม่ตรวจสอบ" : "Unreviewed")}"`,
           `"${(item.reviewed_by || "-").replace(/"/g, '""')}"`,
           `"${(item.review_note || "-").replace(/"/g, '""')}"`,
-          `"${item.alert_sent ? "ส่งแล้ว" : "ยังไม่ส่ง"}"`,
+          `"${item.alert_sent ? (language === "th" ? "ส่งแล้ว" : "Sent") : (language === "th" ? "ยังไม่ส่ง" : "Not Sent")}"`,
           `"${(item.track_ids || []).join(";")}"`
         ];
         csvRows.push(row.join(","));
@@ -250,7 +264,7 @@ export default function IncidentsPage() {
       URL.revokeObjectURL(url);
     } catch (err) {
       console.error("Export CSV failed:", err);
-      alert("เกิดข้อผิดพลาดในการส่งออกไฟล์ CSV");
+      alert(language === "th" ? "เกิดข้อผิดพลาดในการส่งออกไฟล์ CSV" : "Failed to export CSV file");
     } finally {
       setExporting(false);
     }
@@ -324,7 +338,7 @@ export default function IncidentsPage() {
             onClick={handleClearTestIncidents}
             disabled={clearingTest || loading}
             className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs text-red-600 dark:text-red-400 hover:text-red-700 dark:hover:text-red-300 bg-red-50 dark:bg-red-950/40 hover:bg-red-100 dark:hover:bg-red-900/50 border border-red-200 dark:border-red-800/40 rounded-xl transition-all font-medium disabled:opacity-50 cursor-pointer"
-            title="ล้างข้อมูลการทดสอบทั้งหมดออกจากฐานข้อมูล"
+            title={language === "th" ? "ล้างข้อมูลการทดสอบทั้งหมดออกจากฐานข้อมูล" : "Clear all test incident logs from the database"}
           >
             {clearingTest ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Trash2 className="w-3.5 h-3.5" />}
             <span>{language === "th" ? "ล้างประวัติการทดสอบ (Clear Test)" : "Clear Test History"}</span>
@@ -337,7 +351,7 @@ export default function IncidentsPage() {
         <div className="flex items-center justify-between border-b border-slate-100 dark:border-zinc-800/80 pb-3">
           <div className="flex items-center gap-2 text-xs font-mono font-bold text-slate-700 dark:text-zinc-300 uppercase">
             <Filter className="w-4 h-4 text-red-600 dark:text-red-400" />
-            <span>กรองรายการ (Filter Parameters)</span>
+            <span>{language === "th" ? "กรองรายการ (Filter Parameters)" : "Filter Parameters"}</span>
           </div>
           {isFilterActive && (
             <button
@@ -345,7 +359,7 @@ export default function IncidentsPage() {
               className="inline-flex items-center gap-1.5 text-xs text-red-600 dark:text-red-400 hover:text-red-700 dark:hover:text-red-300 bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-600/30 px-2.5 py-1 rounded-lg transition-colors font-medium cursor-pointer"
             >
               <RotateCcw className="w-3 h-3" />
-              <span>ล้างตัวกรอง (Reset)</span>
+              <span>{language === "th" ? "ล้างตัวกรอง (Reset)" : "Reset Filters"}</span>
             </button>
           )}
         </div>
@@ -355,14 +369,14 @@ export default function IncidentsPage() {
           <div className="space-y-1.5">
             <label className="text-[11px] font-medium text-slate-600 dark:text-zinc-400 flex items-center gap-1.5">
               <Video className="w-3.5 h-3.5 text-slate-400 dark:text-zinc-500 shrink-0" />
-              <span>กล้อง CCTV (Camera)</span>
+              <span>{language === "th" ? "กล้อง CCTV (Camera)" : "CCTV Camera"}</span>
             </label>
             <select
               value={filters.camera_id}
               onChange={e => { setFilters(f => ({ ...f, camera_id: e.target.value })); setPage(1); }}
               className="w-full bg-slate-50 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 text-slate-900 dark:text-white rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-red-500/50 hover:border-slate-300 dark:hover:border-zinc-700 transition-colors"
             >
-              <option value="">ทั้งหมด (All Cameras)</option>
+              <option value="">{language === "th" ? "ทั้งหมด (All Cameras)" : "All Cameras"}</option>
               {cameras.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
             </select>
           </div>
@@ -371,16 +385,16 @@ export default function IncidentsPage() {
           <div className="space-y-1.5">
             <label className="text-[11px] font-medium text-slate-600 dark:text-zinc-400 flex items-center gap-1.5">
               <CheckCircle2 className="w-3.5 h-3.5 text-slate-400 dark:text-zinc-500 shrink-0" />
-              <span>สถานะการตรวจสอบ (Status)</span>
+              <span>{language === "th" ? "สถานะการตรวจสอบ (Status)" : "Review Status"}</span>
             </label>
             <select
               value={filters.reviewed}
               onChange={e => { setFilters(f => ({ ...f, reviewed: e.target.value })); setPage(1); }}
               className="w-full bg-slate-50 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 text-slate-900 dark:text-white rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-red-500/50 hover:border-slate-300 dark:hover:border-zinc-700 transition-colors"
             >
-              <option value="">ทั้งหมด (All Status)</option>
-              <option value="false">รอการตรวจสอบ (Unreviewed)</option>
-              <option value="true">ตรวจสอบแล้ว (Reviewed)</option>
+              <option value="">{language === "th" ? "ทั้งหมด (All Status)" : "All Statuses"}</option>
+              <option value="false">{language === "th" ? "รอการตรวจสอบ (Unreviewed)" : "Pending Review"}</option>
+              <option value="true">{language === "th" ? "ตรวจสอบแล้ว (Reviewed)" : "Reviewed"}</option>
             </select>
           </div>
 
@@ -388,7 +402,7 @@ export default function IncidentsPage() {
           <div className="space-y-1.5">
             <label className="text-[11px] font-medium text-slate-600 dark:text-zinc-400 flex items-center gap-1.5">
               <Calendar className="w-3.5 h-3.5 text-slate-400 dark:text-zinc-500 shrink-0" />
-              <span>ตั้งแต่วันที่ (From Date)</span>
+              <span>{language === "th" ? "ตั้งแต่วันที่ (From Date)" : "From Date"}</span>
             </label>
             <input
               type="date"
@@ -402,7 +416,7 @@ export default function IncidentsPage() {
           <div className="space-y-1.5">
             <label className="text-[11px] font-medium text-slate-600 dark:text-zinc-400 flex items-center gap-1.5">
               <Calendar className="w-3.5 h-3.5 text-slate-400 dark:text-zinc-500 shrink-0" />
-              <span>ถึงวันที่ (To Date)</span>
+              <span>{language === "th" ? "ถึงวันที่ (To Date)" : "To Date"}</span>
             </label>
             <input
               type="date"
@@ -416,13 +430,13 @@ export default function IncidentsPage() {
         {/* Filter Summary Footer */}
         <div className="flex items-center justify-between pt-2 border-t border-slate-100 dark:border-zinc-800/80 text-[11px] font-mono text-slate-500 dark:text-zinc-400">
           <div className="flex items-center gap-2">
-            <span>พบข้อมูลที่ตรงตามเงื่อนไข:</span>
+            <span>{language === "th" ? "พบข้อมูลที่ตรงตามเงื่อนไข:" : "Matching Records:"}</span>
             <span className="font-bold text-slate-900 dark:text-white font-mono bg-slate-100 dark:bg-zinc-900 px-2 py-0.5 rounded border border-slate-200 dark:border-zinc-800">
-              {total} รายการ
+              {language === "th" ? `${total} รายการ` : `${total} records`}
             </span>
           </div>
           {isFilterActive && (
-            <span className="text-amber-600 dark:text-amber-400 font-medium">กำลังใช้งานเงื่อนไขตัวกรอง</span>
+            <span className="text-amber-600 dark:text-amber-400 font-medium">{language === "th" ? "กำลังใช้งานเงื่อนไขตัวกรอง" : "Filters Active"}</span>
           )}
         </div>
       </div>
@@ -431,24 +445,24 @@ export default function IncidentsPage() {
       <div className="bg-white dark:bg-zinc-950 border border-slate-200/90 dark:border-zinc-800 rounded-2xl overflow-hidden shadow-sm shadow-slate-200/50 dark:shadow-none">
         {loading ? (
           <div className="p-12 text-center text-xs text-slate-600 dark:text-zinc-400 font-mono animate-pulse">
-            กำลังโหลดรายการเหตุการณ์...
+            {language === "th" ? "กำลังโหลดรายการเหตุการณ์..." : "Loading incident records..."}
           </div>
         ) : incidents.length === 0 ? (
           <div className="p-12 text-center text-xs text-slate-600 dark:text-zinc-400 font-mono">
-            ไม่พบข้อมูลการตรวจจับตามเงื่อนไขที่เลือก
+            {language === "th" ? "ไม่พบข้อมูลการตรวจจับตามเงื่อนไขที่เลือก" : "No incident detections match the selected filters"}
           </div>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-xs text-left">
               <thead className="bg-slate-100/90 dark:bg-zinc-900 border-b border-slate-200 dark:border-zinc-800 text-slate-700 dark:text-zinc-300 font-mono uppercase text-[10px] font-semibold">
                 <tr>
-                  <th className="px-4 py-3">ภาพย่อ</th>
-                  <th className="px-4 py-3">วันและเวลา</th>
-                  <th className="px-4 py-3">กล้อง / แหล่งที่มา</th>
-                  <th className="px-4 py-3 text-center">ค่าความมั่นใจ</th>
-                  <th className="px-4 py-3 text-center">สถานะ</th>
+                  <th className="px-4 py-3">{language === "th" ? "ภาพย่อ" : "Snapshot"}</th>
+                  <th className="px-4 py-3">{language === "th" ? "วันและเวลา" : "Timestamp"}</th>
+                  <th className="px-4 py-3">{language === "th" ? "กล้อง / แหล่งที่มา" : "Camera / Source"}</th>
+                  <th className="px-4 py-3 text-center">{language === "th" ? "ค่าความมั่นใจ" : "Confidence"}</th>
+                  <th className="px-4 py-3 text-center">{language === "th" ? "สถานะ" : "Status"}</th>
                   <th className="px-4 py-3 text-center">Email Alert</th>
-                  <th className="px-4 py-3 text-right">การจัดการ</th>
+                  <th className="px-4 py-3 text-right">{language === "th" ? "การจัดการ" : "Actions"}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-200 dark:divide-zinc-800/80">
@@ -459,7 +473,7 @@ export default function IncidentsPage() {
                         <Video className="w-4 h-4 shrink-0 text-slate-500 dark:text-zinc-400" />
                         {inc.thumbnail_path && (
                           <img
-                            src={`${getApiBaseUrl()}/${inc.thumbnail_path}`}
+                            src={inc.thumbnail_path.startsWith("http") || inc.thumbnail_path.startsWith("/images/") ? inc.thumbnail_path : `${getApiBaseUrl()}/${inc.thumbnail_path}`}
                             alt="Incident thumbnail"
                             className="absolute inset-0 w-full h-full object-cover"
                             onError={(e) => {
@@ -470,7 +484,7 @@ export default function IncidentsPage() {
                       </div>
                     </td>
                     <td className="px-4 py-3 text-slate-800 dark:text-zinc-300 font-mono whitespace-nowrap">
-                      {new Date(inc.timestamp).toLocaleString("th-TH")}
+                      {new Date(inc.timestamp).toLocaleString(language === "th" ? "th-TH" : "en-US")}
                     </td>
                     <td className="px-4 py-3">
                       <div className="flex items-center gap-1.5 flex-wrap">
@@ -501,13 +515,13 @@ export default function IncidentsPage() {
                           : "bg-amber-50 dark:bg-amber-950/50 text-amber-700 dark:text-amber-400 border border-amber-200 dark:border-amber-600/40"
                       }`}>
                         {inc.reviewed ? <CheckCircle2 className="w-3 h-3" /> : <Clock className="w-3 h-3" />}
-                        <span>{inc.reviewed ? "ตรวจสอบแล้ว" : "รอตรวจสอบ"}</span>
+                        <span>{inc.reviewed ? (language === "th" ? "ตรวจสอบแล้ว" : "Reviewed") : (language === "th" ? "รอตรวจสอบ" : "Pending")}</span>
                       </span>
                     </td>
                     <td className="px-4 py-3 text-center text-slate-500 dark:text-zinc-400">
                       {inc.alert_sent ? (
                         <span className="inline-flex items-center gap-1 text-[10px] text-emerald-700 dark:text-emerald-400 font-mono font-bold">
-                          <MailCheck className="w-3 h-3" /> ส่งแล้ว
+                          <MailCheck className="w-3 h-3" /> {language === "th" ? "ส่งแล้ว" : "Sent"}
                         </span>
                       ) : (
                         <span className="text-[10px] text-slate-500 dark:text-zinc-400 font-mono">—</span>
@@ -520,7 +534,7 @@ export default function IncidentsPage() {
                           className="inline-flex items-center gap-1 text-red-600 dark:text-red-400 hover:text-red-700 dark:hover:text-red-300 font-medium text-xs transition-colors"
                         >
                           <Eye className="w-3.5 h-3.5" />
-                          <span>รายละเอียด</span>
+                          <span>{language === "th" ? "รายละเอียด" : "Details"}</span>
                         </Link>
                         <button
                           onClick={() => handleDeleteIncident(inc.id)}
@@ -553,17 +567,17 @@ export default function IncidentsPage() {
             className="flex items-center gap-1 px-3 py-1.5 bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 text-slate-700 dark:text-zinc-300 rounded-xl text-xs disabled:opacity-30 hover:bg-slate-100 dark:hover:bg-zinc-800 hover:text-slate-900 dark:hover:text-white transition-all font-mono shadow-sm"
           >
             <ChevronLeft className="w-4 h-4" />
-            <span>ก่อนหน้า</span>
+            <span>{language === "th" ? "ก่อนหน้า" : "Previous"}</span>
           </button>
           <span className="text-slate-700 dark:text-zinc-300 text-xs font-mono font-medium">
-            หน้า {page} / {totalPages}
+            {language === "th" ? `หน้า ${page} / ${totalPages}` : `Page ${page} / ${totalPages}`}
           </span>
           <button
             onClick={() => setPage(p => Math.min(totalPages, p + 1))}
             disabled={page === totalPages}
             className="flex items-center gap-1 px-3 py-1.5 bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 text-slate-700 dark:text-zinc-300 rounded-xl text-xs disabled:opacity-30 hover:bg-slate-100 dark:hover:bg-zinc-800 hover:text-slate-900 dark:hover:text-white transition-all font-mono shadow-sm"
           >
-            <span>ถัดไป</span>
+            <span>{language === "th" ? "ถัดไป" : "Next"}</span>
             <ChevronRight className="w-4 h-4" />
           </button>
         </div>

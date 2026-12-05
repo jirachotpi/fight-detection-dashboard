@@ -56,31 +56,27 @@ A production-grade **real-time CCTV violence detection and forensic management p
 
 ---
 
-## Web Interface Showcase
+## Web Interface Showcase (English UI)
 
 ### 1. Live Multi-Camera Surveillance Dashboard (`/dashboard`)
 <div align="center">
-  <img src="docs/assets/web_dashboard_live.png" alt="Live CCTV Grid Dashboard" width="92%" />
+  <img src="docs/assets/en/web_dashboard_live.png" alt="Live CCTV Grid Dashboard (English UI)" width="92%" />
 </div>
 
-### 2. Interactive Video Test Laboratory (`/test`)
+### 2. Forensic Incident Audit & Evidence Verification (`/incidents/[id]`)
 <div align="center">
-  <img src="docs/assets/web_video_test.png" alt="Interactive Video Test Laboratory" width="92%" />
+  <img src="docs/assets/en/web_incident_detail.png" alt="Incident Forensics Detail Page (English UI)" width="92%" />
 </div>
 
-### 3. Forensic Incident Audit & Evidence Verification (`/incidents/[id]`)
+### 3. Natural-Language Semantic Video Search (`/search`)
 <div align="center">
-  <img src="docs/assets/web_incident_detail.png" alt="Incident Forensics Detail Page" width="92%" />
+  <img src="docs/assets/en/web_semantic_search.png" alt="Multilingual CLIP Semantic Video Search (English UI)" width="92%" />
 </div>
 
-### 4. Natural-Language Semantic Video Search (`/search`)
+### 4. Camera Fleet Management & AI Model Hot-Swap Registry (`/cameras` & `/settings`)
 <div align="center">
-  <img src="docs/assets/web_semantic_search.png" alt="Multilingual CLIP Semantic Video Search" width="92%" />
-</div>
-
-### 5. Camera Fleet Management (`/cameras`)
-<div align="center">
-  <img src="docs/assets/web_camera_management.png" alt="Camera Management System" width="92%" />
+  <img src="docs/assets/en/web_camera_management.png" alt="Camera Management System (English UI)" width="48%" />
+  <img src="docs/assets/en/web_model_settings.png" alt="System Settings & AI Model Registry (English UI)" width="48%" />
 </div>
 
 ---

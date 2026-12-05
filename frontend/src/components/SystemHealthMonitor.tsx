@@ -141,7 +141,7 @@ export default function SystemHealthMonitor({
                 ? "bg-slate-100 dark:bg-zinc-900 border-slate-300 dark:border-zinc-800 text-slate-800 dark:text-zinc-200"
                 : "bg-transparent border-slate-200 dark:border-zinc-800 text-slate-500 dark:text-zinc-400"
             }`}
-            title={autoRefresh ? "เปิดการอัปเดตอัตโนมัติ" : "ปิดการอัปเดตอัตโนมัติ"}
+            title={autoRefresh ? (language === "th" ? "เปิดการอัปเดตอัตโนมัติ" : "Auto-refresh enabled") : (language === "th" ? "ปิดการอัปเดตอัตโนมัติ" : "Auto-refresh paused")}
           >
             <span className={`w-1.5 h-1.5 rounded-full ${autoRefresh ? "bg-emerald-500" : "bg-slate-400"}`} />
             <span>{autoRefresh ? "AUTO 10s" : "MANUAL"}</span>

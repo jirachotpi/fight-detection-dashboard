@@ -302,7 +302,7 @@ const demoSemanticSegments: SemanticSegment[] = [
     description: "Two individuals (Track ID:3 and ID:11) fighting in close proximity beside a dark sedan in the parking lot at night.",
     tags: ["fighting", "parking lot", "car", "night", "2 people", "ทะเลาะวิวาท", "ต่อยกัน", "ลานจอดรถ", "รถยนต์", "กลางคืน"],
     people_count: 2,
-    match_score: 0.93,
+    match_score: 93,
     created_at: minsAgo(35),
   },
   {
@@ -319,7 +319,7 @@ const demoSemanticSegments: SemanticSegment[] = [
     description: "Close-quarters physical altercation between two individuals (Track ID:602 and ID:608) next to the white perimeter fence on Camera 1.",
     tags: ["fighting", "fence", "driveway", "2 people", "ทะเลาะกัน", "ผลักกัน", "รั้ว", "2 คน"],
     people_count: 2,
-    match_score: 0.88,
+    match_score: 88,
     created_at: minsAgo(80),
   },
   {
@@ -336,7 +336,7 @@ const demoSemanticSegments: SemanticSegment[] = [
     description: "Two subjects in dark clothing (Track ID:44 and ID:51) engaging in a physical confrontation with one bystander (ID:56) nearby.",
     tags: ["dark shirt", "black shirt", "fighting", "3 people", "เสื้อดำ", "เสื้อสีเข้ม", "ต่อยกัน", "3 คน"],
     people_count: 3,
-    match_score: 0.85,
+    match_score: 85,
     created_at: minsAgo(80),
   },
 ];

@@ -185,7 +185,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
       }
 
       const formattedTime = new Date(event.timestamp).toLocaleTimeString("th-TH", { hour12: false });
-      const camName = event.camera_name || "ตรวจพบเหตุการณ์";
+      const camName = event.camera_name || (language === "th" ? "ตรวจพบเหตุการณ์" : "Incident Detected");
 
       setAlerts(prev => {
         // Smart Deduplication: หากมีแถบแจ้งเตือนของกล้อง/วิดีโอนี้อยู่แล้ว ให้อัปเดตข้อมูลในการ์ดเดิมแทนการสร้างการ์ดซ้ำซ้อน

@@ -30,15 +30,30 @@ import { useWebSocket } from "@/lib/useWebSocket";
 import { useCallback } from "react";
 import { useLanguage } from "@/components/LanguageProvider";
 
-const SOURCE_TYPES = [
-  { value: "rtsp",   label: "RTSP (IP Camera)",                         placeholder: "rtsp://192.168.1.100:554/stream" },
-  { value: "http",   label: "HTTP Stream (MJPEG)",                      placeholder: "http://192.168.1.100:8080/video" },
-  { value: "webcam", label: "กล้องในตัวเครื่อง / เว็บแคม (Built-in / Local)", placeholder: "0 (หมายเลข 0 = กล้องหลักในเครื่อง, 1 = กล้องสำรอง)" },
-  { value: "file",   label: "Video File (Stream)",                       placeholder: "C:\\videos\\test.mp4 หรือ /data/test.mp4" },
-];
-
 export default function CamerasPage() {
-  const { language, t } = useLanguage();
+  const { language } = useLanguage();
+  const sourceTypes = [
+    {
+      value: "rtsp",
+      label: "RTSP (IP Camera)",
+      placeholder: "rtsp://192.168.1.100:554/stream",
+    },
+    {
+      value: "http",
+      label: "HTTP Stream (MJPEG)",
+      placeholder: "http://192.168.1.100:8080/video",
+    },
+    {
+      value: "webcam",
+      label: language === "th" ? "กล้องในตัวเครื่อง / เว็บแคม (Built-in / Local)" : "Built-in / Local Webcam",
+      placeholder: language === "th" ? "0 (หมายเลข 0 = กล้องหลักในเครื่อง, 1 = กล้องสำรอง)" : "0 (Index 0 = Primary Camera, 1 = Secondary Camera)",
+    },
+    {
+      value: "file",
+      label: "Video File (Stream)",
+      placeholder: language === "th" ? "C:\\videos\\test.mp4 หรือ /data/test.mp4" : "C:\\videos\\test.mp4 or /data/test.mp4",
+    },
+  ];
   const [cameras, setCameras] = useState<Camera[]>([]);
   const [loading, setLoading] = useState(true);
   const [showAdd, setShowAdd] = useState(false);
@@ -92,16 +107,16 @@ export default function CamerasPage() {
     setAddingWebcam(true);
     try {
       const created = await api.cameras.create({
-        name: "กล้องในตัวเครื่อง (Built-in Camera 0)",
+        name: language === "th" ? "กล้องในตัวเครื่อง (Built-in Camera 0)" : "Built-in Camera 0",
         source_type: "webcam",
         source_url: "0",
-        location: "จุดตรวจหลักในตัวเครื่อง (Built-in / Local)",
+        location: language === "th" ? "จุดตรวจหลักในตัวเครื่อง (Built-in / Local)" : "Local Workstation (Built-in / Local)",
         threshold: 0.5
       });
       await loadCameras();
       handleStartLiveModal(created);
     } catch (err: unknown) {
-      alert(err instanceof Error ? err.message : "ไม่สามารถเชื่อมต่อกล้องเว็บแคมได้");
+      alert(err instanceof Error ? err.message : (language === "th" ? "ไม่สามารถเชื่อมต่อกล้องเว็บแคมได้" : "Failed to connect to local webcam"));
     } finally {
       setAddingWebcam(false);
     }
@@ -149,7 +164,7 @@ export default function CamerasPage() {
       setForm({ name: "", source_type: "rtsp", source_url: "", location: "", threshold: 0.5 });
       await loadCameras();
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : "เกิดข้อผิดพลาดในการบันทึกข้อมูล");
+      setError(err instanceof Error ? err.message : (language === "th" ? "เกิดข้อผิดพลาดในการบันทึกข้อมูล" : "Failed to save camera configuration"));
     } finally {
       setSaving(false);
     }
@@ -168,16 +183,16 @@ export default function CamerasPage() {
   }
 
   async function handleDelete(id: string, name: string) {
-    if (!confirm(`ต้องการลบการลงทะเบียนกล้อง "${name}" ใช่หรือไม่?`)) return;
+    if (!confirm(language === "th" ? `ต้องการลบการลงทะเบียนกล้อง "${name}" ใช่หรือไม่?` : `Are you sure you want to unregister camera "${name}"?`)) return;
     try {
       await api.cameras.delete(id);
       await loadCameras();
     } catch (err: unknown) {
-      alert(err instanceof Error ? err.message : "ลบไม่สำเร็จ");
+      alert(err instanceof Error ? err.message : (language === "th" ? "ลบไม่สำเร็จ" : "Failed to delete camera"));
     }
   }
 
-  const selectedType = SOURCE_TYPES.find(t => t.value === form.source_type);
+  const selectedType = sourceTypes.find(item => item.value === form.source_type);
 
   return (
     <div className="space-y-6">
@@ -216,13 +231,13 @@ export default function CamerasPage() {
 
       {/* Protocol Options Summary */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-        {SOURCE_TYPES.map(t => (
-          <div key={t.value} className="bg-white dark:bg-zinc-950 border border-slate-200/90 dark:border-zinc-800 rounded-2xl p-3.5 space-y-1 shadow-sm shadow-slate-200/50 dark:shadow-none">
+        {sourceTypes.map(item => (
+          <div key={item.value} className="bg-white dark:bg-zinc-950 border border-slate-200/90 dark:border-zinc-800 rounded-2xl p-3.5 space-y-1 shadow-sm shadow-slate-200/50 dark:shadow-none">
             <div className="flex items-center justify-between text-[11px] font-mono font-bold text-slate-700 dark:text-zinc-300">
-              <span>{t.label}</span>
+              <span>{item.label}</span>
               <Radio className="w-3.5 h-3.5 text-slate-400 dark:text-zinc-500" />
             </div>
-            <div className="text-[10px] font-mono text-slate-500 dark:text-zinc-400 truncate">{t.placeholder}</div>
+            <div className="text-[10px] font-mono text-slate-500 dark:text-zinc-400 truncate">{item.placeholder}</div>
           </div>
         ))}
       </div>
@@ -234,7 +249,7 @@ export default function CamerasPage() {
             <div className="flex items-center justify-between border-b border-slate-200 dark:border-zinc-800 pb-3">
               <h2 className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
                 <Video className="w-4 h-4 text-red-500" />
-                <span>{isEditing ? "แก้ไขข้อมูลกล้อง" : "ลงทะเบียนกล้อง CCTV ใหม่"}</span>
+                <span>{isEditing ? (language === "th" ? "แก้ไขข้อมูลกล้อง" : "Edit Camera Node") : (language === "th" ? "ลงทะเบียนกล้อง CCTV ใหม่" : "Register New CCTV Camera")}</span>
               </h2>
               <button onClick={() => { setShowAdd(false); setError(""); setEditingCamera(null); setForm({ name: "", source_type: "rtsp", source_url: "", location: "", threshold: 0.5 }); }} className="text-slate-400 hover:text-slate-600 dark:hover:text-zinc-300">
                 <X className="w-4 h-4" />
@@ -243,18 +258,22 @@ export default function CamerasPage() {
 
             <form onSubmit={handleAdd} className="space-y-4">
               <div>
-                <label className="block text-xs font-medium text-slate-700 dark:text-zinc-300 mb-1">ชื่อกล้อง (Camera Label) *</label>
+                <label className="block text-xs font-medium text-slate-700 dark:text-zinc-300 mb-1">
+                  {language === "th" ? "ชื่อกล้อง (Camera Label) *" : "Camera Label *"}
+                </label>
                 <input
                   required
                   value={form.name}
                   onChange={e => setForm(f => ({ ...f, name: e.target.value }))}
-                  placeholder="เช่น ทางเข้าอาคาร A (Gate 1)"
+                  placeholder={language === "th" ? "เช่น ทางเข้าอาคาร A (Gate 1)" : "e.g. Building A Entrance (Gate 1)"}
                   className="w-full bg-slate-50 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-zinc-500 rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-red-500/50"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-slate-700 dark:text-zinc-300 mb-1">โปรโตคอลการเชื่อมต่อ (Protocol) *</label>
+                <label className="block text-xs font-medium text-slate-700 dark:text-zinc-300 mb-1">
+                  {language === "th" ? "โปรโตคอลการเชื่อมต่อ (Protocol) *" : "Stream Protocol *"}
+                </label>
                 <select
                   value={form.source_type}
                   onChange={e => {
@@ -263,19 +282,19 @@ export default function CamerasPage() {
                       ...f,
                       source_type: st,
                       source_url: st === "webcam" ? "0" : (f.source_url === "0" ? "" : f.source_url),
-                      name: (!f.name && st === "webcam") ? "กล้องเว็บแคม (Local Webcam 0)" : f.name
+                      name: (!f.name && st === "webcam") ? (language === "th" ? "กล้องเว็บแคม (Local Webcam 0)" : "Local Webcam 0") : f.name
                     }));
                   }}
                   className="w-full bg-slate-50 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 text-slate-900 dark:text-white rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-red-500/50"
                 >
-                  {SOURCE_TYPES.map(t => <option key={t.value} value={t.value}>{t.label}</option>)}
+                  {sourceTypes.map(item => <option key={item.value} value={item.value}>{item.label}</option>)}
                 </select>
               </div>
 
               <div>
                 <label className="block text-xs font-medium text-slate-700 dark:text-zinc-300 mb-1">
-                  {form.source_type === "webcam" ? "หมายเลข Index *" :
-                   form.source_type === "file" ? "Path ไฟล์วิดีโอ *" : "Stream URL *"}
+                  {form.source_type === "webcam" ? (language === "th" ? "หมายเลข Index *" : "Device Index *") :
+                   form.source_type === "file" ? (language === "th" ? "Path ไฟล์วิดีโอ *" : "Video File Path *") : "Stream URL *"}
                 </label>
                 <input
                   required
@@ -287,18 +306,20 @@ export default function CamerasPage() {
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-slate-700 dark:text-zinc-300 mb-1">สถานที่ติดตั้ง (Location)</label>
+                <label className="block text-xs font-medium text-slate-700 dark:text-zinc-300 mb-1">
+                  {language === "th" ? "สถานที่ติดตั้ง (Location)" : "Deployment Location"}
+                </label>
                 <input
                   value={form.location}
                   onChange={e => setForm(f => ({ ...f, location: e.target.value }))}
-                  placeholder="เช่น ชั้น 1 โซน A"
+                  placeholder={language === "th" ? "เช่น ชั้น 1 โซน A" : "e.g. Floor 1, Zone A"}
                   className="w-full bg-slate-50 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-zinc-500 rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-red-500/50"
                 />
               </div>
 
               <div>
                 <div className="flex justify-between text-xs font-medium text-slate-700 dark:text-zinc-300 mb-1">
-                  <span>เกณฑ์การตรวจจับ (Threshold)</span>
+                  <span>{language === "th" ? "เกณฑ์การตรวจจับ (Threshold)" : "Detection Threshold"}</span>
                   <span className="font-mono text-red-600 dark:text-red-400 font-bold">{(form.threshold * 100).toFixed(0)}%</span>
                 </div>
                 <input
@@ -317,14 +338,14 @@ export default function CamerasPage() {
                   onClick={() => { setShowAdd(false); setError(""); setEditingCamera(null); setForm({ name: "", source_type: "rtsp", source_url: "", location: "", threshold: 0.5 }); }}
                   className="flex-1 py-2 bg-slate-100 dark:bg-zinc-900 hover:bg-slate-200 dark:hover:bg-zinc-800 text-slate-700 dark:text-zinc-300 rounded-xl text-xs font-medium transition-all border border-slate-200 dark:border-zinc-800"
                 >
-                  ยกเลิก
+                  {language === "th" ? "ยกเลิก" : "Cancel"}
                 </button>
                 <button
                   type="submit"
                   disabled={saving}
                   className="flex-1 py-2 bg-red-600 hover:bg-red-500 text-white rounded-xl text-xs font-semibold transition-all disabled:opacity-50"
                 >
-                  {saving ? "กำลังบันทึก..." : isEditing ? "บันทึกการแก้ไข" : "บันทึกข้อมูลกล้อง"}
+                  {saving ? (language === "th" ? "กำลังบันทึก..." : "Saving...") : isEditing ? (language === "th" ? "บันทึกการแก้ไข" : "Save Changes") : (language === "th" ? "บันทึกข้อมูลกล้อง" : "Register Camera")}
                 </button>
               </div>
             </form>
@@ -335,12 +356,14 @@ export default function CamerasPage() {
       {/* Camera List */}
       {loading ? (
         <div className="text-center text-xs text-slate-500 dark:text-zinc-400 font-mono py-12 animate-pulse">
-          กำลังโหลดข้อมูลกล้องในระบบ...
+          {language === "th" ? "กำลังโหลดข้อมูลกล้องในระบบ..." : "Loading registered camera nodes..."}
         </div>
       ) : cameras.length === 0 ? (
         <div className="bg-white dark:bg-zinc-950 border border-slate-200 dark:border-zinc-800 border-dashed rounded-2xl p-12 text-center space-y-3 shadow-sm">
           <Server className="w-10 h-10 text-slate-500 dark:text-zinc-400 mx-auto" />
-          <p className="text-sm text-slate-600 dark:text-zinc-400">ยังไม่มีการลงทะเบียนกล้อง CCTV ในระบบ</p>
+          <p className="text-sm text-slate-600 dark:text-zinc-400">
+            {language === "th" ? "ยังไม่มีการลงทะเบียนกล้อง CCTV ในระบบ" : "No CCTV camera nodes registered in the system"}
+          </p>
           <div className="flex items-center justify-center gap-3 pt-2">
             <button
               onClick={handleQuickAddWebcam}
@@ -348,10 +371,10 @@ export default function CamerasPage() {
               className="text-xs px-4 py-2 bg-slate-100 dark:bg-zinc-900 text-emerald-700 dark:text-emerald-400 hover:bg-slate-200 dark:hover:bg-zinc-800 rounded-xl border border-slate-300 dark:border-zinc-700 transition-all font-medium flex items-center gap-1.5"
             >
               <CameraIcon className="w-3.5 h-3.5" />
-              <span>เชื่อมต่อ Webcam เครื่องนี้ทันที</span>
+              <span>{language === "th" ? "เชื่อมต่อ Webcam เครื่องนี้ทันที" : "Connect Local Webcam Now"}</span>
             </button>
             <button onClick={() => setShowAdd(true)} className="text-xs text-red-600 dark:text-red-400 hover:text-red-500 font-medium">
-              + ลงทะเบียนกล้องใหม่
+              {language === "th" ? "+ ลงทะเบียนกล้องใหม่" : "+ Register New Camera"}
             </button>
           </div>
         </div>
@@ -390,14 +413,14 @@ export default function CamerasPage() {
                     <button
                       onClick={() => handleEditClick(camera)}
                       className="p-1.5 rounded-lg text-slate-400 dark:text-zinc-500 hover:text-blue-500 dark:hover:text-blue-400 hover:bg-slate-100 dark:hover:bg-zinc-900 transition-all"
-                      title="แก้ไขข้อมูลกล้อง"
+                      title={language === "th" ? "แก้ไขข้อมูลกล้อง" : "Edit camera configuration"}
                     >
                       <Pencil className="w-4 h-4" />
                     </button>
                     <button
                       onClick={() => handleDelete(camera.id, camera.name)}
                       className="p-1.5 rounded-lg text-slate-400 dark:text-zinc-500 hover:text-red-500 dark:hover:text-red-400 hover:bg-slate-100 dark:hover:bg-zinc-900 transition-all"
-                      title="ลบการลงทะเบียนกล้อง"
+                      title={language === "th" ? "ลบการลงทะเบียนกล้อง" : "Unregister camera"}
                     >
                       <Trash2 className="w-4 h-4" />
                     </button>
@@ -422,12 +445,12 @@ export default function CamerasPage() {
                   className="flex-1 flex items-center justify-center gap-2 py-2 px-3 rounded-xl bg-gradient-to-r from-red-600 to-red-700 hover:from-red-500 hover:to-red-600 text-white font-medium text-xs shadow-sm shadow-red-500/20 transition-all group"
                 >
                   <Play className="w-3.5 h-3.5 fill-current transition-transform group-hover:scale-110" />
-                  <span>ดูภาพสด & ตรวจจับ AI</span>
+                  <span>{language === "th" ? "ดูภาพสด & ตรวจจับ AI" : "Live Feed & AI Detection"}</span>
                 </button>
                 <Link
                   href={`/test?camera_id=${camera.id}&autostart=1`}
                   className="flex items-center justify-center p-2 rounded-xl bg-slate-100 dark:bg-zinc-900 hover:bg-slate-200 dark:hover:bg-zinc-800 text-slate-700 dark:text-zinc-300 border border-slate-200 dark:border-zinc-800 transition-colors"
-                  title="เปิดในห้องทดสอบระบบตรวจจับเชิงลึก (Advanced Test Studio)"
+                  title={language === "th" ? "เปิดในห้องทดสอบระบบตรวจจับเชิงลึก (Advanced Test Studio)" : "Open in Advanced Detection Test Studio"}
                 >
                   <ExternalLink className="w-4 h-4" />
                 </Link>
@@ -441,34 +464,40 @@ export default function CamerasPage() {
       <div className="bg-white dark:bg-zinc-950 border border-slate-200/90 dark:border-zinc-800 rounded-2xl p-5 space-y-3 shadow-sm shadow-slate-200/50 dark:shadow-none">
         <div className="flex items-center gap-2 text-xs font-bold text-slate-900 dark:text-white uppercase font-mono">
           <Sparkles className="w-4 h-4 text-emerald-500" />
-          <span>ศูนย์ควบคุมกล้อง & การเฝ้าระวังแบบไร้โค้ด (Zero-Code Web Operation)</span>
+          <span>{language === "th" ? "ศูนย์ควบคุมกล้อง & การเฝ้าระวังแบบไร้โค้ด (Zero-Code Web Operation)" : "Camera Control & Zero-Code Surveillance Operations"}</span>
         </div>
         <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs text-slate-600 dark:text-zinc-400">
           <div className="bg-slate-50 dark:bg-zinc-900/60 p-3 rounded-xl border border-slate-200/60 dark:border-zinc-800">
             <div className="font-semibold text-slate-800 dark:text-zinc-200 mb-1 flex items-center gap-1.5">
               <CameraIcon className="w-3.5 h-3.5 text-blue-500" />
-              <span>1. เชื่อมต่อง่ายในคลิกเดียว</span>
+              <span>{language === "th" ? "1. เชื่อมต่อง่ายในคลิกเดียว" : "1. One-Click Node Onboarding"}</span>
             </div>
             <p className="text-[11px] leading-relaxed">
-              รองรับทั้ง Webcam ในเครื่อง (Index 0), IP Camera ผ่าน RTSP, และ HTTP Stream โดยสามารถกดปุ่มเชื่อมต่อด่วนได้ทันที
+              {language === "th"
+                ? "รองรับทั้ง Webcam ในเครื่อง (Index 0), IP Camera ผ่าน RTSP, และ HTTP Stream โดยสามารถกดปุ่มเชื่อมต่อด่วนได้ทันที"
+                : "Supports local webcams (Index 0), RTSP IP cameras, and HTTP MJPEG streams with instant quick-connect onboarding."}
             </p>
           </div>
           <div className="bg-slate-50 dark:bg-zinc-900/60 p-3 rounded-xl border border-slate-200/60 dark:border-zinc-800">
             <div className="font-semibold text-slate-800 dark:text-zinc-200 mb-1 flex items-center gap-1.5">
               <Play className="w-3.5 h-3.5 text-red-500 fill-current" />
-              <span>2. ตรวจจับ AI สดทันที</span>
+              <span>{language === "th" ? "2. ตรวจจับ AI สดทันที" : "2. Instant Live AI Inference"}</span>
             </div>
             <p className="text-[11px] leading-relaxed">
-              คลิกปุ่ม &quot;ดูภาพสด &amp; ตรวจจับ AI&quot; บนการ์ดกล้อง เพื่อเปิดจอวิเคราะห์โครงสร้างร่างกายและตรวจจับการทะเลาะวิวาทสดๆ
+              {language === "th"
+                ? "คลิกปุ่ม \"ดูภาพสด & ตรวจจับ AI\" บนการ์ดกล้อง เพื่อเปิดจอวิเคราะห์โครงสร้างร่างกายและตรวจจับการทะเลาะวิวาทสดๆ"
+                : "Click \"Live Feed & AI Detection\" on any camera card to launch real-time pose estimation and violence classification."}
             </p>
           </div>
           <div className="bg-slate-50 dark:bg-zinc-900/60 p-3 rounded-xl border border-slate-200/60 dark:border-zinc-800">
             <div className="font-semibold text-slate-800 dark:text-zinc-200 mb-1 flex items-center gap-1.5">
               <ShieldCheck className="w-3.5 h-3.5 text-emerald-500" />
-              <span>3. แจ้งเตือนอัตโนมัติ</span>
+              <span>{language === "th" ? "3. แจ้งเตือนอัตโนมัติ" : "3. Automated SOC Alerting"}</span>
             </div>
             <p className="text-[11px] leading-relaxed">
-              เมื่อตรวจพบการต่อสู้ ระบบจะบันทึกหลักฐาน Snapshot และกระจายสัญญาณเตือนภัยสีแดงบนเว็บแบบ Real-time
+              {language === "th"
+                ? "เมื่อตรวจพบการต่อสู้ ระบบจะบันทึกหลักฐาน Snapshot และกระจายสัญญาณเตือนภัยสีแดงบนเว็บแบบ Real-time"
+                : "When violence is detected, the system automatically captures evidence snapshots and broadcasts real-time SOC alerts."}
             </p>
           </div>
         </div>
@@ -490,7 +519,7 @@ export default function CamerasPage() {
                     </span>
                   </h2>
                   <p className="text-xs text-slate-500 dark:text-zinc-400 font-mono mt-0.5">
-                    {activeStreamCam.location || "ตำแหน่งกล้อง"} • เกณฑ์ตรวจจับ: {(activeStreamCam.threshold * 100).toFixed(0)}%
+                    {activeStreamCam.location || (language === "th" ? "ตำแหน่งกล้อง" : "Camera Location")} • {language === "th" ? "เกณฑ์ตรวจจับ" : "Threshold"}: {(activeStreamCam.threshold * 100).toFixed(0)}%
                   </p>
                 </div>
               </div>
@@ -500,7 +529,7 @@ export default function CamerasPage() {
                   className="flex items-center gap-1.5 px-3 py-1.5 bg-slate-100 dark:bg-zinc-800 hover:bg-slate-200 dark:hover:bg-zinc-700 text-slate-700 dark:text-zinc-200 rounded-lg text-xs font-medium transition-all"
                 >
                   <ExternalLink className="w-3.5 h-3.5" />
-                  <span>ไปที่ห้องทดสอบเชิงลึก</span>
+                  <span>{language === "th" ? "ไปที่ห้องทดสอบเชิงลึก" : "Open In-Depth Test Lab"}</span>
                 </Link>
                 <button
                   onClick={handleCloseLiveModal}
@@ -528,13 +557,15 @@ export default function CamerasPage() {
             {/* Modal Footer */}
             <div className="px-6 py-3 border-t border-slate-200 dark:border-zinc-800 bg-slate-50 dark:bg-zinc-900 flex items-center justify-between text-xs text-slate-600 dark:text-zinc-400">
               <span className="font-mono text-[11px]">
-                หากตรวจพบเหตุการณ์ต่อสู้ ระบบจะบันทึก Snapshot และสร้างประวัติในหน้า Incident อัตโนมัติ
+                {language === "th"
+                  ? "หากตรวจพบเหตุการณ์ต่อสู้ ระบบจะบันทึก Snapshot และสร้างประวัติในหน้า Incident อัตโนมัติ"
+                  : "Detected fight events automatically capture evidence snapshots and log records to Incident History."}
               </span>
               <button
                 onClick={handleCloseLiveModal}
                 className="px-4 py-1.5 bg-slate-200 dark:bg-zinc-800 hover:bg-slate-300 dark:hover:bg-zinc-700 text-slate-800 dark:text-zinc-200 rounded-lg text-xs font-medium transition-colors"
               >
-                ปิดหน้าต่าง (Close)
+                {language === "th" ? "ปิดหน้าต่าง (Close)" : "Close"}
               </button>
             </div>
           </div>
