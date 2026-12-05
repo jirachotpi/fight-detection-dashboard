@@ -139,7 +139,7 @@ export default function SystemHealthMonitor({
             className={`px-2.5 py-1.5 rounded-xl border text-[11px] font-mono transition-all flex items-center gap-1.5 ${
               autoRefresh
                 ? "bg-slate-100 dark:bg-zinc-900 border-slate-300 dark:border-zinc-800 text-slate-800 dark:text-zinc-200"
-                : "bg-transparent border-slate-200 dark:border-zinc-800 text-slate-400"
+                : "bg-transparent border-slate-200 dark:border-zinc-800 text-slate-500 dark:text-zinc-400"
             }`}
             title={autoRefresh ? "เปิดการอัปเดตอัตโนมัติ" : "ปิดการอัปเดตอัตโนมัติ"}
           >
@@ -194,7 +194,7 @@ export default function SystemHealthMonitor({
             />
           </div>
 
-          <div className="flex items-center justify-between text-[10px] font-mono text-slate-400 dark:text-zinc-500 pt-0.5">
+          <div className="flex items-center justify-between text-[10px] font-mono text-slate-500 dark:text-zinc-400 pt-0.5">
             <span>Total: {health.gpu.vram_total_gb} GB</span>
             <span>Util: {health.gpu.gpu_utilization_percent}%</span>
           </div>
@@ -234,7 +234,7 @@ export default function SystemHealthMonitor({
             />
           </div>
 
-          <div className="flex items-center justify-between text-[10px] font-mono text-slate-400 dark:text-zinc-500 pt-0.5">
+          <div className="flex items-center justify-between text-[10px] font-mono text-slate-500 dark:text-zinc-400 pt-0.5">
             <span>Total: {health.memory.total_gb} GB</span>
             <span>Active</span>
           </div>
@@ -274,7 +274,7 @@ export default function SystemHealthMonitor({
             />
           </div>
 
-          <div className="flex items-center justify-between text-[10px] font-mono text-slate-400 dark:text-zinc-500 pt-0.5">
+          <div className="flex items-center justify-between text-[10px] font-mono text-slate-500 dark:text-zinc-400 pt-0.5">
             <span>Status: Normal</span>
             <span>Active</span>
           </div>
@@ -314,7 +314,7 @@ export default function SystemHealthMonitor({
             />
           </div>
 
-          <div className="flex items-center justify-between text-[10px] font-mono text-slate-400 dark:text-zinc-500 pt-0.5">
+          <div className="flex items-center justify-between text-[10px] font-mono text-slate-500 dark:text-zinc-400 pt-0.5">
             <span>Clips: {health.storage.clips_size_mb} MB</span>
             <span>Files: {health.storage.clips_count}</span>
           </div>
@@ -340,7 +340,7 @@ export default function SystemHealthMonitor({
 
           <div className="grid grid-cols-2 gap-3 text-xs">
             <div>
-              <div className="text-[10px] font-mono text-slate-400 dark:text-zinc-500 uppercase">{t.health_active_model}</div>
+              <div className="text-[10px] font-mono text-slate-500 dark:text-zinc-400 uppercase">{t.health_active_model}</div>
               <div className="font-semibold text-slate-900 dark:text-zinc-200 text-xs truncate mt-0.5">
                 {health.ai_engine.active_model_name}
               </div>
@@ -350,7 +350,7 @@ export default function SystemHealthMonitor({
             </div>
 
             <div>
-              <div className="text-[10px] font-mono text-slate-400 dark:text-zinc-500 uppercase">{t.health_device}</div>
+              <div className="text-[10px] font-mono text-slate-500 dark:text-zinc-400 uppercase">{t.health_device}</div>
               <div className="font-semibold text-emerald-600 dark:text-emerald-400 text-xs truncate mt-0.5">
                 {health.ai_engine.device}
               </div>
@@ -385,7 +385,7 @@ export default function SystemHealthMonitor({
 
           <div className="grid grid-cols-2 gap-3 text-xs">
             <div>
-              <div className="text-[10px] font-mono text-slate-400 dark:text-zinc-500 uppercase">{t.health_sessions_active}</div>
+              <div className="text-[10px] font-mono text-slate-500 dark:text-zinc-400 uppercase">{t.health_sessions_active}</div>
               <div className="font-semibold text-slate-900 dark:text-zinc-200 text-xs mt-0.5 flex items-center gap-1.5">
                 <span className={`w-2 h-2 rounded-full ${health.streaming.active_sessions > 0 ? "bg-emerald-500 animate-pulse" : "bg-slate-400"}`} />
                 <span>{health.streaming.active_sessions} Active Stream{health.streaming.active_sessions !== 1 ? "s" : ""}</span>
@@ -396,7 +396,7 @@ export default function SystemHealthMonitor({
             </div>
 
             <div>
-              <div className="text-[10px] font-mono text-slate-400 dark:text-zinc-500 uppercase">{t.dash_cameras_online}</div>
+              <div className="text-[10px] font-mono text-slate-500 dark:text-zinc-400 uppercase">{t.dash_cameras_online}</div>
               <div className="font-semibold text-slate-900 dark:text-zinc-200 text-xs mt-0.5 flex items-center gap-1.5">
                 <Video className="w-3.5 h-3.5 text-blue-500" />
                 <span>{health.streaming.cameras_online} / {health.streaming.cameras_total} Registered</span>

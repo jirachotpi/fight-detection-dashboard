@@ -34,7 +34,7 @@ async def run_inference_on_file(video_path: str, model_id: str = None, threshold
     ai_engine_dir = os.path.abspath(
         os.path.join(os.path.dirname(__file__), "..", "..", "..", "ai_engine")
     )
-    model_path = os.path.join(ai_engine_dir, "models", "fight_detection_final_BiGRU_leatest.keras")
+    model_path = os.path.join(ai_engine_dir, "models", "fight_detection_final_BiGRU_BEST_NOW2_gpu.pt")
     if model_doc and model_doc.get("filename"):
         filename = model_doc["filename"]
         possible_paths = [

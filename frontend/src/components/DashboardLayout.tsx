@@ -1,9 +1,10 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { useRouter, usePathname } from "next/navigation";
 import Link from "next/link";
-import { clearToken } from "@/lib/api";
+import { clearToken, api, getApiBaseUrl } from "@/lib/api";
+import { IS_DEMO_MODE, DEMO_USER } from "@/lib/demoData";
 import { useWebSocket } from "@/lib/useWebSocket";
 import type { WSEvent } from "@/types";
 import { useTheme } from "@/components/ThemeProvider";
@@ -27,7 +28,10 @@ import {
   Volume2,
   VolumeX,
   Languages,
-  Search
+  Search,
+  Menu,
+  CheckCircle2,
+  ChevronRight
 } from "lucide-react";
 
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
@@ -38,8 +42,24 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   const [user, setUser] = useState<{ username: string; role: string } | null>(null);
   const [alerts, setAlerts] = useState<Array<{ id: number; camera_name: string; confidence: number; incident_id: string; timestamp: string }>>([]);
   const [unread, setUnread] = useState(0);
+  const [showNotifications, setShowNotifications] = useState(false);
+  const [notifications, setNotifications] = useState<Array<{
+    id: string;
+    camera_name: string;
+    confidence: number;
+    timestamp: string;
+    thumbnail_path?: string | null;
+    reviewed?: boolean;
+    source_type?: string;
+  }>>([]);
+  const notifRef = useRef<HTMLDivElement>(null);
   const [currentTime, setCurrentTime] = useState("");
   const [soundEnabled, setSoundEnabled] = useState(true);
+  const [mobileOpen, setMobileOpen] = useState(false);
+
+  useEffect(() => {
+    setMobileOpen(false);
+  }, [pathname]);
 
   const NAV = [
     { href: "/dashboard", label: t.nav_dashboard,    icon: LayoutDashboard, roles: ["admin", "viewer"] },
@@ -119,6 +139,12 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
     if (pathname === "/" || pathname === "/login") return;
     const stored = localStorage.getItem("user");
     if (!stored) {
+      if (IS_DEMO_MODE) {
+        localStorage.setItem("token", "demo-jwt-token-portfolio");
+        localStorage.setItem("user", JSON.stringify(DEMO_USER));
+        setUser(DEMO_USER);
+        return;
+      }
       router.push("/login");
       return;
     }
@@ -196,12 +222,68 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
         return [newAlert, ...prev.slice(0, 2)];
       });
 
+      setNotifications(prev => {
+        const notifId = event.incident_id || `temp-${Date.now()}`;
+        const newNotif = {
+          id: notifId,
+          camera_name: camName,
+          confidence: event.confidence,
+          timestamp: event.timestamp || new Date().toISOString(),
+          thumbnail_path: (event as any).thumbnail_path,
+          reviewed: false,
+          source_type: (event as any).is_test_stream ? "test_video" : "live_camera",
+        };
+        return [newNotif, ...prev.filter(n => n.id !== notifId)].slice(0, 15);
+      });
+
       setUnread(u => u + 1);
       playAlertSound();
     }
   }, [playAlertSound, pathname]);
 
   useWebSocket(handleWsEvent);
+
+  const fetchRecentNotifications = useCallback(async () => {
+    try {
+      const res = await api.incidents.list({ limit: 10, page: 1 });
+      if (res && res.items) {
+        setNotifications(res.items.map(item => ({
+          id: item.id,
+          camera_name: item.camera_name,
+          confidence: item.confidence,
+          timestamp: item.timestamp,
+          thumbnail_path: item.thumbnail_path,
+          reviewed: item.reviewed,
+          source_type: item.source_type,
+        })));
+        const unreviewedCount = res.items.filter(item => !item.reviewed).length;
+        setUnread(unreviewedCount);
+      }
+    } catch {
+      // Ignored if offline or unauthenticated
+    }
+  }, []);
+
+  useEffect(() => {
+    if (pathname === "/" || pathname === "/login") return;
+    fetchRecentNotifications();
+    const interval = setInterval(fetchRecentNotifications, 25000);
+    return () => clearInterval(interval);
+  }, [fetchRecentNotifications, pathname]);
+
+  useEffect(() => {
+    function handleClickOutside(event: MouseEvent) {
+      if (notifRef.current && !notifRef.current.contains(event.target as Node)) {
+        setShowNotifications(false);
+      }
+    }
+    if (showNotifications) {
+      document.addEventListener("mousedown", handleClickOutside);
+    }
+    return () => {
+      document.removeEventListener("mousedown", handleClickOutside);
+    };
+  }, [showNotifications]);
 
   function logout() {
     clearToken();
@@ -236,8 +318,91 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
 
   return (
     <div className="flex h-screen bg-slate-100 dark:bg-black text-slate-900 dark:text-zinc-100 overflow-hidden font-sans transition-colors duration-200">
-      {/* Sidebar */}
-      <aside className="w-60 bg-white/95 dark:bg-[#050505] border-r border-slate-200/90 dark:border-zinc-800/80 flex flex-col shrink-0 backdrop-blur-xl z-20 shadow-md shadow-slate-200/30 dark:shadow-none">
+      {/* Mobile Drawer Backdrop */}
+      {mobileOpen && (
+        <div
+          onClick={() => setMobileOpen(false)}
+          className="fixed inset-0 bg-black/60 backdrop-blur-xs z-40 md:hidden transition-opacity"
+        />
+      )}
+
+      {/* Mobile Sidebar Drawer */}
+      <aside
+        className={`fixed inset-y-0 left-0 z-50 w-64 bg-white/95 dark:bg-[#050505] border-r border-slate-200/90 dark:border-zinc-800/80 flex flex-col backdrop-blur-xl shadow-2xl transition-transform duration-300 ease-in-out md:hidden ${
+          mobileOpen ? "translate-x-0" : "-translate-x-full"
+        }`}
+      >
+        <div className="p-4 border-b border-slate-200/90 dark:border-zinc-800/80 flex items-center justify-between">
+          <Link href="/dashboard" onClick={() => setMobileOpen(false)} className="flex items-center gap-2.5">
+            <div className="w-9 h-9 rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-600/40 flex items-center justify-center text-red-600 dark:text-red-500 shadow-sm shadow-red-500/10">
+              <ShieldAlert className="w-5 h-5" />
+            </div>
+            <div>
+              <div className="font-bold text-xs text-slate-900 dark:text-white tracking-wide">FIGHT DETECTION</div>
+              <div className="text-[9px] text-red-600 dark:text-red-500 font-mono tracking-wider uppercase flex items-center gap-1">
+                <Activity className="w-2.5 h-2.5 animate-pulse" /> SOC MONITORING
+              </div>
+            </div>
+          </Link>
+          <button
+            onClick={() => setMobileOpen(false)}
+            className="p-1.5 rounded-lg text-slate-500 hover:text-slate-900 dark:text-zinc-400 dark:hover:text-white cursor-pointer"
+            aria-label="Close menu"
+          >
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+
+        <nav className="flex-1 p-3 space-y-1 overflow-y-auto">
+          <div className="text-[10px] font-mono uppercase tracking-widest text-slate-400 dark:text-zinc-500 px-3 mb-2">
+            {t.nav_main_ops}
+          </div>
+          {filteredNav.map(item => {
+            const Icon = item.icon;
+            const isActive = pathname === item.href;
+            return (
+              <Link
+                key={item.href}
+                href={item.href}
+                onClick={() => setMobileOpen(false)}
+                className={`flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-xs font-medium transition-all group relative ${
+                  isActive
+                    ? "bg-red-50/90 dark:bg-red-950/50 text-red-700 dark:text-red-400 border border-red-200 dark:border-red-600/50 shadow-sm shadow-red-500/5 font-semibold"
+                    : "text-slate-600 dark:text-zinc-400 hover:bg-slate-100/80 dark:hover:bg-zinc-900 hover:text-slate-900 dark:hover:text-white"
+                }`}
+              >
+                <Icon className={`w-4 h-4 transition-transform group-hover:scale-110 ${isActive ? "text-red-600 dark:text-red-500" : "text-slate-400 dark:text-zinc-500"}`} />
+                <span>{item.label}</span>
+                {isActive && (
+                  <span className="absolute right-2 w-1.5 h-1.5 rounded-full bg-red-600 dark:bg-red-500 shadow-sm shadow-red-500"></span>
+                )}
+              </Link>
+            );
+          })}
+        </nav>
+
+        <div className="p-3 border-t border-slate-200/90 dark:border-zinc-800/80 bg-slate-50/80 dark:bg-zinc-950">
+          <div className="flex items-center gap-2.5 px-2 py-1.5 mb-2">
+            <div className="w-8 h-8 rounded-lg bg-slate-200/80 dark:bg-zinc-900 border border-slate-300/80 dark:border-zinc-800 flex items-center justify-center text-slate-700 dark:text-zinc-300">
+              <User className="w-4 h-4" />
+            </div>
+            <div className="flex-1 min-w-0">
+              <div className="text-xs font-medium text-slate-900 dark:text-white truncate">{user?.username}</div>
+              <div className="text-[10px] text-slate-500 dark:text-zinc-400 uppercase font-mono">{user?.role}</div>
+            </div>
+          </div>
+          <button
+            onClick={() => { setMobileOpen(false); logout(); }}
+            className="w-full flex items-center justify-center gap-2 px-3 py-2 text-xs text-slate-600 dark:text-zinc-400 hover:text-red-600 dark:hover:text-red-400 hover:bg-red-50 dark:hover:bg-zinc-900 border border-slate-200 dark:border-zinc-800 rounded-xl transition-all cursor-pointer"
+          >
+            <LogOut className="w-3.5 h-3.5" />
+            <span>{t.nav_logout}</span>
+          </button>
+        </div>
+      </aside>
+
+      {/* Desktop Sidebar */}
+      <aside className="hidden md:flex w-60 bg-white/95 dark:bg-[#050505] border-r border-slate-200/90 dark:border-zinc-800/80 flex-col shrink-0 backdrop-blur-xl z-20 shadow-md shadow-slate-200/30 dark:shadow-none">
         {/* Brand Header */}
         <div className="p-4 border-b border-slate-200/90 dark:border-zinc-800/80">
           <Link href="/dashboard" className="flex items-center gap-3 group cursor-pointer">
@@ -294,7 +459,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
           </div>
           <button
             onClick={logout}
-            className="w-full flex items-center justify-center gap-2 px-3 py-2 text-xs text-slate-600 dark:text-zinc-400 hover:text-red-600 dark:hover:text-red-400 hover:bg-red-50 dark:hover:bg-zinc-900 border border-slate-200 dark:border-zinc-800 rounded-xl transition-all"
+            className="w-full flex items-center justify-center gap-2 px-3 py-2 text-xs text-slate-600 dark:text-zinc-400 hover:text-red-600 dark:hover:text-red-400 hover:bg-red-50 dark:hover:bg-zinc-900 border border-slate-200 dark:border-zinc-800 rounded-xl transition-all cursor-pointer"
           >
             <LogOut className="w-3.5 h-3.5" />
             <span>{t.nav_logout}</span>
@@ -305,25 +470,35 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
       {/* Main Container */}
       <div className="flex-1 flex flex-col overflow-hidden">
         {/* Top Navbar */}
-        <header className="h-14 bg-white/90 dark:bg-[#050505] border-b border-slate-200/90 dark:border-zinc-800/80 flex items-center justify-between px-6 shrink-0 backdrop-blur-md z-10 shadow-sm shadow-slate-200/20 dark:shadow-none">
-          <div className="flex items-center gap-4">
-            <div className="flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-50 dark:bg-zinc-950 border border-emerald-200 dark:border-zinc-800 text-[11px] font-mono text-emerald-700 dark:text-emerald-400 font-medium">
+        <header className="h-14 bg-white/90 dark:bg-[#050505] border-b border-slate-200/90 dark:border-zinc-800/80 flex items-center justify-between px-3 sm:px-6 shrink-0 backdrop-blur-md z-10 shadow-sm shadow-slate-200/20 dark:shadow-none">
+          <div className="flex items-center gap-2 sm:gap-4">
+            {/* Mobile Hamburger Menu Button */}
+            <button
+              onClick={() => setMobileOpen(true)}
+              className="md:hidden p-2 -ml-1 rounded-xl text-slate-700 dark:text-zinc-300 hover:bg-slate-100 dark:hover:bg-zinc-900 transition-colors cursor-pointer"
+              title="Open Navigation Menu"
+              aria-label="Open Navigation Menu"
+            >
+              <Menu className="w-5 h-5" />
+            </button>
+
+            <div className="flex items-center gap-1.5 sm:gap-2 px-2.5 sm:px-3 py-1 rounded-full bg-emerald-50 dark:bg-zinc-950 border border-emerald-200 dark:border-zinc-800 text-[10px] sm:text-[11px] font-mono text-emerald-700 dark:text-emerald-400 font-medium">
               <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
               {t.nav_system_live}
             </div>
-            <div className="text-xs font-mono text-slate-500 dark:text-zinc-400 hidden sm:block">
+            <div className="text-xs font-mono text-slate-500 dark:text-zinc-400 hidden lg:block">
               {currentTime}
             </div>
           </div>
 
-          <div className="flex items-center gap-2.5">
+          <div className="flex items-center gap-1.5 sm:gap-2.5">
             {/* Audio Alarm Siren Toggle */}
             <button
               onClick={toggleSound}
-              className={`px-2.5 py-1.5 rounded-xl border text-xs transition-all shadow-sm flex items-center gap-1.5 ${
+              className={`px-2 sm:px-2.5 py-1.5 rounded-xl border text-xs transition-all shadow-sm flex items-center gap-1.5 ${
                 soundEnabled
                   ? "bg-emerald-50 dark:bg-emerald-950/40 border-emerald-300 dark:border-emerald-800 text-emerald-700 dark:text-emerald-400 font-medium"
-                  : "bg-slate-100 dark:bg-zinc-900 border-slate-200 dark:border-zinc-800 text-slate-400 dark:text-zinc-500 hover:text-slate-600 dark:hover:text-zinc-300"
+                  : "bg-slate-100 dark:bg-zinc-900 border-slate-200 dark:border-zinc-800 text-slate-500 dark:text-zinc-400 hover:text-slate-700 dark:hover:text-zinc-200"
               }`}
               title={soundEnabled ? t.nav_siren_on : t.nav_siren_off}
             >
@@ -340,48 +515,224 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
             {/* Language Switcher Button (TH / EN) */}
             <button
               onClick={toggleLanguage}
-              className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-slate-100 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 text-slate-700 dark:text-zinc-300 hover:text-red-600 dark:hover:text-red-400 transition-all shadow-sm font-mono text-xs"
+              className="flex items-center gap-1 sm:gap-1.5 px-2 sm:px-2.5 py-1.5 rounded-xl bg-slate-100 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 text-slate-700 dark:text-zinc-300 hover:text-red-600 dark:hover:text-red-400 transition-all shadow-sm font-mono text-xs cursor-pointer"
               title={language === "th" ? "Switch to English (สลับเป็นภาษาอังกฤษ)" : "เปลี่ยนเป็นภาษาไทย (Switch to Thai)"}
             >
               <Languages className="w-3.5 h-3.5 text-slate-500 dark:text-zinc-400" />
-              <span className={language === "th" ? "text-red-600 dark:text-red-400 font-bold" : "text-slate-400"}>TH</span>
-              <span className="text-slate-300 dark:text-zinc-700">/</span>
-              <span className={language === "en" ? "text-red-600 dark:text-red-400 font-bold" : "text-slate-400"}>EN</span>
+              <span className={language === "th" ? "text-red-600 dark:text-red-400 font-bold" : "text-slate-500 dark:text-zinc-400"}>TH</span>
+              <span className="text-slate-400 dark:text-zinc-600">/</span>
+              <span className={language === "en" ? "text-red-600 dark:text-red-400 font-bold" : "text-slate-500 dark:text-zinc-400"}>EN</span>
             </button>
 
             {/* Theme Toggle Button */}
             <button
               onClick={toggleTheme}
-              className="p-2 rounded-xl bg-slate-100 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 text-slate-700 dark:text-zinc-300 hover:text-amber-500 dark:hover:text-amber-400 transition-all shadow-sm"
+              className="p-1.5 sm:p-2 rounded-xl bg-slate-100 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 text-slate-700 dark:text-zinc-300 hover:text-amber-500 dark:hover:text-amber-400 transition-all shadow-sm cursor-pointer"
               title={theme === "dark" ? t.theme_light : t.theme_dark}
             >
               {theme === "dark" ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
             </button>
 
-            {/* Notification Bell Button */}
-            <button
-              onClick={() => setUnread(0)}
-              className="relative p-2 rounded-xl bg-slate-100 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 text-slate-700 dark:text-zinc-300 hover:text-slate-900 dark:hover:text-white transition-all shadow-sm"
-              title={t.nav_notifications}
-            >
-              <Bell className="w-4 h-4" />
-              {unread > 0 && (
-                <span className="absolute -top-1 -right-1 bg-red-600 text-white text-[10px] font-mono w-4 h-4 rounded-full flex items-center justify-center animate-pulse">
-                  {unread}
-                </span>
+            {/* Notification Bell & Dropdown */}
+            <div className="relative" ref={notifRef}>
+              <button
+                onClick={() => {
+                  setShowNotifications(prev => !prev);
+                  if (!showNotifications) {
+                    fetchRecentNotifications();
+                  }
+                }}
+                className={`relative p-1.5 sm:p-2 rounded-xl border transition-all shadow-sm cursor-pointer ${
+                  showNotifications
+                    ? "bg-red-500/10 border-red-500/40 text-red-600 dark:text-red-400"
+                    : "bg-slate-100 dark:bg-zinc-900 border-slate-200 dark:border-zinc-800 text-slate-700 dark:text-zinc-300 hover:text-slate-900 dark:hover:text-white"
+                }`}
+                title={t.nav_notifications}
+              >
+                <Bell className="w-4 h-4" />
+                {unread > 0 && (
+                  <span className="absolute -top-1 -right-1 bg-red-600 text-white text-[10px] font-mono w-4 h-4 rounded-full flex items-center justify-center animate-pulse shadow-md shadow-red-600/50">
+                    {unread > 9 ? "9+" : unread}
+                  </span>
+                )}
+              </button>
+
+              {/* Notification Dropdown Panel */}
+              {showNotifications && (
+                <div className="absolute right-0 top-full mt-2 w-80 sm:w-96 bg-white/95 dark:bg-zinc-900/95 backdrop-blur-xl border border-slate-200 dark:border-zinc-800 rounded-2xl shadow-2xl z-[9999] overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+                  {/* Header */}
+                  <div className="p-3.5 px-4 border-b border-slate-100 dark:border-zinc-800 flex items-center justify-between bg-slate-50/70 dark:bg-zinc-950/60">
+                    <div className="flex items-center gap-2">
+                      <ShieldAlert className="w-4 h-4 text-red-500" />
+                      <span className="font-semibold text-xs sm:text-sm text-slate-900 dark:text-white">
+                        {language === "th" ? "การแจ้งเตือนเหตุการณ์" : "Incident Alerts"}
+                      </span>
+                      {unread > 0 && (
+                        <span className="text-[10px] font-mono bg-red-500/10 text-red-600 dark:text-red-400 px-1.5 py-0.5 rounded-full font-bold border border-red-500/20">
+                          {unread} {language === "th" ? "ใหม่" : "new"}
+                        </span>
+                      )}
+                    </div>
+                    {unread > 0 && (
+                      <button
+                        onClick={() => {
+                          setUnread(0);
+                          setNotifications(prev => prev.map(n => ({ ...n, reviewed: true })));
+                        }}
+                        className="text-[11px] text-slate-500 hover:text-red-600 dark:text-zinc-400 dark:hover:text-red-400 flex items-center gap-1 font-medium transition-colors"
+                      >
+                        <CheckCircle2 className="w-3.5 h-3.5" />
+                        {language === "th" ? "อ่านแล้วทั้งหมด" : "Mark all read"}
+                      </button>
+                    )}
+                  </div>
+
+                  {/* Incident Items */}
+                  <div className="max-h-80 sm:max-h-96 overflow-y-auto divide-y divide-slate-100 dark:divide-zinc-800/60">
+                    {notifications.length === 0 ? (
+                      <div className="p-8 text-center text-slate-400 dark:text-zinc-500 text-xs flex flex-col items-center gap-2">
+                        <CheckCircle2 className="w-8 h-8 text-emerald-500/60 stroke-1" />
+                        <span>{language === "th" ? "ยังไม่มีการแจ้งเตือนเหตุการณ์" : "No recent incident alerts"}</span>
+                      </div>
+                    ) : (
+                      notifications.map(notif => {
+                        const cleanIso = notif.timestamp ? (notif.timestamp.includes("Z") ? notif.timestamp : (notif.timestamp.includes("T") ? `${notif.timestamp}Z` : `${notif.timestamp.replace(" ", "T")}Z`)) : "";
+                        const dateObj = cleanIso ? new Date(cleanIso) : null;
+                        const timeStr = dateObj && !isNaN(dateObj.getTime())
+                          ? dateObj.toLocaleTimeString(language === "th" ? "th-TH" : "en-US", { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false })
+                          : notif.timestamp;
+
+                        const thumbUrl = notif.thumbnail_path
+                          ? `${getApiBaseUrl()}${notif.thumbnail_path.startsWith('/') ? '' : '/'}${notif.thumbnail_path}`
+                          : null;
+
+                        return (
+                          <div
+                            key={notif.id}
+                            onClick={() => {
+                              setShowNotifications(false);
+                              if (!notif.reviewed) {
+                                setNotifications(prev => prev.map(n => n.id === notif.id ? { ...n, reviewed: true } : n));
+                                setUnread(u => Math.max(0, u - 1));
+                              }
+                              router.push(`/incidents/${notif.id}`);
+                            }}
+                            className="p-3 sm:p-3.5 flex items-center gap-3 hover:bg-slate-50 dark:hover:bg-zinc-800/50 transition-colors cursor-pointer group relative"
+                          >
+                            {/* Unread Indicator Bar */}
+                            {!notif.reviewed && (
+                              <div className="absolute left-0 top-0 bottom-0 w-1 bg-red-600"></div>
+                            )}
+
+                            {/* Thumbnail Preview */}
+                            <div className="relative w-14 h-12 rounded-lg overflow-hidden bg-slate-100 dark:bg-zinc-800 flex-shrink-0 border border-slate-200 dark:border-zinc-700/80">
+                              {thumbUrl ? (
+                                <img
+                                  src={thumbUrl}
+                                  alt="Preview"
+                                  className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                                  onError={(e) => {
+                                    (e.target as HTMLElement).style.display = 'none';
+                                  }}
+                                />
+                              ) : (
+                                <div className="w-full h-full flex items-center justify-center bg-red-500/10 text-red-500">
+                                  <AlertTriangle className="w-5 h-5" />
+                                </div>
+                              )}
+                              {notif.source_type === "test_video" && (
+                                <span className="absolute bottom-0.5 right-0.5 text-[8px] font-mono px-1 rounded bg-amber-500 text-white font-bold">
+                                  TEST
+                                </span>
+                              )}
+                            </div>
+
+                            {/* Info */}
+                            <div className="flex-1 min-w-0 space-y-1">
+                              <div className="flex items-center justify-between gap-1">
+                                <span className="text-xs font-semibold text-slate-800 dark:text-zinc-200 truncate group-hover:text-red-500 dark:group-hover:text-red-400 transition-colors">
+                                  {notif.camera_name || (language === "th" ? "ตรวจพบเหตุวิวาท" : "Fight Detected")}
+                                </span>
+                                <span className="text-[10px] font-mono text-slate-400 dark:text-zinc-500 shrink-0">
+                                  {timeStr}
+                                </span>
+                              </div>
+                              <div className="flex items-center gap-2">
+                                <span className={`text-[10px] font-mono font-bold px-1.5 py-0.2 rounded ${
+                                  notif.confidence >= 0.8
+                                    ? "bg-red-500/10 text-red-600 dark:text-red-400 border border-red-500/20"
+                                    : "bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20"
+                                }`}>
+                                  AI {(notif.confidence * 100).toFixed(0)}%
+                                </span>
+                                {!notif.reviewed ? (
+                                  <span className="text-[10px] text-red-600 dark:text-red-400 flex items-center gap-1 font-medium">
+                                    <span className="w-1.5 h-1.5 rounded-full bg-red-600 animate-pulse"></span>
+                                    {language === "th" ? "ยังไม่ตรวจสอบ" : "Unreviewed"}
+                                  </span>
+                                ) : (
+                                  <span className="text-[10px] text-slate-400 dark:text-zinc-500">
+                                    {language === "th" ? "ตรวจสอบแล้ว" : "Reviewed"}
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+
+                            {/* Arrow */}
+                            <ChevronRight className="w-4 h-4 text-slate-400 dark:text-zinc-600 group-hover:text-slate-600 dark:group-hover:text-zinc-300 group-hover:translate-x-0.5 transition-all shrink-0" />
+                          </div>
+                        );
+                      })
+                    )}
+                  </div>
+
+                  {/* Footer */}
+                  <div className="p-2.5 px-4 bg-slate-50/80 dark:bg-zinc-950/80 border-t border-slate-100 dark:border-zinc-800 text-center">
+                    <button
+                      onClick={() => {
+                        setShowNotifications(false);
+                        router.push("/incidents");
+                      }}
+                      className="text-xs font-medium text-slate-600 dark:text-zinc-300 hover:text-red-600 dark:hover:text-red-400 flex items-center justify-center gap-1.5 w-full py-1 transition-colors"
+                    >
+                      <span>{language === "th" ? "ดูประวัติเหตุการณ์ทั้งหมด" : "View all incidents"}</span>
+                      <ChevronRight className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                </div>
               )}
-            </button>
+            </div>
           </div>
         </header>
 
         {/* Dynamic Page Content */}
-        <main className="flex-1 overflow-auto p-6 bg-slate-100/70 dark:bg-black text-slate-900 dark:text-zinc-100 transition-colors duration-200">
+        <main className="flex-1 overflow-auto p-3.5 sm:p-6 bg-slate-100/70 dark:bg-black text-slate-900 dark:text-zinc-100 transition-colors duration-200">
+          {IS_DEMO_MODE && (
+            <div className="mb-4 px-4 py-2.5 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/60 text-amber-800 dark:text-amber-200 text-xs flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Activity className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
+                <span>
+                  {language === "th"
+                    ? "โหมดสาธิตหน้าเว็บ (Interactive Portfolio Demo) — แสดงข้อมูลจำลองสำหรับดู UI/UX ตัวประมวลผล Edge AI จริงรันบน GPU ในเครื่อง"
+                    : "Interactive Portfolio Demo Mode — Displaying simulated telemetry & incidents. Full Edge AI Engine (YOLO11-Pose + BiGRU) runs locally on GPU."}
+                </span>
+              </div>
+              <a
+                href="https://github.com/jirachotpi/fight-detection-ml-pipeline"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="font-semibold underline hover:text-amber-950 dark:hover:text-amber-100"
+              >
+                GitHub Repo →
+              </a>
+            </div>
+          )}
           {children}
         </main>
       </div>
 
       {/* Alert Banner Container (Crimson SOC Banners) */}
-      <div className="fixed top-16 right-6 z-[9999] pointer-events-auto space-y-3 max-w-sm">
+      <div className="fixed top-16 right-3 sm:right-6 left-3 sm:left-auto z-[9999] pointer-events-auto space-y-3 max-w-sm">
         {alerts.map(alert => (
           <div
             key={alert.id}

@@ -58,48 +58,65 @@ async def websocket_endpoint(websocket: WebSocket, token: str = Query(...)):
     await manager.connect(websocket)
 
     redis = get_redis()
+    pubsub = None
+    listener_task = None
 
     try:
         if redis:
-            # ใช้ Redis Pub/Sub ถ้ามี
-            pubsub = redis.pubsub()
-            await pubsub.subscribe("fight_events", "camera_status")
-
-            async def redis_listener():
-                """C-01 Fix: ส่งข้อความเฉพาะ client ของตัวเอง ไม่ใช่ broadcast ทุกคน"""
-                async for message in pubsub.listen():
-                    if message["type"] == "message":
-                        try:
-                            data = json.loads(message["data"])
-                            # แก้ไข: ส่งเฉพาะ client นี้ แทนที่จะ broadcast ทั้งหมด
-                            await manager.send_personal(websocket, data)
-                        except Exception as e:
-                            logger.error(f"WS send error: {e}")
-
-            listener_task = asyncio.create_task(redis_listener())
-
             try:
-                # Keep connection alive with heartbeat
-                while True:
-                    await asyncio.sleep(30)
-                    await websocket.send_text(json.dumps({"type": "ping"}))
-            except WebSocketDisconnect:
-                pass
-            finally:
-                listener_task.cancel()
-                await pubsub.unsubscribe()
-        else:
-            # ถ้าไม่มี Redis - ใช้ long polling แทน
-            while True:
-                await asyncio.sleep(30)
-                await websocket.send_text(json.dumps({"type": "ping"}))
+                pubsub = redis.pubsub()
+                await pubsub.subscribe("fight_events", "camera_status")
+
+                async def redis_listener():
+                    """ส่งข้อความเฉพาะ client ที่เชื่อมต่อกับ socket นี้"""
+                    try:
+                        async for message in pubsub.listen():
+                            if message.get("type") == "message":
+                                try:
+                                    raw_data = message.get("data")
+                                    data = json.loads(raw_data) if isinstance(raw_data, (str, bytes)) else raw_data
+                                    await manager.send_personal(websocket, data)
+                                except Exception as e:
+                                    logger.debug(f"WS parse error: {e}")
+                    except (asyncio.CancelledError, Exception):
+                        pass
+
+                listener_task = asyncio.create_task(redis_listener())
+            except Exception as re:
+                logger.warning(f"[WS] Redis PubSub unavailable, falling back to local memory: {re}")
+                pubsub = None
+
+        # Keep connection alive with heartbeat ping
+        while True:
+            await asyncio.sleep(30)
+            await websocket.send_text(json.dumps({"type": "ping"}))
 
     except WebSocketDisconnect:
         pass
+    except Exception as e:
+        logger.error(f"[WS] Connection error: {e}")
     finally:
+        if listener_task and not listener_task.done():
+            listener_task.cancel()
+        if pubsub:
+            try:
+                await pubsub.unsubscribe()
+                await pubsub.close()
+            except Exception:
+                pass
         manager.disconnect(websocket)
 
 
 async def notify_fight_event(event: dict):
-    """เรียกจาก events API เพื่อ broadcast ไปยัง WebSocket clients"""
-    await manager.broadcast(event)
+    """ส่งแจ้งเตือนเหตุการณ์ไปยัง WebSocket clients รองรับทั้ง Redis Pub/Sub และ Local Manager"""
+    redis = get_redis()
+    published_via_redis = False
+    if redis:
+        try:
+            await redis.publish("fight_events", json.dumps(event, ensure_ascii=False, default=str))
+            published_via_redis = True
+        except Exception as e:
+            logger.warning(f"[WS] Redis publish failed, falling back to local broadcast: {e}")
+
+    if not published_via_redis:
+        await manager.broadcast(event)

@@ -138,6 +138,7 @@ class FightDetectionEngine:
         self.prob_history: dict[str, deque] = {}  # pair_key -> deque for Moving Average Temporal Smoothing
         self.smoothing_window: int = int(os.getenv("SMOOTHING_WINDOW", "7"))
         self.fight_cooldown: dict[str, int] = {}  # pair → frames remaining debounce
+        self.lost_track_counts: dict[int, int] = {}  # tid → frames missed (occlusion grace period)
         self._last_results = None
 
         logger.info(f"[{camera_id}] Loading YOLO: {yolo_model_path}")
@@ -202,6 +203,7 @@ class FightDetectionEngine:
         self.track_history.clear()
         self.kp_history.clear()
         self.fight_cooldown.clear()
+        self.lost_track_counts.clear()
         self._last_results = None
 
     def process_frame(self, frame: np.ndarray) -> list[dict]:
@@ -226,6 +228,7 @@ class FightDetectionEngine:
         norm_kp_factor = np.array([w, h, 1.0], dtype=np.float32)
         
         for i, tid in enumerate(track_ids):
+            self.lost_track_counts[tid] = 0  # รีเซ็ตตัวนับเฟรมที่หายไป
             box = boxes[i]
             centroid = np.array([(box[0] + box[2]) / 2, (box[1] + box[3]) / 2], dtype=np.float32) / norm_factor
             norm_kp = keypoints_data[i] / norm_kp_factor
@@ -237,19 +240,22 @@ class FightDetectionEngine:
             self.track_history[tid].append(centroid)
             self.kp_history[tid].append(norm_kp)
 
-        # C-03 Fix: ลบ stale track IDs ที่ไม่อยู่ในเฟรมปัจจุบัน เพื่อป้องกัน Memory Leak
+        # จัดการ stale track IDs โดยให้ grace period 15 เฟรม (~0.5 วินาที) ก่อนลบ
+        # ป้องกันไม่ให้ประวัติการเคลื่อนไหวหลุดเมื่อเกิดการบดบัง (Occlusion) เพียง 1-3 เฟรม
         current_ids = set(track_ids)
-        stale_ids = [tid for tid in self.track_history if tid not in current_ids]
-        for tid in stale_ids:
-            del self.track_history[tid]
-            if tid in self.kp_history:
-                del self.kp_history[tid]
+        for tid in list(self.track_history.keys()):
+            if tid not in current_ids:
+                self.lost_track_counts[tid] = self.lost_track_counts.get(tid, 0) + 1
+                if self.lost_track_counts[tid] > 15:
+                    self.track_history.pop(tid, None)
+                    self.kp_history.pop(tid, None)
+                    self.lost_track_counts.pop(tid, None)
 
         for pkey in list(self.prob_history.keys()):
             p_parts = pkey.split("-")
             if len(p_parts) == 2:
                 try:
-                    if int(p_parts[0]) not in current_ids or int(p_parts[1]) not in current_ids:
+                    if int(p_parts[0]) not in current_ids and int(p_parts[1]) not in current_ids:
                         del self.prob_history[pkey]
                 except ValueError:
                     pass

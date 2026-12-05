@@ -242,10 +242,10 @@ async def get_system_health(current_user: dict = Depends(get_current_user)):
     thumbs_stats = _get_folder_metrics(settings.THUMBNAILS_DIR)
 
     # 5. AI Engine details
-    active_model_doc = await db.models.find_one({"is_active": True})
-    active_model_name = active_model_doc.get("display_name", "BiGRU (GPU Accelerated)") if active_model_doc else "BiGRU (GPU Accelerated)"
-    active_model_arch = active_model_doc.get("architecture", "BiGRU") if active_model_doc else "BiGRU"
-    active_model_file = active_model_doc.get("filename", "fight_detection_final_BiGRU_gpu.pt") if active_model_doc else "fight_detection_final_BiGRU_gpu.pt"
+    active_model_doc = await db.ai_models.find_one({"is_active": True})
+    active_model_name = active_model_doc.get("display_name", "BiGRU BEST_NOW2 (GPU PyTorch)") if active_model_doc else "BiGRU BEST_NOW2 (GPU PyTorch)"
+    active_model_arch = active_model_doc.get("architecture", "BiGRU (PyTorch GPU)") if active_model_doc else "BiGRU (PyTorch GPU)"
+    active_model_file = active_model_doc.get("filename", "fight_detection_final_BiGRU_BEST_NOW2_gpu.pt") if active_model_doc else "fight_detection_final_BiGRU_BEST_NOW2_gpu.pt"
 
     is_gpu = gpu_metrics["is_available"]
     estimated_latency = 14.5 if is_gpu else 42.0

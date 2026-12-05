@@ -73,7 +73,20 @@ Thumbs.db
 desktop.ini
 
 # ============================================
-# Logs
+# Logs & Binaries
 # ============================================
 logs/
 *.log
+*.exe
+
+# ============================================
+# Internal Dev Notes & Local Assistant Config
+# ============================================
+.gemini/
+dashboard_redesign_plan.md
+fix_checklist.md
+github_upload_plan.md
+next_steps_plan.md
+production_readiness_plan.md
+GIT_WORKFLOW_RULES.md
+presentation_slides_fight_detection.pdf

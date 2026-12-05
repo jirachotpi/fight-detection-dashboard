@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { api } from "@/lib/api";
+import { api, getApiBaseUrl } from "@/lib/api";
 import type { Incident, Camera } from "@/types";
 import Link from "next/link";
 import {
@@ -290,7 +290,7 @@ export default function IncidentsPage() {
 
       {/* Source Type Filter Tabs */}
       <div className="flex flex-wrap items-center justify-between gap-3 bg-slate-100/80 dark:bg-zinc-900 p-1.5 rounded-2xl border border-slate-200 dark:border-zinc-800">
-        <div className="flex items-center gap-1.5">
+        <div className="flex flex-wrap items-center gap-1.5">
           {[
             { id: "all", label: language === "th" ? "ทั้งหมด" : "All Incidents", icon: ClipboardList },
             { id: "camera", label: language === "th" ? "กล้องวงจรปิดจริง (Live CCTV)" : "Live CCTV Cameras", icon: Video },
@@ -306,7 +306,7 @@ export default function IncidentsPage() {
                   setFilters(f => ({ ...f, source_type: tab.id }));
                   setPage(1);
                 }}
-                className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
+                className={`flex items-center gap-1.5 px-2.5 sm:px-3.5 py-1.5 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
                   isActive
                     ? "bg-white dark:bg-zinc-850 text-slate-900 dark:text-white shadow-sm border border-slate-200/90 dark:border-zinc-700"
                     : "text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-white"
@@ -394,7 +394,7 @@ export default function IncidentsPage() {
               type="date"
               value={filters.start_date}
               onChange={e => { setFilters(f => ({ ...f, start_date: e.target.value })); setPage(1); }}
-              className="w-full bg-slate-50 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 text-slate-900 dark:text-white rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-red-500/50 hover:border-slate-300 dark:hover:border-zinc-700 transition-colors"
+              className="w-full bg-slate-50 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 text-slate-900 dark:text-white [color-scheme:light] dark:[color-scheme:dark] rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-red-500/50 hover:border-slate-300 dark:hover:border-zinc-700 transition-colors"
             />
           </div>
 
@@ -408,7 +408,7 @@ export default function IncidentsPage() {
               type="date"
               value={filters.end_date}
               onChange={e => { setFilters(f => ({ ...f, end_date: e.target.value })); setPage(1); }}
-              className="w-full bg-slate-50 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 text-slate-900 dark:text-white rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-red-500/50 hover:border-slate-300 dark:hover:border-zinc-700 transition-colors"
+              className="w-full bg-slate-50 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 text-slate-900 dark:text-white [color-scheme:light] dark:[color-scheme:dark] rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-red-500/50 hover:border-slate-300 dark:hover:border-zinc-700 transition-colors"
             />
           </div>
         </div>
@@ -440,7 +440,7 @@ export default function IncidentsPage() {
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-xs text-left">
-              <thead className="bg-slate-100/90 dark:bg-zinc-900 border-b border-slate-200 dark:border-zinc-800 text-slate-600 dark:text-zinc-400 font-mono uppercase text-[10px]">
+              <thead className="bg-slate-100/90 dark:bg-zinc-900 border-b border-slate-200 dark:border-zinc-800 text-slate-700 dark:text-zinc-300 font-mono uppercase text-[10px] font-semibold">
                 <tr>
                   <th className="px-4 py-3">ภาพย่อ</th>
                   <th className="px-4 py-3">วันและเวลา</th>
@@ -456,10 +456,10 @@ export default function IncidentsPage() {
                   <tr key={inc.id} className="hover:bg-slate-50 dark:hover:bg-zinc-900/60 transition-colors">
                     <td className="px-4 py-3">
                       <div className="w-14 h-9 rounded-lg bg-slate-100 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 flex items-center justify-center text-slate-400 dark:text-zinc-500 overflow-hidden relative">
-                        <Video className="w-4 h-4 shrink-0 text-slate-400 dark:text-zinc-600" />
+                        <Video className="w-4 h-4 shrink-0 text-slate-500 dark:text-zinc-400" />
                         {inc.thumbnail_path && (
                           <img
-                            src={`${process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000"}/${inc.thumbnail_path}`}
+                            src={`${getApiBaseUrl()}/${inc.thumbnail_path}`}
                             alt="Incident thumbnail"
                             className="absolute inset-0 w-full h-full object-cover"
                             onError={(e) => {
@@ -510,7 +510,7 @@ export default function IncidentsPage() {
                           <MailCheck className="w-3 h-3" /> ส่งแล้ว
                         </span>
                       ) : (
-                        <span className="text-[10px] text-slate-400 dark:text-zinc-600 font-mono">—</span>
+                        <span className="text-[10px] text-slate-500 dark:text-zinc-400 font-mono">—</span>
                       )}
                     </td>
                     <td className="px-4 py-3 text-right">
@@ -550,18 +550,18 @@ export default function IncidentsPage() {
           <button
             onClick={() => setPage(p => Math.max(1, p - 1))}
             disabled={page === 1}
-            className="flex items-center gap-1 px-3 py-1.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400 rounded-xl text-xs disabled:opacity-30 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-slate-200 transition-all font-mono shadow-sm"
+            className="flex items-center gap-1 px-3 py-1.5 bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 text-slate-700 dark:text-zinc-300 rounded-xl text-xs disabled:opacity-30 hover:bg-slate-100 dark:hover:bg-zinc-800 hover:text-slate-900 dark:hover:text-white transition-all font-mono shadow-sm"
           >
             <ChevronLeft className="w-4 h-4" />
             <span>ก่อนหน้า</span>
           </button>
-          <span className="text-slate-600 dark:text-slate-400 text-xs font-mono">
+          <span className="text-slate-700 dark:text-zinc-300 text-xs font-mono font-medium">
             หน้า {page} / {totalPages}
           </span>
           <button
             onClick={() => setPage(p => Math.min(totalPages, p + 1))}
             disabled={page === totalPages}
-            className="flex items-center gap-1 px-3 py-1.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400 rounded-xl text-xs disabled:opacity-30 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-slate-200 transition-all font-mono shadow-sm"
+            className="flex items-center gap-1 px-3 py-1.5 bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 text-slate-700 dark:text-zinc-300 rounded-xl text-xs disabled:opacity-30 hover:bg-slate-100 dark:hover:bg-zinc-800 hover:text-slate-900 dark:hover:text-white transition-all font-mono shadow-sm"
           >
             <span>ถัดไป</span>
             <ChevronRight className="w-4 h-4" />

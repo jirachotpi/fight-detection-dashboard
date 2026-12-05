@@ -3,7 +3,7 @@
 import { useState, useEffect, use } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { api } from "@/lib/api";
+import { api, getApiBaseUrl } from "@/lib/api";
 import type { Incident } from "@/types";
 import {
   ArrowLeft,
@@ -27,7 +27,8 @@ import {
   Play,
   Download,
   Trash2,
-  FlaskConical
+  FlaskConical,
+  Send
 } from "lucide-react";
 
 export default function IncidentDetailPage({ params }: { params: Promise<{ id: string }> }) {
@@ -41,6 +42,7 @@ export default function IncidentDetailPage({ params }: { params: Promise<{ id: s
   const [saving, setSaving] = useState(false);
   const [saveSuccess, setSaveSuccess] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [sendingEmail, setSendingEmail] = useState(false);
 
   // Review Form state
   const [reviewed, setReviewed] = useState(false);
@@ -58,6 +60,20 @@ export default function IncidentDetailPage({ params }: { params: Promise<{ id: s
     } catch (err: unknown) {
       alert(err instanceof Error ? err.message : "ลบข้อมูลไม่สำเร็จ");
       setDeleting(false);
+    }
+  }
+
+  async function handleResendEmail() {
+    if (!incident) return;
+    setSendingEmail(true);
+    try {
+      const res = await api.incidents.resendEmail(incident.id);
+      setIncident((prev) => (prev ? { ...prev, alert_sent: true } : null));
+      alert(res.message || "ส่งอีเมลแจ้งเตือนสำเร็จเรียบร้อยแล้ว");
+    } catch (err: unknown) {
+      alert(err instanceof Error ? err.message : "ส่งอีเมลแจ้งเตือนไม่สำเร็จ กรุณาตรวจสอบการตั้งค่า SMTP");
+    } finally {
+      setSendingEmail(false);
     }
   }
 
@@ -111,7 +127,7 @@ export default function IncidentDetailPage({ params }: { params: Promise<{ id: s
     if (path.startsWith("http")) return path;
     const clean = path.replace(/\\/g, "/");
     const filename = clean.split("/").pop();
-    return `${process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000"}/api/incidents/thumbnail/${filename}`;
+    return `${getApiBaseUrl()}/api/incidents/thumbnail/${filename}`;
   };
 
   // Generate clip video URL securely
@@ -167,7 +183,7 @@ export default function IncidentDetailPage({ params }: { params: Promise<{ id: s
   const thumbUrl = getThumbnailSrc(incident.thumbnail_path);
 
   return (
-    <div className="space-y-6 max-w-5xl mx-auto">
+    <div className="w-full space-y-6">
       {/* Top Navigation & Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-200 dark:border-zinc-800 pb-4">
         <div className="flex items-center gap-3">
@@ -409,9 +425,25 @@ export default function IncidentDetailPage({ params }: { params: Promise<{ id: s
                   <MailCheck className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
                   <span>การส่ง Email แจ้งเตือน:</span>
                 </span>
-                <span className={`font-mono text-[11px] font-bold shrink-0 whitespace-nowrap ${incident.alert_sent ? "text-emerald-600 dark:text-emerald-400" : "text-slate-400 dark:text-zinc-500"}`}>
-                  {incident.alert_sent ? "ส่งแจ้งเตือนแล้ว" : "ยังไม่ได้ส่ง"}
-                </span>
+                <div className="flex items-center gap-2">
+                  <span className={`font-mono text-[11px] font-bold shrink-0 whitespace-nowrap ${incident.alert_sent ? "text-emerald-600 dark:text-emerald-400" : "text-slate-400 dark:text-zinc-500"}`}>
+                    {incident.alert_sent ? "ส่งแจ้งเตือนแล้ว" : "ยังไม่ได้ส่ง"}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={handleResendEmail}
+                    disabled={sendingEmail}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 bg-red-50 hover:bg-red-100 dark:bg-red-950/40 dark:hover:bg-red-900/60 text-red-600 dark:text-red-400 text-[11px] font-semibold rounded-lg border border-red-200 dark:border-red-800 transition cursor-pointer disabled:opacity-50"
+                    title="ส่งอีเมลแจ้งเตือนเหตุการณ์นี้ไปยังรายชื่อผู้รับ"
+                  >
+                    {sendingEmail ? (
+                      <Loader2 className="w-3 h-3 animate-spin" />
+                    ) : (
+                      <Send className="w-3 h-3" />
+                    )}
+                    <span>{sendingEmail ? "กำลังส่ง..." : incident.alert_sent ? "ส่งซ้ำ" : "ส่งเดี๋ยวนี้"}</span>
+                  </button>
+                </div>
               </div>
 
               <div className="flex items-center justify-between gap-3">
@@ -459,7 +491,7 @@ export default function IncidentDetailPage({ params }: { params: Promise<{ id: s
                   value={reviewNote}
                   onChange={e => setReviewNote(e.target.value)}
                   placeholder="เช่น ยืนยันพบเหตุการณ์จริง ส่งเจ้าหน้าที่รปภ. เข้าไประงับเหตุแล้ว..."
-                  className="w-full bg-slate-50 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 text-slate-900 dark:text-white rounded-xl p-3 text-xs focus:outline-none focus:border-red-500/50 transition-colors resize-none"
+                  className="w-full bg-slate-50 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-zinc-500 rounded-xl p-3 text-xs focus:outline-none focus:border-red-500/50 transition-colors resize-none"
                 />
               </div>
 

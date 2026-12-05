@@ -119,10 +119,13 @@ async def activate_model(model_id: str, current_user: dict = Depends(get_current
     # Signal AI workers to reload model via Redis
     redis = get_redis()
     if redis:
-        await redis.publish("model_reload", json.dumps({
-            "model_path": os.path.join(MODELS_DIR, model["filename"]),
-            "model_id": str(model["_id"])
-        }))
+        try:
+            await redis.publish("model_reload", json.dumps({
+                "model_path": os.path.join(MODELS_DIR, model["filename"]),
+                "model_id": str(model["_id"])
+            }))
+        except Exception as e:
+            logger.warning(f"Could not publish model_reload to Redis: {e}")
 
     return doc_to_model_out(result)
 

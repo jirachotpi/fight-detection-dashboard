@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useCallback, useRef } from "react";
 import Link from "next/link";
-import { api } from "@/lib/api";
+import { api, getApiBaseUrl } from "@/lib/api";
 import { useWebSocket } from "@/lib/useWebSocket";
 import type { AIModel, WSEvent, Camera as CameraType } from "@/types";
 import {
@@ -28,6 +28,7 @@ import {
   Minimize2,
   Camera,
   Video,
+  Laptop,
   ExternalLink,
   X
 } from "lucide-react";
@@ -86,7 +87,7 @@ export default function TestPage() {
   const { language, t } = useLanguage();
   const [file, setFile] = useState<File | null>(null);
   const [fileName, setFileName] = useState<string>("");
-  const [sourceType, setSourceType] = useState<"file" | "camera" | "webcam">("file");
+  const [sourceType, setSourceType] = useState<"notebook" | "file" | "camera" | "webcam">("notebook");
   const [webcamIndex, setWebcamIndex] = useState<number>(0);
   const [cameras, setCameras] = useState<CameraType[]>([]);
   const [selectedCameraId, setSelectedCameraId] = useState<string>("");
@@ -115,6 +116,21 @@ export default function TestPage() {
   const isPausedRef = useRef<boolean>(false);
   const isStoppedRef = useRef<boolean>(true);
 
+  // Notebook Built-in Camera (Direct Browser Access - No USB required)
+  const notebookVideoRef = useRef<HTMLVideoElement>(null);
+  const notebookCanvasRef = useRef<HTMLCanvasElement>(null);
+  const notebookStreamRef = useRef<MediaStream | null>(null);
+  const notebookIntervalRef = useRef<NodeJS.Timeout | null>(null);
+  const isStreamingNotebookRef = useRef<boolean>(false);
+  const [isNotebookLive, setIsNotebookLive] = useState(false);
+  const [notebookAnnotatedFrame, setNotebookAnnotatedFrame] = useState<string | null>(null);
+  const [notebookFps, setNotebookFps] = useState<number>(0);
+  const [notebookLatency, setNotebookLatency] = useState<number>(0);
+  const [notebookConfidence, setNotebookConfidence] = useState<number>(0);
+  const [notebookFightDetected, setNotebookFightDetected] = useState<boolean>(false);
+  const [notebookError, setNotebookError] = useState<string>("");
+  const [showAiOverlay, setShowAiOverlay] = useState<boolean>(true);
+
   // Live Incident Snapshots & Real-Time Alert State
   const [capturedSnapshots, setCapturedSnapshots] = useState<Array<{
     id: string;
@@ -137,6 +153,160 @@ export default function TestPage() {
     incidentId?: string;
   } | null>(null);
 
+  const stopNotebookCamera = useCallback(() => {
+    isStreamingNotebookRef.current = false;
+    if (notebookIntervalRef.current) {
+      clearInterval(notebookIntervalRef.current);
+      notebookIntervalRef.current = null;
+    }
+    if (notebookStreamRef.current) {
+      notebookStreamRef.current.getTracks().forEach(track => {
+        try { track.stop(); } catch {}
+      });
+      notebookStreamRef.current = null;
+    }
+    if (notebookVideoRef.current) {
+      notebookVideoRef.current.srcObject = null;
+    }
+    setIsNotebookLive(false);
+    setNotebookAnnotatedFrame(null);
+    setNotebookFightDetected(false);
+    setNotebookConfidence(0);
+    setStreamReady(false);
+  }, []);
+
+  const startNotebookCamera = useCallback(async () => {
+    setNotebookError("");
+    setLoading(true);
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: {
+          width: { ideal: 1280 },
+          height: { ideal: 720 },
+          facingMode: "user"
+        },
+        audio: false
+      });
+      notebookStreamRef.current = stream;
+      if (notebookVideoRef.current) {
+        notebookVideoRef.current.srcObject = stream;
+        await notebookVideoRef.current.play();
+      }
+      setIsNotebookLive(true);
+      isStreamingNotebookRef.current = true;
+      isStoppedRef.current = false;
+      isPausedRef.current = false;
+      setStreamReady(true);
+      setFileName("กล้องในตัวเครื่อง (Built-in Camera)");
+      const sId = `notebook_cam_${Date.now()}`;
+      sessionIdRef.current = sId;
+
+      let lastTime = Date.now();
+      let frameCount = 0;
+      let isBusy = false;
+
+      notebookIntervalRef.current = setInterval(() => {
+        if (!isStreamingNotebookRef.current || isBusy) return;
+        const video = notebookVideoRef.current;
+        const canvas = notebookCanvasRef.current;
+        if (!video || !canvas || video.readyState < 2) return;
+
+        isBusy = true;
+        try {
+          const ctx = canvas.getContext("2d");
+          if (!ctx) {
+            isBusy = false;
+            return;
+          }
+
+          const scale = Math.min(1, 640 / (video.videoWidth || 640));
+          canvas.width = Math.round((video.videoWidth || 640) * scale);
+          canvas.height = Math.round((video.videoHeight || 480) * scale);
+          ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+
+          canvas.toBlob(async (blob) => {
+            if (!blob || !isStreamingNotebookRef.current) {
+              isBusy = false;
+              return;
+            }
+            try {
+              const formData = new FormData();
+              formData.append("file", blob, "frame.jpg");
+              formData.append("threshold", String(threshold));
+              if (selectedModelId) formData.append("model_id", selectedModelId);
+              formData.append("camera_name", "กล้องในตัวเครื่อง (Built-in Camera)");
+              formData.append("session_id", sessionIdRef.current || sId);
+
+              const apiUrl = getApiBaseUrl();
+              const res = await fetch(`${apiUrl}/api/stream/process_frame`, {
+                method: "POST",
+                body: formData
+              });
+              if (res.ok) {
+                const data = await res.json();
+                if (data.ok) {
+                  setNotebookAnnotatedFrame(data.annotated_frame);
+                  setNotebookConfidence(data.confidence);
+                  setNotebookFightDetected(data.fight_detected);
+                  setNotebookLatency(data.latency_ms);
+
+                  frameCount++;
+                  const now = Date.now();
+                  if (now - lastTime >= 1000) {
+                    setNotebookFps(Math.round((frameCount * 1000) / (now - lastTime)));
+                    frameCount = 0;
+                    lastTime = now;
+                  }
+
+                  if (data.fight_detected) {
+                    const snapId = `snap_${Date.now()}`;
+                    setActiveAlert({
+                      confidence: data.confidence,
+                      time: new Date().toLocaleTimeString("th-TH", { hour12: false }),
+                      incidentId: data.incident_id || snapId
+                    });
+                    if (data.annotated_frame) {
+                      setCapturedSnapshots(prev => [{
+                        id: snapId,
+                        url: data.annotated_frame,
+                        confidence: data.confidence,
+                        time: new Date().toLocaleTimeString("th-TH", { hour12: false }),
+                        trackIds: data.track_ids || [],
+                        incidentId: data.incident_id
+                      }, ...prev].slice(0, 20));
+                    }
+                  }
+                }
+              }
+            } catch {
+              // Ignore temporary frame fetch drops
+            } finally {
+              isBusy = false;
+            }
+          }, "image/jpeg", 0.75);
+        } catch {
+          isBusy = false;
+        }
+      }, 70); // ~14 FPS to GPU
+    } catch (err: any) {
+      console.error("Camera access error:", err);
+      setNotebookError(
+        err.name === "NotAllowedError" || err.name === "PermissionDeniedError"
+          ? "กรุณากด 'อนุญาต (Allow)' สิทธิ์การเข้าถึงกล้องในเบราว์เซอร์ เพื่อใช้งานกล้องในตัวเครื่อง"
+          : `ไม่สามารถเปิดกล้องในตัวเครื่องได้: ${err.message || err.name}`
+      );
+      setIsNotebookLive(false);
+    } finally {
+      setLoading(false);
+    }
+  }, [threshold, selectedModelId]);
+
+  useEffect(() => {
+    return () => {
+      stopNotebookCamera();
+    };
+  }, [stopNotebookCamera]);
+
   // WebSocket Live Alert Listener for Test Stream
   const handleWsEvent = useCallback((event: WSEvent) => {
     // หากไม่ได้เปิดสตรีม หรืออยู่ในสถานะหยุดชั่วคราว (Pause) หรือสั่งหยุด (Stop) ไม่รับการแจ้งเตือนเด็ดขาด
@@ -147,7 +317,7 @@ export default function TestPage() {
       const incidentId = event.incident_id || `inc_${Date.now()}`;
       const rawUrl = (event as any).thumbnail_url;
       const thumbUrl = rawUrl 
-        ? (rawUrl.startsWith("http") ? rawUrl : `${process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000"}${rawUrl}`)
+        ? (rawUrl.startsWith("http") ? rawUrl : `${getApiBaseUrl()}${rawUrl}`)
         : "";
 
       const newSnap = {
@@ -182,6 +352,82 @@ export default function TestPage() {
   }, [streamUrl]);
 
   useWebSocket(handleWsEvent);
+
+  // Fallback Polling for Test Snapshots (การันตีขึ้นการ์ดเหตุการณ์ 100% แม้เปิดดูผ่าน Tunnel หรือมือถือ 4G/5G)
+  useEffect(() => {
+    if (!streamUrl) return;
+
+    const checkLatestTestIncidents = async () => {
+      if (isStoppedRef.current) return;
+      try {
+        const res = await api.incidents.list({ limit: 10, source_type: "test" });
+        if (res && res.items && res.items.length > 0) {
+          const newSnaps: Array<{
+            id: string;
+            url: string;
+            confidence: number;
+            time: string;
+            trackIds: number[];
+            incidentId?: string;
+          }> = [];
+
+          for (const item of res.items) {
+            // แก้ไขปัญหา Timezone: เติม Z ให้ timestamp ของ UTC
+            const itemIso = item.timestamp.includes("Z") 
+              ? item.timestamp 
+              : item.timestamp.replace(" ", "T") + "Z";
+            const itemTime = new Date(itemIso).getTime();
+
+            // ดึงเหตุการณ์ที่เกิดขึ้นภายใน 10 นาทีล่าสุด
+            if (Date.now() - itemTime < 600000) {
+              const timeLabel = new Date(itemIso).toLocaleTimeString("th-TH", { hour12: false });
+              let thumbUrl = item.thumbnail_path || "";
+              if (thumbUrl && !thumbUrl.startsWith("http")) {
+                thumbUrl = `${getApiBaseUrl()}/${thumbUrl.replace(/^\/+/, "")}`;
+              }
+
+              newSnaps.push({
+                id: item.id,
+                url: thumbUrl,
+                confidence: item.confidence,
+                time: timeLabel,
+                trackIds: item.track_ids || [],
+                incidentId: item.id,
+              });
+            }
+          }
+
+          if (newSnaps.length > 0) {
+            setCapturedSnapshots(prev => {
+              const existingIds = new Set(prev.map(s => s.id));
+              const toAdd = newSnaps.filter(s => !existingIds.has(s.id));
+              if (toAdd.length === 0) return prev;
+              return [...toAdd, ...prev].slice(0, 20);
+            });
+
+            const topAlert = newSnaps[0];
+            setActiveAlert({
+              confidence: topAlert.confidence,
+              time: topAlert.time,
+              incidentId: topAlert.id,
+            });
+
+            setTimeout(() => {
+              if (!isStoppedRef.current) {
+                setActiveAlert(curr => (curr?.incidentId === topAlert.id ? null : curr));
+              }
+            }, 8000);
+          }
+        }
+      } catch {}
+    };
+
+    // ตรวจสอบทันทีรอบแรก
+    checkLatestTestIncidents();
+
+    const pollInterval = setInterval(checkLatestTestIncidents, 2000);
+    return () => clearInterval(pollInterval);
+  }, [streamUrl]);
 
   useEffect(() => {
     Promise.allSettled([
@@ -235,7 +481,7 @@ export default function TestPage() {
       const activeSessionId = sessionIdRef.current || window.__GLOBAL_TEST_SESSION?.sessionId;
       delete window.__GLOBAL_TEST_SESSION;
       if (activeSessionId) {
-        const apiUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
+        const apiUrl = getApiBaseUrl();
         navigator.sendBeacon(`${apiUrl}/api/stream/stop?session_id=${encodeURIComponent(activeSessionId)}&clear_pos=true`);
       }
     };
@@ -384,7 +630,7 @@ export default function TestPage() {
     
     // สั่ง Backend ให้ยกเลิกเฉพาะ session นี้เท่านั้น
     if (activeSessionId) {
-      const apiUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
+      const apiUrl = getApiBaseUrl();
       fetch(`${apiUrl}/api/stream/stop?session_id=${encodeURIComponent(activeSessionId)}&clear_pos=true`, { method: "POST" }).catch(() => {});
     }
   }
@@ -421,13 +667,13 @@ export default function TestPage() {
     
     // สั่ง Backend ให้ยกเลิกเฉพาะ session นี้เท่านั้น
     if (activeSessionId) {
-      const apiUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
+      const apiUrl = getApiBaseUrl();
       fetch(`${apiUrl}/api/stream/stop?session_id=${encodeURIComponent(activeSessionId)}&clear_pos=true`, { method: "POST" }).catch(() => {});
     }
   }
 
   function handleTogglePause() {
-    const apiUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
+    const apiUrl = getApiBaseUrl();
     if (isPaused) {
       // Resume: เริ่มเล่นต่อจากเฟรมและวินาทีเดิมทันที (Exact zero-skip frame resume)
       isPausedRef.current = false;
@@ -457,15 +703,27 @@ export default function TestPage() {
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
+    if (sourceType === "notebook") {
+      if (isNotebookLive) {
+        stopNotebookCamera();
+      } else {
+        startNotebookCamera();
+      }
+      return;
+    }
     if (sourceType === "file" && !file) return;
     if (sourceType === "camera" && !selectedCameraId) return;
+
+    if (isNotebookLive) {
+      stopNotebookCamera();
+    }
 
     isStoppedRef.current = false;
     isPausedRef.current = false;
     setLoading(true);
     setError("");
     const displayName = sourceType === "webcam"
-      ? `กล้องเว็บแคม USB (Webcam Index ${webcamIndex})`
+      ? `กล้องในตัวเครื่อง/เว็บแคมฮาร์ดแวร์ (Port Index ${webcamIndex})`
       : sourceType === "camera"
       ? (cameras.find(c => c.id === selectedCameraId)?.name || selectedCameraId)
       : (file?.name || "");
@@ -484,7 +742,7 @@ export default function TestPage() {
 
     if (sourceType === "camera" || sourceType === "webcam" || mode === "stream") {
       const taskPromise = (async () => {
-        const apiUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
+        const apiUrl = getApiBaseUrl();
         let targetVideoPath = "";
 
         if (sourceType === "webcam") {
@@ -576,8 +834,8 @@ export default function TestPage() {
 
   // Player container width class
   const playerWidthClass =
-    playerSize === "compact" ? "max-w-xl mx-auto" :
-    playerSize === "medium" ? "max-w-3xl mx-auto" : "w-full";
+    playerSize === "compact" ? "max-w-2xl mx-auto" :
+    playerSize === "medium" ? "max-w-5xl mx-auto" : "w-full";
 
   return (
     <div className="w-full space-y-6">
@@ -615,13 +873,30 @@ export default function TestPage() {
               {sourceType === "file" ? "FILE UPLOAD" : sourceType === "webcam" ? "USB WEBCAM DIRECT" : "LIVE CCTV RTSP/HTTP"}
             </span>
           </label>
-          <div className="grid grid-cols-3 gap-3 bg-slate-100 dark:bg-zinc-950 p-1.5 rounded-2xl border border-slate-200 dark:border-zinc-800">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 sm:gap-3 bg-slate-100 dark:bg-zinc-950 p-1.5 rounded-2xl border border-slate-200 dark:border-zinc-800">
             <button
               type="button"
               onClick={() => {
+                setSourceType("notebook");
+                setMode("stream");
+              }}
+              className={`py-2.5 px-3 rounded-xl text-xs font-semibold flex items-center justify-center gap-2 transition-all cursor-pointer ${
+                sourceType === "notebook"
+                  ? "bg-gradient-to-r from-red-600 to-red-700 text-white shadow-md shadow-red-500/20"
+                  : "text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-white"
+              }`}
+            >
+              <Laptop className="w-4 h-4 text-emerald-400" />
+              <span>กล้องในตัวเครื่อง (Direct)</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                if (isNotebookLive) stopNotebookCamera();
                 setSourceType("file");
               }}
-              className={`py-2.5 px-3 rounded-xl text-xs font-semibold flex items-center justify-center gap-2 transition-all ${
+              className={`py-2.5 px-3 rounded-xl text-xs font-semibold flex items-center justify-center gap-2 transition-all cursor-pointer ${
                 sourceType === "file"
                   ? "bg-white dark:bg-zinc-800 text-slate-900 dark:text-white shadow-sm border border-slate-200/80 dark:border-zinc-700"
                   : "text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-white"
@@ -634,26 +909,28 @@ export default function TestPage() {
             <button
               type="button"
               onClick={() => {
+                if (isNotebookLive) stopNotebookCamera();
                 setSourceType("webcam");
                 setMode("stream");
               }}
-              className={`py-2.5 px-3 rounded-xl text-xs font-semibold flex items-center justify-center gap-2 transition-all ${
+              className={`py-2.5 px-3 rounded-xl text-xs font-semibold flex items-center justify-center gap-2 transition-all cursor-pointer ${
                 sourceType === "webcam"
                   ? "bg-white dark:bg-zinc-800 text-slate-900 dark:text-white shadow-sm border border-slate-200/80 dark:border-zinc-700"
                   : "text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-white"
               }`}
             >
               <Video className="w-4 h-4 text-blue-500" />
-              <span>เว็บแคม USB (Webcam)</span>
+              <span>Device Port (0/1)</span>
             </button>
 
             <button
               type="button"
               onClick={() => {
+                if (isNotebookLive) stopNotebookCamera();
                 setSourceType("camera");
                 setMode("stream");
               }}
-              className={`py-2.5 px-3 rounded-xl text-xs font-semibold flex items-center justify-center gap-2 transition-all ${
+              className={`py-2.5 px-3 rounded-xl text-xs font-semibold flex items-center justify-center gap-2 transition-all cursor-pointer ${
                 sourceType === "camera"
                   ? "bg-white dark:bg-zinc-800 text-slate-900 dark:text-white shadow-sm border border-slate-200/80 dark:border-zinc-700"
                   : "text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-white"
@@ -671,18 +948,28 @@ export default function TestPage() {
         </div>
 
         {/* Mode Selector */}
-        {sourceType === "camera" || sourceType === "webcam" ? (
+        {sourceType === "notebook" ? (
+          <div className="bg-emerald-50/50 dark:bg-emerald-950/20 border border-emerald-200/60 dark:border-emerald-900/40 rounded-2xl p-3 px-4 flex items-center justify-between text-xs">
+            <span className="flex items-center gap-2 text-slate-700 dark:text-zinc-300 font-medium">
+              <Laptop className="w-4 h-4 text-emerald-500 animate-pulse" />
+              <span>โหมดการทำงาน: <strong className="text-emerald-600 dark:text-emerald-400">กล้องในตัวเครื่อง (Built-in Web Camera)</strong></span>
+            </span>
+            <span className="text-[10px] text-emerald-600 dark:text-emerald-400 font-mono font-bold">
+              NO USB CABLE NEEDED
+            </span>
+          </div>
+        ) : sourceType === "camera" || sourceType === "webcam" ? (
           <div className="bg-red-50/50 dark:bg-red-950/20 border border-red-200/60 dark:border-red-900/40 rounded-2xl p-3 px-4 flex items-center justify-between text-xs">
             <span className="flex items-center gap-2 text-slate-700 dark:text-zinc-300 font-medium">
               <Radio className="w-4 h-4 text-red-500 animate-pulse" />
               <span>โหมดการทำงาน: <strong className="text-red-600 dark:text-red-400">เล่นวิดีโอสดแบบ Real-Time (Live Detection)</strong></span>
             </span>
             <span className="text-[10px] text-slate-500 dark:text-zinc-400 font-mono">
-              {sourceType === "webcam" ? "USB WEBCAM STREAM" : "CCTV STREAMING MODE"}
+              {sourceType === "webcam" ? "HARDWARE PORT STREAM" : "CCTV STREAMING MODE"}
             </span>
           </div>
         ) : (
-          <div className="grid grid-cols-2 gap-3 bg-slate-100 dark:bg-zinc-950 p-1.5 rounded-2xl border border-slate-200 dark:border-zinc-800">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 sm:gap-3 bg-slate-100 dark:bg-zinc-950 p-1.5 rounded-2xl border border-slate-200 dark:border-zinc-800">
             <button
               type="button"
               onClick={() => setMode("stream")}
@@ -711,16 +998,109 @@ export default function TestPage() {
           </div>
         )}
 
-        {/* Source Input Area (File Dropzone, Webcam Selector, or Camera Selector) */}
-        {sourceType === "webcam" ? (
+        {/* Source Input Area (Built-in Camera, File Dropzone, Webcam Selector, or Camera Selector) */}
+        {sourceType === "notebook" ? (
+          <div className="bg-white dark:bg-zinc-950 border border-slate-200/90 dark:border-zinc-800 rounded-2xl p-5 space-y-4 shadow-sm">
+            <div className="flex items-center justify-between">
+              <label className="text-xs font-semibold text-slate-700 dark:text-zinc-300 flex items-center gap-2">
+                <Laptop className="w-4 h-4 text-emerald-500" />
+                <span>เชื่อมต่อกล้องในตัวเครื่อง (Built-in Camera):</span>
+              </label>
+              <span className={`text-[10px] font-mono font-bold px-2 py-0.5 rounded border ${
+                isNotebookLive 
+                  ? "bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 border-emerald-300 dark:border-emerald-800"
+                  : "bg-slate-100 dark:bg-zinc-900 text-slate-500 dark:text-zinc-400 border-slate-200 dark:border-zinc-800"
+              }`}>
+                {isNotebookLive ? "CAMERA LIVE STREAMING" : "STANDBY READY"}
+              </span>
+            </div>
+
+            <div className="p-3.5 bg-slate-50 dark:bg-zinc-900/70 border border-slate-200/80 dark:border-zinc-800 rounded-xl space-y-2">
+              <div className="flex items-start gap-2.5">
+                <CheckCircle2 className="w-4 h-4 text-emerald-500 mt-0.5 shrink-0" />
+                <div className="text-xs text-slate-600 dark:text-zinc-300 space-y-0.5">
+                  <p className="font-semibold text-slate-800 dark:text-zinc-200">
+                    เปิดใช้งานกล้องหน้าหรือกล้องในตัวเครื่องได้ทันที โดยไม่ต้องใช้สาย USB
+                  </p>
+                  <p className="text-[11px] text-slate-500 dark:text-zinc-400">
+                    ระบบดึงภาพจากกล้องในตัวเครื่องผ่านเบราว์เซอร์ แล้วส่งไปประมวลผลโมเดล AI (BiGRU BEST_NOW2) บนการ์ดจอ GPU แบบ Sub-Millisecond
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            {notebookError && (
+              <div className="p-3 bg-red-500/10 border border-red-500/30 rounded-xl text-xs text-red-600 dark:text-red-400 flex items-center gap-2">
+                <AlertTriangle className="w-4 h-4 shrink-0" />
+                <span>{notebookError}</span>
+              </div>
+            )}
+
+            <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+              <button
+                type="button"
+                onClick={() => {
+                  if (isNotebookLive) {
+                    stopNotebookCamera();
+                  } else {
+                    startNotebookCamera();
+                  }
+                }}
+                disabled={loading}
+                className={`px-5 py-2.5 rounded-xl text-xs font-semibold flex items-center gap-2 transition-all shadow-md cursor-pointer ${
+                  isNotebookLive
+                    ? "bg-zinc-800 hover:bg-zinc-700 text-white border border-zinc-700"
+                    : "bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white shadow-emerald-600/30"
+                }`}
+              >
+                {loading ? (
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                ) : isNotebookLive ? (
+                  <Square className="w-4 h-4 fill-current text-red-400" />
+                ) : (
+                  <Play className="w-4 h-4 fill-current" />
+                )}
+                <span>
+                  {loading
+                    ? "กำลังเปิดกล้องในตัวเครื่อง..."
+                    : isNotebookLive
+                    ? "หยุดการทำงานกล้อง (Stop Camera)"
+                    : "เปิดใช้งานกล้องในตัวเครื่อง (Start Built-in Camera)"}
+                </span>
+              </button>
+
+              {isNotebookLive && (
+                <div className="flex items-center gap-3 text-xs font-mono">
+                  <span className="flex items-center gap-1.5 text-slate-600 dark:text-zinc-400">
+                    <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+                    <span>{notebookFps} FPS</span>
+                  </span>
+                  <span className="text-slate-400 dark:text-zinc-600">•</span>
+                  <span className="text-slate-600 dark:text-zinc-400">{notebookLatency} ms</span>
+                  <button
+                    type="button"
+                    onClick={() => setShowAiOverlay(prev => !prev)}
+                    className={`px-2.5 py-1 rounded-lg text-[11px] font-mono border transition-all cursor-pointer ${
+                      showAiOverlay
+                        ? "bg-red-500/10 text-red-600 dark:text-red-400 border-red-500/30"
+                        : "bg-slate-100 dark:bg-zinc-800 text-slate-500 dark:text-zinc-400 border-slate-200 dark:border-zinc-700"
+                    }`}
+                  >
+                    {showAiOverlay ? "ซ่อน AI Skeleton" : "แสดง AI Skeleton"}
+                  </button>
+                </div>
+              )}
+            </div>
+          </div>
+        ) : sourceType === "webcam" ? (
           <div className="bg-white dark:bg-zinc-950 border border-slate-200/90 dark:border-zinc-800 rounded-2xl p-5 space-y-4 shadow-sm">
             <div className="flex items-center justify-between">
               <label className="text-xs font-medium text-slate-700 dark:text-zinc-300 flex items-center gap-2">
                 <Video className="w-4 h-4 text-blue-500" />
-                <span>เลือกหมายเลขกล้องเว็บแคม USB (Camera Device Index):</span>
+                <span>เลือกพอร์ตกล้องฮาร์ดแวร์ในเครื่อง (Device Port Index):</span>
               </label>
               <span className="text-[11px] text-blue-600 dark:text-blue-400 font-mono font-bold bg-blue-50 dark:bg-blue-950/60 px-2 py-0.5 rounded border border-blue-200 dark:border-blue-800">
-                DIRECTSHOW ACTIVE
+                DIRECTSHOW / MSMF
               </span>
             </div>
 
@@ -734,7 +1114,7 @@ export default function TestPage() {
                     setStreamUrl(null);
                     setResult(null);
                   }}
-                  className={`py-3 px-4 rounded-xl text-xs font-semibold flex flex-col items-center justify-center gap-1 border transition-all ${
+                  className={`py-3 px-4 rounded-xl text-xs font-semibold flex flex-col items-center justify-center gap-1 border transition-all cursor-pointer ${
                     webcamIndex === idx
                       ? "bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-400 border-blue-500 shadow-sm"
                       : "bg-slate-50 dark:bg-zinc-900 text-slate-600 dark:text-zinc-400 border-slate-200 dark:border-zinc-800 hover:bg-slate-100 dark:hover:bg-zinc-800"
@@ -742,10 +1122,10 @@ export default function TestPage() {
                 >
                   <span className="font-bold flex items-center gap-1.5">
                     <Video className="w-3.5 h-3.5" />
-                    <span>Webcam Index {idx}</span>
+                    <span>Device Index {idx}</span>
                   </span>
                   <span className="text-[10px] font-normal text-slate-500 dark:text-zinc-400">
-                    {idx === 0 ? "(กล้อง USB หลัก / Default)" : `(กล้องสำรอง ${idx + 1})`}
+                    {idx === 0 ? "(กล้องหลักในเครื่อง / Port 0)" : `(กล้องภายนอก ${idx + 1})`}
                   </span>
                 </button>
               ))}
@@ -753,7 +1133,7 @@ export default function TestPage() {
 
             <div className="flex items-center gap-2 text-[11px] text-slate-500 dark:text-zinc-400 bg-slate-50 dark:bg-zinc-900 p-2.5 rounded-xl border border-slate-200/60 dark:border-zinc-800">
               <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
-              <span>เชื่อมต่อกล้องเว็บแคม USB โดยตรงผ่าน Windows DirectShow ความเร็วสูง ไม่ต้องตั้งค่า RTSP</span>
+              <span>เปิดกล้องฮาร์ดแวร์โดยตรงผ่าน OpenCV DirectShow / MSMF (Index 0 = กล้องหลักในเครื่อง)</span>
             </div>
           </div>
         ) : sourceType === "camera" ? (
@@ -774,7 +1154,7 @@ export default function TestPage() {
 
             {cameras.length === 0 ? (
               <div className="text-center py-6 border border-dashed border-slate-200 dark:border-zinc-800 rounded-xl space-y-2">
-                <Camera className="w-8 h-8 text-slate-400 dark:text-zinc-600 mx-auto" />
+                <Camera className="w-8 h-8 text-slate-500 dark:text-zinc-400 mx-auto" />
                 <p className="text-xs text-slate-600 dark:text-zinc-400">ยังไม่มีกล้องวงจรปิดในระบบ</p>
                 <Link
                   href="/cameras"
@@ -871,7 +1251,7 @@ export default function TestPage() {
               <div className="space-y-1">
                 <p className="text-slate-800 dark:text-zinc-200 font-medium text-sm">ลากไฟล์วิดีโอมาวางที่นี่เพื่อเริ่มต้น</p>
                 <p className="text-slate-500 dark:text-zinc-400 text-xs">หรือคลิกเพื่อเลือกไฟล์วิดีโอจากเครื่อง</p>
-                <p className="text-slate-400 dark:text-zinc-600 text-[10px] font-mono pt-1">SUPPORTED FORMATS: .MP4, .AVI, .MOV, .MKV</p>
+                <p className="text-slate-500 dark:text-zinc-400 text-[10px] font-mono pt-1">SUPPORTED FORMATS: .MP4, .AVI, .MOV, .MKV</p>
               </div>
             )}
           </div>
@@ -940,49 +1320,193 @@ export default function TestPage() {
           </div>
         )}
 
-        <button
-          type="submit"
-          disabled={(sourceType === "file" && !file) || (sourceType === "camera" && !selectedCameraId) || loading}
-          className={`w-full py-3.5 font-semibold text-xs rounded-xl transition-all disabled:opacity-40 disabled:cursor-not-allowed shadow-md flex items-center justify-center gap-2 ${
-            loading
-              ? "bg-slate-700 text-white cursor-wait"
-              : (streamUrl && mode === "stream")
-              ? "bg-gradient-to-r from-emerald-600 to-teal-700 hover:from-emerald-500 hover:to-teal-600 text-white shadow-emerald-500/20 ring-2 ring-emerald-500/30"
-              : "bg-gradient-to-r from-red-600 to-red-700 hover:from-red-500 hover:to-red-600 text-white shadow-red-500/20"
-          }`}
-        >
-          {loading ? (
-            <>
-              <Loader2 className="w-4 h-4 animate-spin" />
-              <span>
-                {sourceType === "webcam"
-                  ? "กำลังเชื่อมต่อกล้องเว็บแคม USB และเริ่มประมวลผล AI..."
-                  : sourceType === "camera"
-                  ? "กำลังเชื่อมต่อสัญญาณกล้อง CCTV และเริ่มประมวลผล AI..."
-                  : "กำลังอัปโหลดวิดีโอและเริ่มประมวลผล AI..."}
-              </span>
-            </>
-          ) : (streamUrl && mode === "stream") ? (
-            <>
-              <Radio className="w-4 h-4 animate-pulse text-emerald-200" />
-              <span>กำลังเล่นสัญญาณสด Real-Time (กดอีกครั้งเพื่อเชื่อมต่อใหม่)</span>
-            </>
-          ) : (
-            <>
-              <Play className="w-4 h-4 fill-current" />
-              <span>
-                {sourceType === "webcam"
-                  ? "เริ่มสตรีมและวิเคราะห์สดจาก USB Webcam"
-                  : sourceType === "camera"
-                  ? "เริ่มดึงสัญญาณสดและตรวจจับแบบ Real-Time"
-                  : mode === "stream"
-                  ? "เริ่มเล่นวิดีโอและตรวจจับแบบ Real-Time"
-                  : "เริ่มวิเคราะห์สรุปผลทั้งวิดีโอ"}
-              </span>
-            </>
-          )}
-        </button>
+        <video ref={notebookVideoRef} playsInline muted autoPlay className="hidden" />
+        <canvas ref={notebookCanvasRef} className="hidden" />
+
+        {sourceType === "notebook" ? (
+          <button
+            type="button"
+            onClick={isNotebookLive ? stopNotebookCamera : startNotebookCamera}
+            disabled={loading}
+            className={`w-full py-3.5 font-semibold text-xs rounded-xl transition-all shadow-md flex items-center justify-center gap-2 cursor-pointer ${
+              loading
+                ? "bg-slate-700 text-white cursor-wait"
+                : isNotebookLive
+                ? "bg-gradient-to-r from-zinc-800 to-zinc-900 hover:from-zinc-700 hover:to-zinc-800 text-white border border-zinc-700 shadow-zinc-900/30"
+                : "bg-gradient-to-r from-emerald-600 to-teal-700 hover:from-emerald-500 hover:to-teal-600 text-white shadow-emerald-500/20"
+            }`}
+          >
+            {loading ? (
+              <>
+                <Loader2 className="w-4 h-4 animate-spin" />
+                <span>กำลังเชื่อมต่อกล้องในตัวเครื่องและเริ่มประมวลผล AI...</span>
+              </>
+            ) : isNotebookLive ? (
+              <>
+                <Square className="w-4 h-4 fill-current text-red-400" />
+                <span>หยุดการทำงานกล้อง (Stop Camera)</span>
+              </>
+            ) : (
+              <>
+                <Play className="w-4 h-4 fill-current" />
+                <span>เปิดใช้งานกล้องในตัวเครื่อง (Start Built-in Camera)</span>
+              </>
+            )}
+          </button>
+        ) : (
+          <button
+            type="submit"
+            disabled={(sourceType === "file" && !file) || (sourceType === "camera" && !selectedCameraId) || loading}
+            className={`w-full py-3.5 font-semibold text-xs rounded-xl transition-all disabled:opacity-40 disabled:cursor-not-allowed shadow-md flex items-center justify-center gap-2 cursor-pointer ${
+              loading
+                ? "bg-slate-700 text-white cursor-wait"
+                : (streamUrl && mode === "stream")
+                ? "bg-gradient-to-r from-emerald-600 to-teal-700 hover:from-emerald-500 hover:to-teal-600 text-white shadow-emerald-500/20 ring-2 ring-emerald-500/30"
+                : "bg-gradient-to-r from-red-600 to-red-700 hover:from-red-500 hover:to-red-600 text-white shadow-red-500/20"
+            }`}
+          >
+            {loading ? (
+              <>
+                <Loader2 className="w-4 h-4 animate-spin" />
+                <span>
+                  {sourceType === "webcam"
+                    ? "กำลังเชื่อมต่อกล้องฮาร์ดแวร์ Index และเริ่มประมวลผล AI..."
+                    : sourceType === "camera"
+                    ? "กำลังเชื่อมต่อสัญญาณกล้อง CCTV และเริ่มประมวลผล AI..."
+                    : "กำลังอัปโหลดวิดีโอและเริ่มประมวลผล AI..."}
+                </span>
+              </>
+            ) : (streamUrl && mode === "stream") ? (
+              <>
+                <Radio className="w-4 h-4 animate-pulse text-emerald-200" />
+                <span>กำลังเล่นสัญญาณสด Real-Time (กดอีกครั้งเพื่อเชื่อมต่อใหม่)</span>
+              </>
+            ) : (
+              <>
+                <Play className="w-4 h-4 fill-current" />
+                <span>
+                  {sourceType === "webcam"
+                    ? "เริ่มสตรีมและวิเคราะห์สดจาก Device Index"
+                    : sourceType === "camera"
+                    ? "เริ่มดึงสัญญาณสดและตรวจจับแบบ Real-Time"
+                    : mode === "stream"
+                    ? "เริ่มเล่นวิดีโอและตรวจจับแบบ Real-Time"
+                    : "เริ่มวิเคราะห์สรุปผลทั้งวิดีโอ"}
+                </span>
+              </>
+            )}
+          </button>
+        )}
       </form>
+
+      {/* Notebook Live Player Viewport */}
+      {sourceType === "notebook" && isNotebookLive && (
+        <div className={`transition-all duration-300 ${playerWidthClass}`}>
+          <div className="bg-white dark:bg-zinc-950 border border-slate-200/90 dark:border-zinc-800 rounded-2xl p-5 space-y-4 shadow-xl">
+            {/* Header */}
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 dark:border-zinc-800 pb-3">
+              <div className="flex items-center gap-2 text-sm font-bold text-slate-900 dark:text-white">
+                <Laptop className="w-4 h-4 text-emerald-500 animate-pulse" />
+                <span>ภาพสดจากกล้องในตัวเครื่อง (Live Built-in Camera)</span>
+              </div>
+
+              {/* Player Size Selector */}
+              <div className="flex items-center gap-1.5 bg-slate-100 dark:bg-zinc-900 p-1 rounded-xl border border-slate-200 dark:border-zinc-800">
+                <span className="text-[10px] font-mono text-slate-500 dark:text-zinc-400 px-1.5">ขนาดจอ:</span>
+                <button
+                  type="button"
+                  onClick={() => setPlayerSize("compact")}
+                  className={`px-2 py-1 rounded-lg text-[11px] font-mono transition-all cursor-pointer ${
+                    playerSize === "compact"
+                      ? "bg-white dark:bg-zinc-800 text-slate-900 dark:text-white font-bold shadow-sm"
+                      : "text-slate-500 hover:text-slate-900 dark:hover:text-white"
+                  }`}
+                >
+                  กะทัดรัด
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPlayerSize("medium")}
+                  className={`px-2 py-1 rounded-lg text-[11px] font-mono transition-all cursor-pointer ${
+                    playerSize === "medium"
+                      ? "bg-white dark:bg-zinc-800 text-slate-900 dark:text-white font-bold shadow-sm"
+                      : "text-slate-500 hover:text-slate-900 dark:hover:text-white"
+                  }`}
+                >
+                  มาตรฐาน
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPlayerSize("large")}
+                  className={`px-2 py-1 rounded-lg text-[11px] font-mono transition-all cursor-pointer ${
+                    playerSize === "large"
+                      ? "bg-white dark:bg-zinc-800 text-slate-900 dark:text-white font-bold shadow-sm"
+                      : "text-slate-500 hover:text-slate-900 dark:hover:text-white"
+                  }`}
+                >
+                  กว้างสุด
+                </button>
+              </div>
+            </div>
+
+            {/* Viewport */}
+            <div className="relative aspect-video bg-black rounded-xl overflow-hidden border border-zinc-800 shadow-2xl flex items-center justify-center group">
+              {showAiOverlay && notebookAnnotatedFrame ? (
+                /* eslint-disable-next-line @next/next/no-img-element */
+                <img
+                  src={notebookAnnotatedFrame}
+                  alt="Real-Time Pose & Fight Detection"
+                  className="w-full h-full object-contain"
+                />
+              ) : (
+                <div className="w-full h-full flex items-center justify-center text-zinc-500 font-mono text-xs">
+                  <span>กำลังรอเฟรมประมวลผล AI...</span>
+                </div>
+              )}
+
+              {/* HUD Status */}
+              <div className="absolute top-3 left-3 bg-black/80 backdrop-blur-md px-3 py-1.5 rounded-lg border border-emerald-500/40 text-[11px] font-mono text-emerald-400 flex items-center gap-2 z-10">
+                <span className="h-2 w-2 rounded-full bg-emerald-500 animate-ping" />
+                <span>LIVE BUILT-IN CAM • BiGRU BEST_NOW2 (GPU)</span>
+              </div>
+
+              {/* Fight Detected Alert Overlay */}
+              {notebookFightDetected && (
+                <div className="absolute top-3 right-3 bg-red-600/90 backdrop-blur-md px-3 py-1.5 rounded-lg border border-red-400 text-white text-xs font-bold font-mono animate-bounce flex items-center gap-1.5 shadow-lg shadow-red-600/50 z-10">
+                  <AlertTriangle className="w-4 h-4" />
+                  <span>FIGHT DETECTED: {(notebookConfidence * 100).toFixed(0)}%</span>
+                </div>
+              )}
+            </div>
+
+            {/* Action Bar */}
+            <div className="flex items-center justify-between pt-2">
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={stopNotebookCamera}
+                  className="px-4 py-2 bg-red-600 hover:bg-red-700 text-white rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-all shadow-sm cursor-pointer"
+                >
+                  <Square className="w-3.5 h-3.5 fill-current" />
+                  <span>หยุดกล้อง (Stop)</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowAiOverlay(prev => !prev)}
+                  className="px-3.5 py-2 bg-slate-100 dark:bg-zinc-900 hover:bg-slate-200 dark:hover:bg-zinc-800 text-slate-700 dark:text-zinc-300 rounded-xl text-xs font-medium border border-slate-200 dark:border-zinc-800 transition-colors cursor-pointer"
+                >
+                  {showAiOverlay ? "ซ่อน Skeleton" : "แสดง Skeleton"}
+                </button>
+              </div>
+
+              <div className="flex items-center gap-3 text-xs font-mono text-slate-500 dark:text-zinc-400">
+                <span>FPS: {notebookFps}</span>
+                <span>Latency: {notebookLatency}ms</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Real-time Stream Video Player */}
       {mode === "stream" && streamUrl && (
@@ -1179,7 +1703,7 @@ export default function TestPage() {
                   <button
                     type="button"
                     onClick={() => setCapturedSnapshots([])}
-                    className="text-[11px] font-mono text-slate-500 hover:text-red-500 transition-colors"
+                    className="text-[11px] font-mono text-slate-500 dark:text-zinc-400 hover:text-red-600 dark:hover:text-red-400 transition-colors"
                   >
                     ล้างประวัติในเซสชันนี้
                   </button>
@@ -1187,7 +1711,7 @@ export default function TestPage() {
               </div>
 
               {capturedSnapshots.length === 0 ? (
-                <div className="py-8 text-center text-xs text-slate-400 dark:text-zinc-500 font-mono">
+                <div className="py-8 text-center text-xs text-slate-500 dark:text-zinc-400 font-mono">
                   ยังไม่พบเหตุการณ์ทะเลาะวิวาท — เมื่อ AI ตรวจพบจะบันทึกภาพหลักฐานและแสดงที่นี่อัตโนมัติ
                 </div>
               ) : (

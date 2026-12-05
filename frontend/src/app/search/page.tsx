@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect, useRef, useCallback } from "react";
-import { api } from "@/lib/api";
+import { api, getApiBaseUrl } from "@/lib/api";
 import type { SemanticVideo, SemanticSegment, SemanticSearchResponse } from "@/types";
 import { useLanguage } from "@/components/LanguageProvider";
 import {
@@ -38,6 +38,7 @@ export default function SemanticSearchPage() {
   const [totalMatches, setTotalMatches] = useState(0);
   const [isSearching, setIsSearching] = useState(false);
   const [hasSearched, setHasSearched] = useState(false);
+  const [searchLimit, setSearchLimit] = useState<number>(50);
 
   // Video library & indexing state
   const [videos, setVideos] = useState<SemanticVideo[]>([]);
@@ -52,8 +53,10 @@ export default function SemanticSearchPage() {
   const [playbackSpeed, setPlaybackSpeed] = useState<number>(1);
   const [currentPlayTime, setCurrentPlayTime] = useState<number>(0);
   const [isPlaying, setIsPlaying] = useState<boolean>(false);
+  const [downloadingClipId, setDownloadingClipId] = useState<string | null>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
   const playerContainerRef = useRef<HTMLDivElement>(null);
+  const targetSeekTimeRef = useRef<number | null>(null);
 
   // Quick suggestions
   const SUGGESTIONS = [
@@ -71,7 +74,7 @@ export default function SemanticSearchPage() {
   const getMediaUrl = (url?: string | null) => {
     if (!url) return "";
     if (url.startsWith("http")) return url;
-    const base = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
+    const base = getApiBaseUrl();
     return `${base}${url.startsWith("/") ? "" : "/"}${url}`;
   };
 
@@ -119,20 +122,17 @@ export default function SemanticSearchPage() {
   }, [activeVideo]);
 
   // Handle Search
-  const handleSearch = async (searchQuery?: string) => {
+  const handleSearch = useCallback(async (searchQuery?: string, customLimit?: number, customVideoFilter?: string) => {
     const q = searchQuery !== undefined ? searchQuery : query;
-    if (!q.trim()) {
-      setSearchResults([]);
-      setHasSearched(false);
-      return;
-    }
+    const effLimit = customLimit !== undefined ? customLimit : searchLimit;
+    const vFilter = customVideoFilter !== undefined ? customVideoFilter : selectedVideoFilter;
     setIsSearching(true);
     setHasSearched(true);
     try {
       const res: SemanticSearchResponse = await api.semantic.search({
         q: q.trim(),
-        video_id: selectedVideoFilter || undefined,
-        limit: 50,
+        video_id: vFilter || undefined,
+        limit: effLimit,
       });
       setSearchResults(res.results || []);
       setTotalMatches(res.total_matches || 0);
@@ -152,30 +152,81 @@ export default function SemanticSearchPage() {
     } finally {
       setIsSearching(false);
     }
+  }, [query, searchLimit, selectedVideoFilter, videos, activeVideo]);
+
+  // Initial auto-load all segments on page mount
+  useEffect(() => {
+    handleSearch("", 50);
+  }, []);
+
+  // Download clip handler
+  const handleDownloadClip = async (e: React.MouseEvent, seg: SemanticSegment) => {
+    e.stopPropagation();
+    try {
+      setDownloadingClipId(seg.id);
+      const downloadUrl = api.semantic.getExportClipUrl(seg.video_id, seg.start_sec, 15);
+      const res = await fetch(downloadUrl);
+      if (!res.ok) {
+        const errJson = await res.json().catch(() => null);
+        throw new Error(errJson?.detail || "ไม่สามารถตัดคลิปได้");
+      }
+      const blob = await res.blob();
+      const blobUrl = window.URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = blobUrl;
+      a.download = `clip_${seg.video_id}_${Math.floor(seg.start_sec)}s.mp4`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      window.URL.revokeObjectURL(blobUrl);
+    } catch (err: unknown) {
+      alert(err instanceof Error ? err.message : "เกิดข้อผิดพลาดในการโหลดคลิป");
+    } finally {
+      setDownloadingClipId(null);
+    }
   };
 
   // Jump to segment in video player
   const handleJumpToSegment = (seg: SemanticSegment) => {
-    // If different video, switch active video
-    const targetVideo = videos.find((v) => v.video_id === seg.video_id);
-    if (targetVideo && (!activeVideo || activeVideo.video_id !== targetVideo.video_id)) {
-      setActiveVideo(targetVideo);
-    }
-
     setActiveSegment(seg);
+    const targetSeekSec = Math.max(0, seg.start_sec);
 
-    // Give DOM a tick to update video src if changed
-    setTimeout(() => {
+    const foundVideo = videos.find((v) => v.video_id === seg.video_id);
+    const targetVideo: SemanticVideo = foundVideo || {
+      video_id: seg.video_id,
+      filename: seg.video_title || `${seg.video_id}.mp4`,
+      video_path: seg.video_path || "",
+      video_url: (seg as unknown as { video_url?: string }).video_url || 
+        (seg.video_path?.includes("/clips/") 
+          ? `/clips/${seg.video_title || seg.video_id + ".mp4"}` 
+          : `/uploads/${seg.video_title || seg.video_id + ".mp4"}`),
+      file_size_mb: 0,
+      is_indexed: true,
+      total_segments: 1,
+      duration_seconds: seg.end_sec,
+      indexed_at: undefined,
+      status: "idle",
+    };
+
+    const isDifferentVideo = !activeVideo || activeVideo.video_id !== targetVideo.video_id;
+
+    if (isDifferentVideo) {
+      targetSeekTimeRef.current = targetSeekSec;
+      setActiveVideo(targetVideo);
+    } else {
       if (videoRef.current) {
-        videoRef.current.currentTime = Math.max(0, seg.start_sec);
-        videoRef.current.play().catch(() => {});
+        videoRef.current.currentTime = targetSeekSec;
+        const playPromise = videoRef.current.play();
+        if (playPromise !== undefined) {
+          playPromise.catch(() => {});
+        }
         setIsPlaying(true);
       }
-    }, 100);
+    }
 
-    // Scroll player into view on small screens
-    if (window.innerWidth < 1024 && playerContainerRef.current) {
-      playerContainerRef.current.scrollIntoView({ behavior: "smooth" });
+    // Scroll player into view smoothly
+    if (playerContainerRef.current) {
+      playerContainerRef.current.scrollIntoView({ behavior: "smooth", block: "center" });
     }
   };
 
@@ -269,7 +320,7 @@ export default function SemanticSearchPage() {
   const indexedCount = videos.filter((v) => v.is_indexed).length;
 
   return (
-    <div className="space-y-6 max-w-7xl mx-auto pb-12">
+    <div className="w-full space-y-6 pb-12">
       {/* ─── Page Header ─────────────────────────────────────────── */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-zinc-200 dark:border-zinc-800 pb-5">
         <div>
@@ -319,7 +370,7 @@ export default function SemanticSearchPage() {
             </div>
             <button
               onClick={fetchVideos}
-              className="text-xs flex items-center gap-1 text-zinc-500 hover:text-indigo-400 transition"
+              className="text-xs flex items-center gap-1 text-slate-600 dark:text-zinc-400 hover:text-indigo-600 dark:hover:text-indigo-400 transition"
             >
               <RefreshCw className="w-3 h-3" /> รีเฟรชรายการ
             </button>
@@ -327,12 +378,12 @@ export default function SemanticSearchPage() {
 
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
             {isLoadingVideos ? (
-              <div className="col-span-full py-8 text-center text-sm text-zinc-500 flex items-center justify-center gap-2">
+              <div className="col-span-full py-8 text-center text-sm text-slate-600 dark:text-zinc-400 flex items-center justify-center gap-2">
                 <Loader2 className="w-4 h-4 animate-spin text-indigo-500" />
                 กำลังโหลดรายการวิดีโอ...
               </div>
             ) : videos.length === 0 ? (
-              <div className="col-span-full py-8 text-center text-sm text-zinc-500">
+              <div className="col-span-full py-8 text-center text-sm text-slate-600 dark:text-zinc-400">
                 ไม่พบวิดีโอในระบบ (กรุณาอัปโหลดวิดีโอที่หน้าทดสอบก่อน)
               </div>
             ) : (
@@ -360,12 +411,12 @@ export default function SemanticSearchPage() {
                             <CheckCircle2 className="w-3 h-3" /> Indexed ({vid.total_segments})
                           </span>
                         ) : (
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md font-medium text-[11px] bg-zinc-500/10 text-zinc-400 border border-zinc-500/20 shrink-0">
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md font-medium text-[11px] bg-slate-100 dark:bg-zinc-800 text-slate-600 dark:text-zinc-400 border border-slate-200 dark:border-zinc-700 shrink-0">
                             ยังไม่ได้ Index
                           </span>
                         )}
                       </div>
-                      <div className="text-zinc-500 dark:text-zinc-400 mt-1 flex items-center gap-3">
+                      <div className="text-slate-600 dark:text-zinc-400 mt-1 flex items-center gap-3">
                         <span>ความยาว: {formatSeconds(vid.duration_seconds || 0)}</span>
                         <span>ขนาด: {vid.file_size_mb} MB</span>
                       </div>
@@ -435,23 +486,22 @@ export default function SemanticSearchPage() {
         {/* Search Bar & Scope */}
         <div className="flex flex-col md:flex-row items-center gap-3">
           <div className="relative flex-1 w-full">
-            <Search className="w-5 h-5 absolute left-3.5 top-1/2 -translate-y-1/2 text-zinc-400" />
+            <Search className="w-5 h-5 absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 dark:text-zinc-500" />
             <input
               type="text"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               onKeyDown={(e) => e.key === "Enter" && handleSearch()}
               placeholder={t.search_placeholder}
-              className="w-full pl-11 pr-24 py-3 rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 text-sm focus:outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400"
+              className="w-full pl-11 pr-24 py-3 rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 text-sm focus:outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 text-zinc-900 dark:text-zinc-100 placeholder:text-slate-400 dark:placeholder:text-zinc-500"
             />
             {query && (
               <button
                 onClick={() => {
                   setQuery("");
-                  setSearchResults([]);
-                  setHasSearched(false);
+                  handleSearch("", searchLimit, selectedVideoFilter);
                 }}
-                className="absolute right-24 top-1/2 -translate-y-1/2 text-xs text-zinc-400 hover:text-zinc-600 px-1 py-1"
+                className="absolute right-24 top-1/2 -translate-y-1/2 text-xs text-slate-500 dark:text-zinc-400 hover:text-slate-800 dark:hover:text-zinc-200 px-1 py-1"
               >
                 ล้าง
               </button>
@@ -467,11 +517,16 @@ export default function SemanticSearchPage() {
           </div>
 
           {/* Video Filter Select */}
-          <div className="w-full md:w-64 shrink-0">
+          <div className="w-full md:w-56 shrink-0">
             <select
               value={selectedVideoFilter}
-              onChange={(e) => setSelectedVideoFilter(e.target.value)}
-              className="w-full py-3 px-3 rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 text-sm text-zinc-800 dark:text-zinc-200 focus:outline-none focus:border-indigo-500"
+              onChange={(e) => {
+                const newFilter = e.target.value;
+                setSelectedVideoFilter(newFilter);
+                handleSearch(query, searchLimit, newFilter);
+              }}
+              className="w-full py-3 px-3 rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 text-xs text-zinc-800 dark:text-zinc-200 focus:outline-none focus:border-indigo-500"
+              title="กรองการค้นหาเฉพาะวิดีโอที่เลือก"
             >
               <option value="">{t.search_all_videos}</option>
               {videos.map((v) => (
@@ -481,11 +536,30 @@ export default function SemanticSearchPage() {
               ))}
             </select>
           </div>
+
+          {/* Result Limit Dropdown */}
+          <div className="w-full md:w-40 shrink-0">
+            <select
+              value={searchLimit}
+              onChange={(e) => {
+                const newLimit = Number(e.target.value);
+                setSearchLimit(newLimit);
+                handleSearch(query, newLimit, selectedVideoFilter);
+              }}
+              className="w-full py-3 px-3 rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 text-xs font-medium text-zinc-800 dark:text-zinc-200 focus:outline-none focus:border-indigo-500"
+              title="เลือกจำนวนผลการสืบค้นสูงสุดที่ต้องการแสดงผล"
+            >
+              <option value={25}>25 {language === "th" ? "รายการ" : "results"}</option>
+              <option value={50}>50 {language === "th" ? "รายการ (แนะนำ)" : "results (rec.)"}</option>
+              <option value={100}>100 {language === "th" ? "รายการ" : "results"}</option>
+              <option value={200}>200 {language === "th" ? "รายการ" : "results"}</option>
+            </select>
+          </div>
         </div>
 
         {/* Quick Suggestion Chips */}
         <div className="flex flex-wrap items-center gap-2 pt-1 text-xs">
-          <span className="text-zinc-400 font-medium flex items-center gap-1">
+          <span className="text-slate-600 dark:text-zinc-400 font-medium flex items-center gap-1">
             <Sparkles className="w-3.5 h-3.5 text-indigo-400" /> {t.search_quick_suggestions}
           </span>
           {SUGGESTIONS.map((item) => (
@@ -517,13 +591,24 @@ export default function SemanticSearchPage() {
                   className="w-full h-full object-contain"
                   controls
                   playsInline
+                  onLoadedMetadata={() => {
+                    if (targetSeekTimeRef.current !== null && videoRef.current) {
+                      videoRef.current.currentTime = targetSeekTimeRef.current;
+                      targetSeekTimeRef.current = null;
+                      const playPromise = videoRef.current.play();
+                      if (playPromise !== undefined) {
+                        playPromise.catch(() => {});
+                      }
+                      setIsPlaying(true);
+                    }
+                  }}
                   onTimeUpdate={handleTimeUpdate}
                   onPlay={() => setIsPlaying(true)}
                   onPause={() => setIsPlaying(false)}
                 />
               ) : (
-                <div className="text-center text-zinc-500 p-8 space-y-2">
-                  <VideoIcon className="w-12 h-12 mx-auto stroke-1 text-zinc-600" />
+                <div className="text-center text-zinc-400 p-8 space-y-2">
+                  <VideoIcon className="w-12 h-12 mx-auto stroke-1 text-zinc-500" />
                   <p className="text-sm">กรุณาเลือกวิดีโอเพื่อเปิดรับชม</p>
                 </div>
               )}
@@ -537,7 +622,7 @@ export default function SemanticSearchPage() {
                   <span className="font-medium text-zinc-100 truncate max-w-[240px]" title={activeVideo.filename}>
                     {activeVideo.filename}
                   </span>
-                  <span className="text-zinc-500 font-mono">
+                  <span className="text-zinc-400 font-mono">
                     [{formatSeconds(currentPlayTime)} / {formatSeconds(activeVideo.duration_seconds || 0)}]
                   </span>
                 </div>
@@ -565,7 +650,7 @@ export default function SemanticSearchPage() {
           {/* ── Segment Timeline Navigation ────────────────────── */}
           {activeVideo && videoSegments.length > 0 && (
             <div className="p-4 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 space-y-2">
-              <div className="flex items-center justify-between text-xs text-zinc-500">
+              <div className="flex items-center justify-between text-xs text-slate-500 dark:text-zinc-400">
                 <span className="font-semibold text-zinc-700 dark:text-zinc-300 flex items-center gap-1.5">
                   <Clock className="w-3.5 h-3.5 text-indigo-400" /> แถบช่วงเวลาวิดีโอ (Timeline Segments)
                 </span>
@@ -631,15 +716,25 @@ export default function SemanticSearchPage() {
                     </span>
                   ))}
                 </div>
-                <a
-                  href={api.semantic.getExportClipUrl(activeSegment.video_id, activeSegment.start_sec, 15)}
-                  download={`clip_${activeSegment.video_id}_${Math.floor(activeSegment.start_sec)}s.mp4`}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold shadow-sm transition shrink-0"
+                <button
+                  type="button"
+                  onClick={(e) => handleDownloadClip(e, activeSegment)}
+                  disabled={downloadingClipId === activeSegment.id}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold shadow-sm transition shrink-0 disabled:opacity-50 cursor-pointer"
                   title="ตัดและดาวน์โหลดคลิป 15 วินาทีตรงจุดนี้ออกมาเป็นไฟล์ MP4"
                 >
-                  <Download className="w-3.5 h-3.5" />
-                  <span>ดาวน์โหลดคลิปช่วงนี้ (.mp4)</span>
-                </a>
+                  {downloadingClipId === activeSegment.id ? (
+                    <>
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      <span>กำลังตัดคลิป...</span>
+                    </>
+                  ) : (
+                    <>
+                      <Download className="w-3.5 h-3.5" />
+                      <span>ดาวน์โหลดคลิปช่วงนี้ (.mp4)</span>
+                    </>
+                  )}
+                </button>
               </div>
             </div>
           )}
@@ -654,14 +749,14 @@ export default function SemanticSearchPage() {
             </h2>
             {hasSearched && (
               <span className="text-xs px-2.5 py-0.5 rounded-full bg-indigo-500/10 text-indigo-400 font-medium border border-indigo-500/20">
-                พบ {totalMatches} รายการ
+                {language === "th" ? `แสดงผล ${searchResults.length} รายการ (สูงสุด ${searchLimit})` : `Showing ${searchResults.length} matches (Max ${searchLimit})`}
               </span>
             )}
           </div>
 
           {/* Results List */}
           {isSearching ? (
-            <div className="p-12 text-center text-sm text-zinc-500 flex flex-col items-center justify-center gap-3 bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-200 dark:border-zinc-800">
+            <div className="p-12 text-center text-sm text-slate-600 dark:text-zinc-400 flex flex-col items-center justify-center gap-3 bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-200 dark:border-zinc-800">
               <Loader2 className="w-8 h-8 animate-spin text-indigo-500" />
               <span>กำลังค้นหาข้อมูลในตารางคำบรรยายเชิงความหมาย...</span>
             </div>
@@ -692,7 +787,7 @@ export default function SemanticSearchPage() {
                             className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                           />
                         ) : (
-                          <div className="w-full h-full flex items-center justify-center text-zinc-600">
+                          <div className="w-full h-full flex items-center justify-center text-zinc-500">
                             <VideoIcon className="w-6 h-6" />
                           </div>
                         )}
@@ -722,8 +817,8 @@ export default function SemanticSearchPage() {
                         </div>
 
                         <div className="flex items-center justify-between pt-1">
-                          <span className="text-zinc-500 flex items-center gap-1">
-                            <Users className="w-3 h-3 text-zinc-400" /> {seg.people_count} คน
+                          <span className="text-slate-600 dark:text-zinc-400 flex items-center gap-1">
+                            <Users className="w-3 h-3 text-slate-500 dark:text-zinc-400" /> {seg.people_count} คน
                           </span>
                           <div className="flex items-center gap-1.5">
                             <button
@@ -735,16 +830,25 @@ export default function SemanticSearchPage() {
                             >
                               <Play className="w-3 h-3 fill-current" /> ดูช่วงนี้
                             </button>
-                            <a
-                              href={api.semantic.getExportClipUrl(seg.video_id, seg.start_sec, 15)}
-                              download={`clip_${seg.video_id}_${Math.floor(seg.start_sec)}s.mp4`}
-                              onClick={(e) => e.stopPropagation()}
-                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-zinc-100 hover:bg-zinc-200 dark:bg-zinc-800 dark:hover:bg-zinc-700 text-zinc-700 dark:text-zinc-300 hover:text-indigo-500 text-[10.5px] font-medium border border-zinc-200 dark:border-zinc-750 transition"
+                            <button
+                              type="button"
+                              onClick={(e) => handleDownloadClip(e, seg)}
+                              disabled={downloadingClipId === seg.id}
+                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-zinc-100 hover:bg-zinc-200 dark:bg-zinc-800 dark:hover:bg-zinc-700 text-zinc-700 dark:text-zinc-300 hover:text-indigo-500 text-[10.5px] font-medium border border-zinc-200 dark:border-zinc-700 transition disabled:opacity-50 cursor-pointer"
                               title="ตัดและดาวน์โหลดคลิป 15 วินาทีช่วงนี้เป็นไฟล์ MP4"
                             >
-                              <Download className="w-3 h-3 text-indigo-500" />
-                              <span>โหลดคลิป</span>
-                            </a>
+                              {downloadingClipId === seg.id ? (
+                                <>
+                                  <Loader2 className="w-3 h-3 animate-spin text-indigo-500" />
+                                  <span>กำลังตัดคลิป...</span>
+                                </>
+                              ) : (
+                                <>
+                                  <Download className="w-3 h-3 text-indigo-500" />
+                                  <span>โหลดคลิป</span>
+                                </>
+                              )}
+                            </button>
                           </div>
                         </div>
                       </div>
@@ -776,17 +880,17 @@ export default function SemanticSearchPage() {
               })}
             </div>
           ) : hasSearched ? (
-            <div className="p-12 text-center text-zinc-500 bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-200 dark:border-zinc-800 space-y-3">
-              <AlertCircle className="w-10 h-10 mx-auto text-zinc-400" />
+            <div className="p-12 text-center text-slate-600 dark:text-zinc-400 bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-200 dark:border-zinc-800 space-y-3">
+              <AlertCircle className="w-10 h-10 mx-auto text-slate-400 dark:text-zinc-500" />
               <p className="text-sm font-medium text-zinc-700 dark:text-zinc-300">
                 {t.search_no_results}
               </p>
-              <p className="text-xs text-zinc-400">
+              <p className="text-xs text-slate-600 dark:text-zinc-400">
                 ลองปรับเปลี่ยนคำค้นหา เช่น ระบุสีเสื้อผ้า (&quot;เสื้อแดง&quot;, &quot;เสื้อดำ&quot;), กางเกง (&quot;กางเกงยีนส์&quot;) หรือจำนวนคน (&quot;2 คน&quot;)
               </p>
             </div>
           ) : (
-            <div className="p-8 text-center text-zinc-500 bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-200 dark:border-zinc-800 space-y-4">
+            <div className="p-8 text-center text-slate-600 dark:text-zinc-400 bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-200 dark:border-zinc-800 space-y-4">
               <div className="p-4 rounded-full bg-indigo-500/10 text-indigo-400 w-14 h-14 mx-auto flex items-center justify-center">
                 <Search className="w-7 h-7" />
               </div>
@@ -794,7 +898,7 @@ export default function SemanticSearchPage() {
                 <p className="text-sm font-semibold text-zinc-800 dark:text-zinc-200">
                   ค้นหาวิดีโอด้วยภาษาธรรมชาติ (Semantic Search)
                 </p>
-                <p className="text-xs text-zinc-400 leading-relaxed max-w-sm mx-auto">
+                <p className="text-xs text-slate-600 dark:text-zinc-400 leading-relaxed max-w-sm mx-auto">
                   พิมพ์คำอธิบายลักษณะบุคคล พฤติกรรม หรือสีเสื้อผ้า เพื่อค้นหาช่วงเวลาที่เกิดเหตุการณ์ในวิดีโอได้อย่างแม่นยำ
                 </p>
               </div>

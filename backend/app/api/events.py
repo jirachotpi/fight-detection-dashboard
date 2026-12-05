@@ -103,16 +103,19 @@ async def receive_fight_event(
             "timestamp": timestamp
         }
 
-        # Send email alert (async, non-blocking) only if SMTP is configured
-        if settings.alert_email_list and settings.SMTP_USER and settings.SMTP_HOST:
-            async def _send_and_update(inc_id, adata, thumb):
+        # Send email alert (async, non-blocking) using effective SMTP settings (DB / .env)
+        async def _send_and_update(inc_id, adata, thumb):
+            try:
                 success = await send_fight_alert_email(adata, thumb)
                 if success:
                     await db.incidents.update_one(
                         {"_id": inc_id},
                         {"$set": {"alert_sent": True}}
                     )
-            asyncio.create_task(_send_and_update(result.inserted_id, alert_data, thumbnail_bytes))
+            except Exception as e:
+                logger.error(f"Error in background email task: {e}")
+
+        asyncio.create_task(_send_and_update(result.inserted_id, alert_data, thumbnail_bytes))
 
         # WebSocket broadcast
         ws_event = {
@@ -125,11 +128,6 @@ async def receive_fight_event(
             "timestamp": timestamp
         }
         await notify_fight_event(ws_event)
-
-        # Redis broadcast (for multi-server setup)
-        redis = get_redis()
-        if redis:
-            await redis.publish("fight_events", json.dumps(ws_event, default=str))
 
     return {"ok": True, "incident_ids": incident_ids}
 

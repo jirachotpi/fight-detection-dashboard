@@ -38,9 +38,8 @@ if not exist "venv" (
 call venv\Scripts\activate.bat
 echo Installing Backend & AI dependencies...
 pip install --upgrade pip
-pip install -r requirements.txt
 pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
-pip install opencv-python-headless ultralytics
+pip install -r requirements.txt
 
 echo.
 echo [3/3] Setting up Frontend dependencies (Next.js)...

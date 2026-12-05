@@ -15,9 +15,7 @@ RUN pip install --no-cache-dir torch torchvision --index-url https://download.py
 
 # Install Backend and AI dependencies
 COPY backend/requirements.txt /app/backend-requirements.txt
-RUN pip install --no-cache-dir -r /app/backend-requirements.txt \
-    opencv-python-headless \
-    ultralytics
+RUN pip install --no-cache-dir -r /app/backend-requirements.txt
 
 # Copy Backend and AI Engine code
 COPY backend /app/backend

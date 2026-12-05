@@ -5,7 +5,7 @@ import secrets
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
-        env_file=".env",
+        env_file=(".env", "backend/.env", "../.env"),
         env_file_encoding="utf-8",
         case_sensitive=False,
         extra="ignore"
@@ -19,8 +19,11 @@ class Settings(BaseSettings):
     REDIS_URL: str = "redis://localhost:6379"
 
     # JWT
-    JWT_SECRET: str = secrets.token_urlsafe(32)
+    JWT_SECRET: str = "fight-detection-production-secret-key-32chars-fallback"
     JWT_EXPIRE_HOURS: int = 24
+
+    # CORS
+    ALLOWED_ORIGINS: str = "http://localhost:3000,http://127.0.0.1:3000"
 
     # Email / SMTP
     SMTP_HOST: str = "smtp.gmail.com"
@@ -34,7 +37,7 @@ class Settings(BaseSettings):
     DASHBOARD_URL: str = "http://localhost:3000"
 
     # AI Engine API Key
-    AI_ENGINE_API_KEY: str = secrets.token_urlsafe(32)
+    AI_ENGINE_API_KEY: str = "fight-detection-internal-ai-engine-key"
 
     # Storage
     CLIPS_DIR: str = "./clips"

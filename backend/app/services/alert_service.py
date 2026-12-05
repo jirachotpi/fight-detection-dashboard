@@ -3,10 +3,36 @@ import asyncio
 from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
 from email.mime.image import MIMEImage
+from email.utils import formataddr
+from email.header import Header
 from app.core.config import settings
 import logging
 
 logger = logging.getLogger(__name__)
+
+
+def _build_from_header(smtp_cfg: dict) -> str:
+    """สร้าง From Header ที่รองรับทั้ง Display Name ภาษาไทยและ Email Address ตามมาตรฐาน RFC 5322"""
+    user_email = smtp_cfg.get("smtp_user", "")
+    from_val = (smtp_cfg.get("smtp_from") or "").strip()
+
+    if not from_val:
+        return user_email
+
+    # กรณีผู้ใช้กรอกเป็น "Name <email@domain.com>"
+    if "<" in from_val and ">" in from_val:
+        name_part = from_val[:from_val.index("<")].strip().strip('"\'')
+        email_part = from_val[from_val.index("<")+1:from_val.index(">")].strip()
+        if name_part:
+            return formataddr((str(Header(name_part, "utf-8")), email_part))
+        return email_part
+    elif "@" in from_val:
+        # กรณีระบุเป็นอีเมลล้วนๆ
+        return from_val
+    else:
+        # กรณีระบุเป็นชื่ออย่างเดียว เช่น "ระบบแจ้งเตือน AI CCTV"
+        return formataddr((str(Header(from_val, "utf-8")), user_email))
+
 
 
 async def get_effective_smtp_settings() -> dict:
@@ -78,7 +104,7 @@ async def send_fight_alert_email(incident: dict, thumbnail_bytes: bytes = None) 
     try:
         msg = MIMEMultipart("related")
         msg["Subject"] = f"[แจ้งเตือน] ตรวจพบการทะเลาะวิวาท — {incident.get('camera_name', '')}"
-        msg["From"] = smtp_cfg.get("smtp_from") or smtp_cfg.get("smtp_user")
+        msg["From"] = _build_from_header(smtp_cfg)
         msg["To"] = ", ".join(smtp_cfg["alert_emails"])
 
         confidence_pct = f"{incident.get('confidence', 0) * 100:.1f}%"
@@ -153,7 +179,7 @@ async def send_test_email(test_recipient: str = None) -> tuple[bool, str]:
 
     msg = MIMEMultipart()
     msg["Subject"] = "[ทดสอบ] ระบบแจ้งเตือน AI Fight Detection (Test Notification)"
-    msg["From"] = smtp_cfg.get("smtp_from") or smtp_cfg.get("smtp_user")
+    msg["From"] = _build_from_header(smtp_cfg)
     msg["To"] = recipient
 
     body = f"""

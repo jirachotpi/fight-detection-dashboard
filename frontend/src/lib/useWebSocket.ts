@@ -2,8 +2,22 @@
 
 import { useEffect, useRef } from "react";
 import type { WSEvent } from "@/types";
+import { IS_DEMO_MODE } from "@/lib/demoData";
 
-const WS_URL = process.env.NEXT_PUBLIC_WS_URL || "ws://localhost:8000/ws";
+export function getWsBaseUrl(): string {
+  if (process.env.NEXT_PUBLIC_WS_URL && !process.env.NEXT_PUBLIC_WS_URL.includes("localhost")) {
+    return process.env.NEXT_PUBLIC_WS_URL;
+  }
+  if (typeof window !== "undefined") {
+    const wsProto = window.location.protocol === "https:" ? "wss:" : "ws:";
+    const hostname = window.location.hostname;
+    if (hostname === "localhost" || hostname === "127.0.0.1") {
+      return `${wsProto}//${hostname}:8000/ws`;
+    }
+    return `${wsProto}//${window.location.host}/ws`;
+  }
+  return process.env.NEXT_PUBLIC_WS_URL || "ws://localhost:8000/ws";
+}
 
 export function useWebSocket(onEvent?: (event: WSEvent) => void) {
   const wsRef = useRef<WebSocket | null>(null);
@@ -15,6 +29,7 @@ export function useWebSocket(onEvent?: (event: WSEvent) => void) {
   }, [onEvent]);
 
   useEffect(() => {
+    if (IS_DEMO_MODE) return;
     let isMounted = true;
 
     function connect() {
@@ -43,7 +58,8 @@ export function useWebSocket(onEvent?: (event: WSEvent) => void) {
         return;
       }
 
-      const ws = new WebSocket(`${WS_URL}?token=${token}`);
+      const wsUrl = getWsBaseUrl();
+      const ws = new WebSocket(`${wsUrl}?token=${token}`);
       wsRef.current = ws;
 
       ws.onmessage = (event) => {

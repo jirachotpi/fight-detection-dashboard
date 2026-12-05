@@ -65,7 +65,13 @@ async def list_incidents(
     db = get_db()
     query = {}
     if camera_id:
-        query["camera_id"] = validate_object_id(camera_id)
+        if ObjectId.is_valid(camera_id):
+            query["$or"] = [
+                {"camera_id": ObjectId(camera_id)},
+                {"camera_id": camera_id}
+            ]
+        else:
+            query["camera_id"] = camera_id
     if reviewed is not None:
         query["reviewed"] = reviewed
     if start_date or end_date:
@@ -193,6 +199,50 @@ async def clear_test_incidents(current_user: dict = Depends(get_current_user)):
         "message": f"ลบประวัติการทดสอบสำเร็จทั้งหมด {result.deleted_count} รายการ",
         "deleted_count": result.deleted_count
     }
+
+
+@router.post("/{incident_id}/resend-email")
+async def resend_incident_email(
+    incident_id: str,
+    current_user: dict = Depends(get_current_user)
+):
+    """ส่งอีเมลแจ้งเตือนสำหรับเหตุการณ์นี้ซ้ำ (Manual Resend Email Alert)"""
+    from app.core.config import settings
+    db = get_db()
+    obj_id = validate_object_id(incident_id)
+    doc = await db.incidents.find_one({"_id": obj_id})
+    if not doc:
+        raise HTTPException(status_code=404, detail="Incident not found")
+
+    alert_data = {
+        "id": str(doc["_id"]),
+        "camera_name": doc.get("camera_name", "Unknown"),
+        "location": doc.get("location", ""),
+        "confidence": doc.get("confidence", 0.0),
+        "timestamp": doc.get("timestamp", datetime.now(timezone.utc)).strftime("%Y-%m-%d %H:%M:%S UTC")
+    }
+
+    thumbnail_bytes = None
+    thumb_path = doc.get("thumbnail_path")
+    if thumb_path:
+        norm = os.path.normpath(thumb_path).lstrip("\\/")
+        if norm.startswith("thumbnails/"):
+            norm = norm[len("thumbnails/"):]
+        full_thumb_path = os.path.abspath(os.path.join(settings.THUMBNAILS_DIR, norm))
+        if os.path.exists(full_thumb_path):
+            async with aiofiles.open(full_thumb_path, "rb") as f:
+                thumbnail_bytes = await f.read()
+
+    success = await send_fight_alert_email(alert_data, thumbnail_bytes)
+    if success:
+        await db.incidents.update_one(
+            {"_id": obj_id},
+            {"$set": {"alert_sent": True}}
+        )
+        return {"ok": True, "message": "ส่งอีเมลแจ้งเตือนสำเร็จเรียบร้อยแล้ว"}
+    else:
+        raise HTTPException(status_code=500, detail="ไม่สามารถส่งอีเมลแจ้งเตือนได้ กรุณาตรวจสอบการตั้งค่า SMTP ในหน้า Settings")
+
 
 
 @router.delete("/{incident_id}")

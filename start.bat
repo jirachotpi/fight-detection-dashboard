@@ -18,40 +18,34 @@ if %ERRORLEVEL% NEQ 0 (
 
 :: 1. Launch Backend in Parallel (Port 8000)
 echo [1/3] Launching Backend API (Port 8000)...
-:: Ensure WSL does not intercept Port 8000 (Native Windows Python is required for DirectShow USB Webcam)
-where wsl >nul 2>&1
-if %ERRORLEVEL% EQU 0 (
-    wsl -u root pkill -9 -f uvicorn >nul 2>&1
-    wsl -u root killall -9 python >nul 2>&1
-    wsl -u root killall -9 python3 >nul 2>&1
-    ping 127.0.0.1 -n 2 >nul
-)
 set "b_running=0"
-netstat -aon | findstr :8000 | findstr LISTENING >nul 2>&1
+curl.exe -s -f http://localhost:8000/health >nul 2>&1
 if %ERRORLEVEL% EQU 0 (
-    curl.exe -s -f http://localhost:8000/health >nul 2>&1
+    set "b_running=1"
+    echo       - Backend is already active and healthy on Port 8000.
+) else (
+    netstat -aon | findstr :8000 | findstr LISTENING >nul 2>&1
     if %ERRORLEVEL% EQU 0 (
-        set "b_running=1"
-        echo       - Backend is already active and healthy on Port 8000.
-    ) else (
         echo       - Port 8000 is busy but not responding. Cleaning up stale process...
         for /f "tokens=5" %%a in ('netstat -aon ^| findstr :8000 ^| findstr LISTENING 2^>nul') do (
             taskkill /F /PID %%a >nul 2>&1
         )
         where wsl >nul 2>&1
         if %ERRORLEVEL% EQU 0 (
-            wsl -u root pkill -9 -f uvicorn >nul 2>&1
-            wsl -u root killall -9 python >nul 2>&1
-            wsl -u root killall -9 python3 >nul 2>&1
+            wsl -u root killall -9 python python3 uvicorn >nul 2>&1
         )
         ping 127.0.0.1 -n 2 >nul
     )
-)
-if %b_running% EQU 0 (
-    if exist "%BACKEND_DIR%\venv\Scripts\python.exe" (
-        start "Fight Detection Backend" /D "%BACKEND_DIR%" cmd /k ""%BACKEND_DIR%\venv\Scripts\python.exe" -m uvicorn app.main:app --host 0.0.0.0 --port 8000"
+    where wsl >nul 2>&1
+    if %ERRORLEVEL% EQU 0 (
+        echo       - Launching Backend in WSL (NVIDIA RTX 5060 GPU)...
+        start "Fight Detection Backend (WSL RTX 5060)" wsl bash -c "cd /mnt/d/fight_detection_dashboard/backend && python3 -m uvicorn app.main:app --host 0.0.0.0 --port 8000"
     ) else (
-        start "Fight Detection Backend" /D "%BACKEND_DIR%" cmd /k "python -m uvicorn app.main:app --host 0.0.0.0 --port 8000"
+        if exist "%BACKEND_DIR%\venv\Scripts\python.exe" (
+            start "Fight Detection Backend" /D "%BACKEND_DIR%" cmd /k ""%BACKEND_DIR%\venv\Scripts\python.exe" -m uvicorn app.main:app --host 0.0.0.0 --port 8000"
+        ) else (
+            start "Fight Detection Backend" /D "%BACKEND_DIR%" cmd /k "python -m uvicorn app.main:app --host 0.0.0.0 --port 8000"
+        )
     )
 )
 

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect, useCallback } from "react";
-import { api } from "@/lib/api";
+import { api, getApiBaseUrl } from "@/lib/api";
 import type { Camera, Incident, Stats, WSEvent } from "@/types";
 import { useWebSocket } from "@/lib/useWebSocket";
 import { useLanguage } from "@/components/LanguageProvider";
@@ -65,7 +65,7 @@ export default function DashboardPage() {
 
   function handleCloseLiveModal() {
     if (modalSessionId) {
-      const apiUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
+      const apiUrl = getApiBaseUrl();
       fetch(`${apiUrl}/api/stream/stop?session_id=${modalSessionId}`, {
         method: "POST"
       }).catch(() => {});
@@ -160,12 +160,12 @@ export default function DashboardPage() {
   return (
     <div className="space-y-6">
       {error && (
-        <div className="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-xl flex items-center justify-between text-sm shadow-sm">
+        <div className="bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900/60 text-red-700 dark:text-red-400 px-4 py-3 rounded-xl flex items-center justify-between text-sm shadow-sm">
           <div className="flex items-center gap-2">
             <AlertOctagon className="w-4 h-4" />
             <span>{error}</span>
           </div>
-          <button onClick={() => loadData()} className="bg-white border border-red-200 hover:bg-red-50 text-red-700 px-3 py-1.5 rounded-lg transition-colors font-medium">
+          <button onClick={() => loadData()} className="bg-white dark:bg-zinc-900 border border-red-200 dark:border-red-800 hover:bg-red-50 dark:hover:bg-zinc-800 text-red-700 dark:text-red-300 px-3 py-1.5 rounded-lg transition-colors font-medium">
             {t.btn_retry}
           </button>
         </div>
@@ -239,7 +239,7 @@ export default function DashboardPage() {
 
         {cameras.length === 0 ? (
           <div className="bg-white dark:bg-zinc-950 border border-slate-200 dark:border-zinc-800 border-dashed rounded-2xl p-12 text-center space-y-3 shadow-sm">
-            <div className="w-12 h-12 rounded-2xl bg-slate-100 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 text-slate-400 dark:text-zinc-600 mx-auto flex items-center justify-center">
+            <div className="w-12 h-12 rounded-2xl bg-slate-100 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 text-slate-500 dark:text-zinc-400 mx-auto flex items-center justify-center">
               <Video className="w-6 h-6" />
             </div>
             <p className="text-sm text-slate-600 dark:text-zinc-400">{t.dash_no_cameras}</p>
@@ -285,7 +285,7 @@ export default function DashboardPage() {
                           {/* eslint-disable-next-line @next/next/no-img-element */}
                           <img
                             key={`cam-feed-${camera.id}-${reloadKeys[camera.id] || 0}`}
-                            src={`${process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000"}/api/stream/video?video_path=${encodeURIComponent(camera.id)}&session_id=dash_cam_${encodeURIComponent(camera.id)}&threshold=${camera.threshold}&_k=${reloadKeys[camera.id] || 0}`}
+                            src={`${getApiBaseUrl()}/api/stream/video?video_path=${encodeURIComponent(camera.id)}&session_id=dash_cam_${encodeURIComponent(camera.id)}&threshold=${camera.threshold}&_k=${reloadKeys[camera.id] || 0}`}
                             alt={camera.name}
                             className="w-full h-full object-cover"
                             onError={() => {
@@ -301,7 +301,7 @@ export default function DashboardPage() {
 
                           {/* Source Type Badge */}
                           <div className="absolute top-2 right-2 bg-black/75 backdrop-blur-md px-1.5 py-0.5 rounded text-[9px] font-mono text-zinc-300 border border-zinc-700/80 shadow-sm pointer-events-none uppercase">
-                            {camera.source_type === "webcam" ? "USB" : camera.source_type}
+                            {camera.source_type === "webcam" ? "LOCAL" : camera.source_type}
                           </div>
 
                           {/* Hover Action Overlay */}
@@ -329,11 +329,11 @@ export default function DashboardPage() {
                         /* Connection / Stream Failed Fallback */
                         <div className="w-full h-full flex flex-col items-center justify-center p-3 text-center bg-zinc-950 text-slate-400">
                           <AlertOctagon className="w-6 h-6 text-amber-500 mb-1" />
-                          <span className="text-[11px] font-medium text-slate-300">
+                          <span className="text-[11px] font-medium text-slate-200">
                             {language === "th" ? "ไม่พบสัญญาณภาพสด" : "Stream Unavailable"}
                           </span>
-                          <p className="text-[10px] text-zinc-500 font-mono mt-0.5 max-w-[180px] truncate">
-                            {camera.source_type === "webcam" ? "USB Webcam 0" : camera.source_url}
+                          <p className="text-[10px] text-zinc-400 font-mono mt-0.5 max-w-[180px] truncate">
+                            {camera.source_type === "webcam" ? "Built-in / Local Cam 0" : camera.source_url}
                           </p>
                           <button
                             onClick={(e) => handleRetryCam(camera.id, e)}
@@ -352,15 +352,15 @@ export default function DashboardPage() {
                           <div className="w-8 h-8 rounded-full bg-zinc-800 border border-zinc-700 flex items-center justify-center text-zinc-300">
                             <Play className="w-4 h-4 fill-current ml-0.5" />
                           </div>
-                          <span className="text-[11px] font-medium text-slate-400">
+                          <span className="text-[11px] font-medium text-slate-300">
                             {language === "th" ? "พักภาพสด (คลิกเพื่อเล่น)" : "Paused (Click to play)"}
                           </span>
                         </div>
                       ) : (
                         /* Offline Camera Fallback */
-                        <div className="w-full h-full flex flex-col items-center justify-center gap-1.5 bg-zinc-950 text-zinc-600">
-                          <Tv className="w-7 h-7 text-zinc-700" />
-                          <span className="text-[11px] font-mono text-zinc-500">
+                        <div className="w-full h-full flex flex-col items-center justify-center gap-1.5 bg-zinc-950 text-zinc-400">
+                          <Tv className="w-7 h-7 text-zinc-500" />
+                          <span className="text-[11px] font-mono text-zinc-400">
                             {language === "th" ? "กล้องออฟไลน์" : "Camera Offline"}
                           </span>
                         </div>
@@ -425,7 +425,7 @@ export default function DashboardPage() {
           <div className="bg-white dark:bg-zinc-950 border border-slate-200/90 dark:border-zinc-800 rounded-2xl overflow-hidden shadow-sm shadow-slate-200/50 dark:shadow-none">
             <div className="overflow-x-auto">
               <table className="w-full text-xs text-left">
-                <thead className="bg-slate-100/90 dark:bg-zinc-900 border-b border-slate-200/90 dark:border-zinc-800 text-slate-600 dark:text-zinc-400 font-mono uppercase text-[10px]">
+                <thead className="bg-slate-100/90 dark:bg-zinc-900 border-b border-slate-200/90 dark:border-zinc-800 text-slate-700 dark:text-zinc-300 font-mono uppercase text-[10px] font-semibold">
                   <tr>
                     <th className="px-4 py-3">{t.dash_col_datetime}</th>
                     <th className="px-4 py-3">{t.dash_col_camera}</th>
@@ -514,7 +514,7 @@ export default function DashboardPage() {
             <div className="relative aspect-video bg-black flex items-center justify-center overflow-hidden">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
-                src={`${process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000"}/api/stream/video?video_path=${activeStreamCam.id}&session_id=${modalSessionId}&threshold=${activeStreamCam.threshold}`}
+                src={`${getApiBaseUrl()}/api/stream/video?video_path=${activeStreamCam.id}&session_id=${modalSessionId}&threshold=${activeStreamCam.threshold}`}
                 alt={`Live Feed - ${activeStreamCam.name}`}
                 className="w-full h-full object-contain"
               />

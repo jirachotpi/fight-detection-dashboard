@@ -80,6 +80,8 @@ export interface Translations {
   login_subheading: string;
   login_username: string;
   login_password: string;
+  login_username_placeholder: string;
+  login_password_placeholder: string;
   login_submit: string;
   login_submitting: string;
   login_back_home: string;
@@ -246,6 +248,8 @@ const translations: Record<Language, Translations> = {
     login_subheading: "กรุณาระบุข้อมูลประจำตัวเจ้าหน้าที่เพื่อเข้าใช้งาน",
     login_username: "ชื่อผู้ใช้งาน (Username)",
     login_password: "รหัสผ่าน (Password)",
+    login_username_placeholder: "กรอกชื่อผู้ใช้งาน หรืออีเมล",
+    login_password_placeholder: "กรอกรหัสผ่านเพื่อเข้าสู่ระบบ",
     login_submit: "เข้าสู่ระบบ",
     login_submitting: "กำลังยืนยันตัวตน...",
     login_back_home: "ย้อนกลับสู่หน้าหลัก (Welcome Page)",
@@ -410,6 +414,8 @@ const translations: Record<Language, Translations> = {
     login_subheading: "Please enter authorized security credentials to proceed",
     login_username: "Username / Email",
     login_password: "Password",
+    login_username_placeholder: "Enter username or email",
+    login_password_placeholder: "Enter your password",
     login_submit: "Sign In",
     login_submitting: "Authenticating...",
     login_back_home: "Back to Welcome Page",

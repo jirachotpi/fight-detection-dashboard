@@ -24,6 +24,9 @@ async def connect_db():
         await db.incidents.create_index([("timestamp", -1)])
         await db.incidents.create_index("camera_id")
         await db.notifications.create_index([("timestamp", -1)])
+        await db.semantic_segments.create_index([("video_id", 1), ("start_sec", 1)])
+        await db.semantic_segments.create_index("video_id")
+        await db.semantic_videos.create_index("video_id", unique=True)
     except Exception as e:
         logger.error(f"[DB] MongoDB connection failed: {e}")
         raise

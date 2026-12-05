@@ -34,15 +34,31 @@ class IndexVideoRequest(BaseModel):
     max_duration_seconds: Optional[float] = None
 
 
+def to_local_path(p: str) -> str:
+    if not p:
+        return ""
+    if os.name == 'posix':
+        if p.startswith("D:") or p.startswith("d:"):
+            return "/mnt/d" + p[2:].replace("\\", "/")
+        elif p.startswith("C:") or p.startswith("c:"):
+            return "/mnt/c" + p[2:].replace("\\", "/")
+    return p
+
+
 def _find_video_file_on_disk(video_id: str) -> Optional[tuple[str, str, str]]:
     """
     ค้นหาตำแหน่งจริงของไฟล์วิดีโอบนดิสก์
     คืนค่า (absolute_path, relative_url, filename)
     """
     clean_id = os.path.basename(video_id)
+    stem_id, ext = os.path.splitext(clean_id)
+    target_stems = [clean_id, stem_id] if stem_id != clean_id else [clean_id]
+
     search_dirs = [
         (settings.UPLOADS_DIR, "/uploads"),
         (settings.CLIPS_DIR, "/clips"),
+        ("/mnt/d/fight_detection_dashboard/backend/uploads", "/uploads"),
+        ("/mnt/d/fight_detection_dashboard/backend/clips", "/clips"),
         ("./clips", "/clips"),
         ("./uploads", "/uploads")
     ]
@@ -52,25 +68,24 @@ def _find_video_file_on_disk(video_id: str) -> Optional[tuple[str, str, str]]:
         if not os.path.exists(abs_dir):
             continue
 
-        # ค้นหาแบบตรงชื่อ หรือค้นหาแบบมี extension
-        candidates = [
-            clean_id,
-            f"{clean_id}.mp4",
-            f"{clean_id}.avi",
-            f"{clean_id}.mov",
-            f"{clean_id}.mkv"
-        ]
-        for c in candidates:
-            fp = os.path.join(abs_dir, c)
-            if os.path.exists(fp):
-                rel_url = f"{url_prefix}/{os.path.basename(fp)}"
-                return fp, rel_url, os.path.basename(fp)
+        for st in target_stems:
+            candidates = [
+                st,
+                f"{st}.mp4",
+                f"{st}.avi",
+                f"{st}.mov",
+                f"{st}.mkv"
+            ]
+            for c in candidates:
+                fp = os.path.join(abs_dir, c)
+                if os.path.exists(fp):
+                    rel_url = f"{url_prefix}/{os.path.basename(fp)}"
+                    return fp, rel_url, os.path.basename(fp)
 
-        # ค้นหาแบบ wildcard
-        for fp in glob.glob(os.path.join(abs_dir, f"*{clean_id}*")):
-            if os.path.isfile(fp):
-                rel_url = f"{url_prefix}/{os.path.basename(fp)}"
-                return fp, rel_url, os.path.basename(fp)
+            for fp in glob.glob(os.path.join(abs_dir, f"*{st}*")):
+                if os.path.isfile(fp):
+                    rel_url = f"{url_prefix}/{os.path.basename(fp)}"
+                    return fp, rel_url, os.path.basename(fp)
 
     return None
 
@@ -236,7 +251,7 @@ async def get_index_progress(video_id: str):
 async def search_semantic_segments(
     q: Optional[str] = Query("", description="คำค้นหาภาษาธรรมชาติ เช่น 'เสื้อแดง', 'เสื้อดำ', 'กางเกงยีนส์', 'วิ่ง', '2 คน'"),
     video_id: Optional[str] = Query(None, description="จำกัดการค้นหาเฉพาะ Video ID นี้"),
-    limit: int = Query(50, ge=1, le=200)
+    limit: int = Query(50, ge=1, le=500)
 ):
     """
     สืบค้นวิดีโอเชิงความหมาย (Semantic Video Search)
@@ -249,8 +264,31 @@ async def search_semantic_segments(
     if video_id and video_id.strip():
         filter_dict["video_id"] = video_id.strip()
 
-    cursor = db.semantic_segments.find(filter_dict).limit(limit * 5)
-    raw_results = await cursor.to_list(length=limit * 5)
+    if query_text:
+        import re
+        tokens = [t.strip() for t in query_text.replace(",", " ").split() if t.strip()]
+        kw_filter = dict(filter_dict)
+        if tokens:
+            token_regex = "|".join([re.escape(t) for t in tokens])
+            kw_filter["$or"] = [
+                {"tags": {"$regex": token_regex, "$options": "i"}},
+                {"description": {"$regex": token_regex, "$options": "i"}},
+                {"video_title": {"$regex": token_regex, "$options": "i"}}
+            ]
+        
+        cursor = db.semantic_segments.find(kw_filter).limit(limit * 3)
+        raw_results = await cursor.to_list(length=limit * 3)
+
+        if len(raw_results) < limit:
+            broad_cursor = db.semantic_segments.find(filter_dict).limit(limit * 4)
+            broad_results = await broad_cursor.to_list(length=limit * 4)
+            existing_ids = set(str(r["_id"]) for r in raw_results)
+            for r in broad_results:
+                if str(r["_id"]) not in existing_ids:
+                    raw_results.append(r)
+    else:
+        cursor = db.semantic_segments.find(filter_dict).limit(limit * 5)
+        raw_results = await cursor.to_list(length=limit * 5)
 
     if not raw_results:
         return {"query": query_text, "total_matches": 0, "results": []}
@@ -263,6 +301,9 @@ async def search_semantic_segments(
             item.pop("_id", None)
             item.pop("embedding", None)
             item["match_score"] = 100.0
+            fn = item.get("video_title") or f"{item.get('video_id')}.mp4"
+            vp = item.get("video_path") or ""
+            item["video_url"] = f"/clips/{fn}" if "/clips/" in vp else f"/uploads/{fn}"
             processed_results.append(item)
         processed_results.sort(key=lambda x: (x.get("video_id", ""), x.get("start_sec", 0)))
         return {
@@ -311,30 +352,27 @@ async def search_semantic_segments(
         kw_score = 0.0
         for tok in tokens_lower:
             if tok in desc_lower:
-                kw_score += 0.10
+                kw_score += 0.15
             for tg in tags_lower:
                 if tok in tg or tg in tok:
-                    kw_score += 0.15
+                    kw_score += 0.20
 
         if item_id in cos_scores_map:
-            # CLIP Cosine similarity ปกติของภาพทั่วไปจะอยู่ที่ 0.16 - 0.22 (ความหมายไม่ตรง)
-            # และ 0.235 - 0.35+ เมื่อภาพมีความหมายตรงกับคำค้นหาจริง
             clip_cos = cos_scores_map[item_id]
             norm_clip = max(0.0, min(1.0, (clip_cos - 0.220) / 0.130))
-            # ให้น้ำหนักทั้ง Visual Embedding และ Semantic Tags / Description
             final_score = (norm_clip * 0.65) + (min(kw_score, 0.5) * 0.70)
             item["match_score"] = round(min(1.0, final_score) * 100, 1)
         else:
-            # กรณีไม่มีเวกเตอร์ (Indexed ก่อนหน้า) ให้ใช้ Keyword Match
             item["match_score"] = round(min(1.0, kw_score) * 100, 1)
 
-        # กรองเฉพาะรายการที่คะแนนตรงจริง:
-        # 1. match_score >= 25.0% (CLIP Visual similarity สูง)
-        # 2. หรือ kw_score >= 0.10 (มีคำค้นหาตรงกับแท็กหรือคำบรรยายชัดเจน)
-        if item["match_score"] >= 25.0 or kw_score >= 0.10:
+        # เติม video_url ให้สมบูรณ์เสมอ
+        fn = item.get("video_title") or f"{item.get('video_id')}.mp4"
+        vp = item.get("video_path") or ""
+        item["video_url"] = f"/clips/{fn}" if "/clips/" in vp else f"/uploads/{fn}"
+
+        if item["match_score"] >= 20.0 or kw_score >= 0.05 or not query_text:
             processed_results.append(item)
 
-    # เรียงลำดับตามคะแนนความเกี่ยวข้องมากที่สุดก่อน แล้วตามด้วยเวลาเริ่มต้น
     processed_results.sort(key=lambda x: (-x["match_score"], x.get("start_sec", 0)))
     final_results = processed_results[:limit]
 
@@ -349,11 +387,15 @@ async def search_semantic_segments(
 async def get_video_segments(video_id: str):
     """ดึงข้อมูลช่วงเวลาทั้งหมดของวิดีโอนี้เพื่อนำไปแสดงผลบน Timeline Bar"""
     db = get_db()
-    cursor = db.semantic_segments.find({"video_id": video_id}).sort("start_sec", 1)
+    clean_id = os.path.splitext(os.path.basename(video_id))[0]
+    cursor = db.semantic_segments.find({"$or": [{"video_id": video_id}, {"video_id": clean_id}]}).sort("start_sec", 1)
     items = await cursor.to_list(length=1000)
     for it in items:
         it["id"] = str(it["_id"])
         it.pop("_id", None)
+        fn = it.get("video_title") or f"{it.get('video_id')}.mp4"
+        vp = it.get("video_path") or ""
+        it["video_url"] = f"/clips/{fn}" if "/clips/" in vp else f"/uploads/{fn}"
     return items
 
 
@@ -361,9 +403,11 @@ async def get_video_segments(video_id: str):
 async def delete_video_index(video_id: str, admin: dict = Depends(get_current_user)):
     """ลบข้อมูล Semantic Index ของวิดีโอออกจากฐานข้อมูล"""
     db = get_db()
-    res1 = await db.semantic_segments.delete_many({"video_id": video_id})
-    res2 = await db.semantic_videos.delete_one({"video_id": video_id})
+    clean_id = os.path.splitext(os.path.basename(video_id))[0]
+    res1 = await db.semantic_segments.delete_many({"$or": [{"video_id": video_id}, {"video_id": clean_id}]})
+    res2 = await db.semantic_videos.delete_one({"$or": [{"video_id": video_id}, {"video_id": clean_id}]})
     _indexing_progress.pop(video_id, None)
+    _indexing_progress.pop(clean_id, None)
 
     return {
         "ok": True,
@@ -382,36 +426,27 @@ async def export_video_clip(
     ตัดคลิปวิดีโอสั้น (.mp4) เฉพาะช่วงเวลาที่ระบุ เพื่อดาวน์โหลดไปใช้งานเป็นหลักฐานภายนอก
     """
     db = get_db()
-    # 1. ค้นหา Path ไฟล์วิดีโอต้นฉบับ
-    video_doc = await db.semantic_videos.find_one({"video_id": video_id})
-    src_video_path = video_doc.get("video_path") if video_doc else None
+    src_video_path = None
+    clean_id = os.path.splitext(os.path.basename(video_id))[0]
+
+    # 1. ค้นหา Path ไฟล์วิดีโอต้นฉบับจาก DB
+    video_doc = await db.semantic_videos.find_one({"$or": [{"video_id": video_id}, {"video_id": clean_id}]})
+    if video_doc and video_doc.get("video_path"):
+        raw_p = to_local_path(video_doc["video_path"])
+        if os.path.exists(raw_p):
+            src_video_path = raw_p
+
+    # 2. ค้นหาไฟล์จริงบนดิสก์ทั้ง uploads และ clips
+    if not src_video_path or not os.path.exists(src_video_path):
+        found = _find_video_file_on_disk(video_id)
+        if found:
+            src_video_path = found[0]
 
     if not src_video_path or not os.path.exists(src_video_path):
-        candidate_paths = [
-            os.path.join(settings.UPLOADS_DIR, f"{video_id}.mp4"),
-            os.path.join(settings.UPLOADS_DIR, f"{video_id}"),
-        ]
-        found = None
-        for cp in candidate_paths:
-            if os.path.exists(cp):
-                found = cp
-                break
-        if not found:
-            for ext in ("*.mp4", "*.avi", "*.mov", "*.mkv"):
-                matches = glob.glob(os.path.join(settings.UPLOADS_DIR, ext))
-                for m in matches:
-                    if video_id in os.path.basename(m):
-                        found = m
-                        break
-                if found:
-                    break
-        src_video_path = found
-
-    if not src_video_path or not os.path.exists(src_video_path):
-        raise HTTPException(status_code=404, detail=f"ไม่พบไฟล์วิดีโอสำหรับ video_id '{video_id}'")
+        raise HTTPException(status_code=404, detail=f"ไม่พบไฟล์วิดีโอสำหรับ video_id '{video_id}' บนเซิร์ฟเวอร์")
 
     os.makedirs(settings.CLIPS_DIR, exist_ok=True)
-    out_filename = f"clip_{video_id}_{int(start_sec)}s_{int(duration)}s.mp4"
+    out_filename = f"clip_{clean_id}_{int(start_sec)}s_{int(duration)}s.mp4"
     out_path = os.path.join(settings.CLIPS_DIR, out_filename)
 
     # 2. ตรวจสอบว่ามีไฟล์แคชที่ตัดไว้แล้วหรือไม่

@@ -3,7 +3,8 @@
 import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { api } from "@/lib/api";
+import { api, getApiBaseUrl } from "@/lib/api";
+import { IS_DEMO_MODE, DEMO_USER, DEMO_PUBLIC_STATS } from "@/lib/demoData";
 import { useTheme } from "@/components/ThemeProvider";
 import { useLanguage } from "@/components/LanguageProvider";
 import {
@@ -56,6 +57,18 @@ export default function WelcomePage() {
   useEffect(() => {
     let isMounted = true;
 
+    if (IS_DEMO_MODE) {
+      if (typeof window !== "undefined") {
+        localStorage.setItem("token", "demo-jwt-token-portfolio");
+        localStorage.setItem("user", JSON.stringify(DEMO_USER));
+      }
+      setIsLoggedIn(true);
+      setUserRole(DEMO_USER.role);
+      setStats(DEMO_PUBLIC_STATS);
+      setCheckingAuth(false);
+      return;
+    }
+
     async function checkAuth() {
       if (typeof window === "undefined") return;
       const token = localStorage.getItem("token");
@@ -86,7 +99,7 @@ export default function WelcomePage() {
 
     checkAuth();
 
-    const apiUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
+    const apiUrl = getApiBaseUrl();
     fetch(`${apiUrl}/api/public-stats`)
       .then(res => res.ok ? res.json() : null)
       .then(data => {
@@ -128,10 +141,10 @@ export default function WelcomePage() {
               className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-zinc-900 border border-slate-300 dark:border-zinc-800 text-slate-700 dark:text-zinc-300 hover:text-red-600 dark:hover:text-red-400 transition-all shadow-sm font-mono text-xs cursor-pointer"
               title={language === "th" ? "Switch to English" : "เปลี่ยนเป็นภาษาไทย"}
             >
-              <Languages className="w-3.5 h-3.5 text-slate-400" />
-              <span className={language === "th" ? "text-red-600 dark:text-red-400 font-bold" : "text-slate-400"}>TH</span>
-              <span className="text-slate-300 dark:text-zinc-700">/</span>
-              <span className={language === "en" ? "text-red-600 dark:text-red-400 font-bold" : "text-slate-400"}>EN</span>
+              <Languages className="w-3.5 h-3.5 text-slate-500 dark:text-zinc-400" />
+              <span className={language === "th" ? "text-red-600 dark:text-red-400 font-bold" : "text-slate-500 dark:text-zinc-400"}>TH</span>
+              <span className="text-slate-400 dark:text-zinc-600">/</span>
+              <span className={language === "en" ? "text-red-600 dark:text-red-400 font-bold" : "text-slate-500 dark:text-zinc-400"}>EN</span>
             </button>
 
             {/* Theme Toggle Button */}
@@ -144,26 +157,26 @@ export default function WelcomePage() {
             </button>
 
             {isLoggedIn ? (
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-1.5 sm:gap-2">
                 <Link
                   href="/test"
-                  className="px-4 py-2 bg-slate-100 hover:bg-slate-200 dark:bg-zinc-900 dark:hover:bg-zinc-800 border border-slate-300 dark:border-zinc-800 text-slate-800 dark:text-zinc-200 rounded-xl text-xs font-medium transition-all flex items-center gap-2 shadow-sm"
+                  className="px-2.5 sm:px-4 py-2 bg-slate-100 hover:bg-slate-200 dark:bg-zinc-900 dark:hover:bg-zinc-800 border border-slate-300 dark:border-zinc-800 text-slate-800 dark:text-zinc-200 rounded-xl text-xs font-medium transition-all flex items-center gap-1.5 shadow-sm"
                 >
                   <FlaskConical className="w-4 h-4 text-red-500" />
-                  <span>{t.nav_test}</span>
+                  <span className="hidden xs:inline sm:inline">{t.nav_test}</span>
                 </Link>
                 <Link
                   href="/dashboard"
-                  className="px-4 py-2 bg-gradient-to-r from-red-600 to-red-700 hover:from-red-500 hover:to-red-600 text-white rounded-xl text-xs font-semibold transition-all flex items-center gap-2 shadow-md"
+                  className="px-3 sm:px-4 py-2 bg-gradient-to-r from-red-600 to-red-700 hover:from-red-500 hover:to-red-600 text-white rounded-xl text-xs font-semibold transition-all flex items-center gap-1.5 shadow-md"
                 >
                   <LayoutDashboard className="w-4 h-4" />
-                  <span>{t.nav_dashboard}</span>
+                  <span className="hidden xs:inline sm:inline">{t.nav_dashboard}</span>
                 </Link>
               </div>
             ) : (
               <Link
                 href="/login"
-                className="px-4 py-2 bg-gradient-to-r from-red-600 to-red-700 hover:from-red-500 hover:to-red-600 text-white rounded-xl text-xs font-semibold transition-all flex items-center gap-2 shadow-md"
+                className="px-3 sm:px-4 py-2 bg-gradient-to-r from-red-600 to-red-700 hover:from-red-500 hover:to-red-600 text-white rounded-xl text-xs font-semibold transition-all flex items-center gap-2 shadow-md"
               >
                 <Lock className="w-4 h-4" />
                 <span>{t.login_submit}</span>
@@ -196,34 +209,34 @@ export default function WelcomePage() {
             </p>
 
             {/* Quick Metrics */}
-            <div className="grid grid-cols-3 gap-4 pt-2">
-              <div className="bg-white dark:bg-zinc-950 border border-slate-200/90 dark:border-zinc-800 rounded-2xl p-4 text-center shadow-sm shadow-slate-200/50 dark:shadow-none">
-                <div className="text-2xl font-bold font-mono text-red-600 dark:text-red-400">
+            <div className="grid grid-cols-3 gap-2 sm:gap-4 pt-2">
+              <div className="bg-white dark:bg-zinc-950 border border-slate-200/90 dark:border-zinc-800 rounded-2xl p-2.5 sm:p-4 text-center shadow-sm shadow-slate-200/50 dark:shadow-none">
+                <div className="text-xl sm:text-2xl font-bold font-mono text-red-600 dark:text-red-400">
                   {stats?.active_model?.metrics?.accuracy
                     ? `${(stats.active_model.metrics.accuracy * 100).toFixed(1)}%`
                     : "97.1%"}
                 </div>
-                <div className="text-[11px] font-mono text-slate-500 dark:text-zinc-400 mt-1 uppercase">
+                <div className="text-[10px] sm:text-[11px] font-mono text-slate-500 dark:text-zinc-400 mt-1 uppercase">
                   {t.welcome_accuracy_label}
                 </div>
               </div>
 
-              <div className="bg-white dark:bg-zinc-950 border border-slate-200/90 dark:border-zinc-800 rounded-2xl p-4 text-center shadow-sm shadow-slate-200/50 dark:shadow-none">
-                <div className="text-2xl font-bold font-mono text-emerald-600 dark:text-emerald-400">
+              <div className="bg-white dark:bg-zinc-950 border border-slate-200/90 dark:border-zinc-800 rounded-2xl p-2.5 sm:p-4 text-center shadow-sm shadow-slate-200/50 dark:shadow-none">
+                <div className="text-xl sm:text-2xl font-bold font-mono text-emerald-600 dark:text-emerald-400">
                   {stats?.active_model?.metrics?.auc_roc
                     ? stats.active_model.metrics.auc_roc.toFixed(4)
                     : "0.9923"}
                 </div>
-                <div className="text-[11px] font-mono text-slate-500 dark:text-zinc-400 mt-1 uppercase">
+                <div className="text-[10px] sm:text-[11px] font-mono text-slate-500 dark:text-zinc-400 mt-1 uppercase">
                   {t.welcome_auc_label}
                 </div>
               </div>
 
-              <div className="bg-white dark:bg-zinc-950 border border-slate-200/90 dark:border-zinc-800 rounded-2xl p-4 text-center shadow-sm shadow-slate-200/50 dark:shadow-none">
-                <div className="text-2xl font-bold font-mono text-amber-600 dark:text-amber-400">
+              <div className="bg-white dark:bg-zinc-950 border border-slate-200/90 dark:border-zinc-800 rounded-2xl p-2.5 sm:p-4 text-center shadow-sm shadow-slate-200/50 dark:shadow-none">
+                <div className="text-xl sm:text-2xl font-bold font-mono text-amber-600 dark:text-amber-400">
                   &lt; 0.5 ms
                 </div>
-                <div className="text-[11px] font-mono text-slate-500 dark:text-zinc-400 mt-1 uppercase">
+                <div className="text-[10px] sm:text-[11px] font-mono text-slate-500 dark:text-zinc-400 mt-1 uppercase">
                   {t.welcome_latency_label}
                 </div>
               </div>
@@ -419,9 +432,9 @@ export default function WelcomePage() {
       </main>
 
       {/* Footer (Original Proportion) */}
-      <footer className="border-t border-slate-200 dark:border-zinc-800 bg-white dark:bg-black py-8 text-center text-xs text-slate-500 dark:text-zinc-500 font-mono">
+      <footer className="border-t border-slate-200 dark:border-zinc-800 bg-white dark:bg-black py-8 text-center text-xs text-slate-600 dark:text-zinc-400 font-mono">
         <div>{t.welcome_footer_title} &copy; {new Date().getFullYear()}</div>
-        <div className="text-[10px] text-slate-400 dark:text-zinc-600 mt-1">{t.welcome_footer_sub}</div>
+        <div className="text-[10px] text-slate-500 dark:text-zinc-400 mt-1">{t.welcome_footer_sub}</div>
       </footer>
     </div>
   );

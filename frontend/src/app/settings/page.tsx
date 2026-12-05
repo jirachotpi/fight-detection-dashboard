@@ -23,7 +23,8 @@ import {
   EyeOff,
   Bell,
   ExternalLink,
-  Check
+  Check,
+  User
 } from "lucide-react";
 
 export default function SettingsPage() {
@@ -226,7 +227,7 @@ export default function SettingsPage() {
   }
 
   return (
-    <div className="max-w-4xl space-y-8">
+    <div className="w-full space-y-8">
       {/* Title */}
       <div>
         <h1 className="text-xl font-bold text-slate-900 dark:text-white flex items-center gap-2">
@@ -360,7 +361,7 @@ export default function SettingsPage() {
                 value={displayName}
                 onChange={(e) => setDisplayName(e.target.value)}
                 placeholder="เช่น BiGRU v2 (New Dataset)"
-                className="w-full bg-slate-50 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 text-slate-900 dark:text-white rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-red-500/50"
+                className="w-full bg-slate-50 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-zinc-500 rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-red-500/50"
               />
             </div>
 
@@ -390,7 +391,7 @@ export default function SettingsPage() {
                 value={accuracy}
                 onChange={(e) => setAccuracy(e.target.value)}
                 placeholder="0.9596"
-                className="w-full bg-slate-50 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 text-slate-900 dark:text-white rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-red-500/50"
+                className="w-full bg-slate-50 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-zinc-500 rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-red-500/50"
               />
             </div>
 
@@ -464,14 +465,14 @@ export default function SettingsPage() {
               onChange={(e) => setSmtpSettings(prev => ({ ...prev, is_enabled: e.target.checked }))}
               className="accent-red-600 w-4 h-4 rounded"
             />
-            <span className={smtpSettings.is_enabled ? "text-slate-900 dark:text-white font-semibold" : "text-slate-400"}>
+            <span className={smtpSettings.is_enabled ? "text-slate-900 dark:text-white font-semibold" : "text-slate-500 dark:text-zinc-400"}>
               {smtpSettings.is_enabled ? "เปิดใช้งานระบบแจ้งเตือน" : "ปิดการแจ้งเตือน"}
             </span>
           </label>
         </div>
 
         {smtpLoading ? (
-          <div className="py-8 text-center text-xs text-slate-400 font-mono animate-pulse">
+          <div className="py-8 text-center text-xs text-slate-500 dark:text-zinc-400 font-mono animate-pulse">
             กำลังโหลดข้อมูลการตั้งค่าระบบ...
           </div>
         ) : (
@@ -487,7 +488,7 @@ export default function SettingsPage() {
                   value={smtpSettings.smtp_host}
                   onChange={(e) => setSmtpSettings(prev => ({ ...prev, smtp_host: e.target.value }))}
                   placeholder="smtp.gmail.com"
-                  className="w-full bg-slate-50 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 text-slate-900 dark:text-white rounded-xl px-3 py-2 text-xs font-mono focus:outline-none focus:border-red-500/50"
+                  className="w-full bg-slate-50 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-zinc-500 rounded-xl px-3 py-2 text-xs font-mono focus:outline-none focus:border-red-500/50"
                 />
               </div>
 
@@ -507,6 +508,23 @@ export default function SettingsPage() {
               </div>
             </div>
 
+            <div>
+              <label className="block text-xs font-medium text-slate-700 dark:text-zinc-300 mb-1 flex items-center justify-between">
+                <span>ชื่อผู้ส่งที่แสดง (Sender Display Name)</span>
+                <span className="text-[10px] text-slate-500 dark:text-zinc-400 font-mono">ชื่อที่ปรากฏในช่อง จาก/From ของผู้รับ</span>
+              </label>
+              <div className="relative">
+                <User className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-2.5" />
+                <input
+                  type="text"
+                  value={smtpSettings.smtp_from}
+                  onChange={(e) => setSmtpSettings(prev => ({ ...prev, smtp_from: e.target.value }))}
+                  placeholder="เช่น ระบบเฝ้าระวังความปลอดภัย CCTV (AI SOC)"
+                  className="w-full bg-slate-50 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-zinc-500 rounded-xl pl-8 pr-3 py-2 text-xs focus:outline-none focus:border-red-500/50"
+                />
+              </div>
+            </div>
+
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
                 <label className="block text-xs font-medium text-slate-700 dark:text-zinc-300 mb-1">
@@ -520,7 +538,7 @@ export default function SettingsPage() {
                     value={smtpSettings.smtp_user}
                     onChange={(e) => setSmtpSettings(prev => ({ ...prev, smtp_user: e.target.value }))}
                     placeholder="your-email@gmail.com"
-                    className="w-full bg-slate-50 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 text-slate-900 dark:text-white rounded-xl pl-8 pr-3 py-2 text-xs focus:outline-none focus:border-red-500/50"
+                    className="w-full bg-slate-50 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-zinc-500 rounded-xl pl-8 pr-3 py-2 text-xs focus:outline-none focus:border-red-500/50"
                   />
                 </div>
               </div>
@@ -542,7 +560,7 @@ export default function SettingsPage() {
                     value={smtpSettings.smtp_password}
                     onChange={(e) => setSmtpSettings(prev => ({ ...prev, smtp_password: e.target.value }))}
                     placeholder={smtpSettings.has_password ? "•••••••••••••••• (กรอกใหม่หากต้องการเปลี่ยน)" : "รหัสผ่าน App Password 16 หลัก"}
-                    className="w-full bg-slate-50 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 text-slate-900 dark:text-white rounded-xl pl-8 pr-9 py-2 text-xs font-mono focus:outline-none focus:border-red-500/50"
+                    className="w-full bg-slate-50 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-zinc-500 rounded-xl pl-8 pr-9 py-2 text-xs font-mono focus:outline-none focus:border-red-500/50"
                   />
                   <button
                     type="button"
@@ -558,14 +576,14 @@ export default function SettingsPage() {
             <div>
               <label className="block text-xs font-medium text-slate-700 dark:text-zinc-300 mb-1 flex items-center justify-between">
                 <span>รายชื่ออีเมลผู้รับการแจ้งเตือน (Alert Recipient Emails)</span>
-                <span className="text-[10px] text-slate-400 font-mono">คั่นด้วยเครื่องหมายจุลภาค (,)</span>
+                <span className="text-[10px] text-slate-500 dark:text-zinc-400 font-mono">คั่นด้วยเครื่องหมายจุลภาค (,)</span>
               </label>
               <textarea
                 rows={2}
                 value={smtpSettings.alert_emails}
                 onChange={(e) => setSmtpSettings(prev => ({ ...prev, alert_emails: e.target.value }))}
                 placeholder="officer1@company.com, security_room@cctv.com"
-                className="w-full bg-slate-50 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 text-slate-900 dark:text-white rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-red-500/50"
+                className="w-full bg-slate-50 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-zinc-500 rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-red-500/50"
               />
             </div>
 
@@ -604,19 +622,19 @@ export default function SettingsPage() {
 
             {/* Action Buttons & Quick Test Bar */}
             <div className="pt-2 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 border-t border-slate-100 dark:border-zinc-900">
-              <div className="flex items-center gap-2">
+              <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
                 <input
                   type="email"
                   value={testRecipient}
                   onChange={(e) => setTestRecipient(e.target.value)}
                   placeholder="อีเมลสำหรับรับข้อความทดสอบ"
-                  className="bg-slate-50 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 text-slate-900 dark:text-white rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-red-500/50 w-64"
+                  className="bg-slate-50 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-zinc-500 rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-red-500/50 w-full sm:w-64"
                 />
                 <button
                   type="button"
                   onClick={handleTestEmail}
                   disabled={testingEmail || !smtpSettings.smtp_user || (!smtpSettings.smtp_password && !smtpSettings.has_password)}
-                  className="px-3.5 py-2 bg-slate-100 dark:bg-zinc-900 hover:bg-slate-200 dark:hover:bg-zinc-800 text-slate-800 dark:text-zinc-200 rounded-xl text-xs font-semibold transition-all border border-slate-200 dark:border-zinc-800 flex items-center gap-1.5 disabled:opacity-50"
+                  className="px-3.5 py-2 bg-slate-100 dark:bg-zinc-900 hover:bg-slate-200 dark:hover:bg-zinc-800 text-slate-800 dark:text-zinc-200 rounded-xl text-xs font-semibold transition-all border border-slate-200 dark:border-zinc-800 flex items-center justify-center gap-1.5 disabled:opacity-50 cursor-pointer"
                   title="ทดสอบส่งอีเมลไปยังที่อยู่ที่ระบุทันที"
                 >
                   {testingEmail ? (

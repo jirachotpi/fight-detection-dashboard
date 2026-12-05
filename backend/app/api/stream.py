@@ -16,7 +16,7 @@ from fastapi import APIRouter, Query, HTTPException, UploadFile, File, Form, Bac
 from fastapi.responses import StreamingResponse
 import cv2
 import numpy as np
-import os, time, uuid, glob, aiofiles, logging
+import os, time, uuid, glob, aiofiles, logging, asyncio, base64
 import torch
 from app.core.config import settings
 
@@ -34,7 +34,7 @@ _engines_cache = {}
 def get_engine(model_path: str = None, threshold: float = 0.5):
     global _engines_cache
     if model_path is None:
-        model_path = os.path.join(AI_ENGINE_DIR, "models", "fight_detection_final_BiGRU_gpu.pt")
+        model_path = os.path.join(AI_ENGINE_DIR, "models", "fight_detection_final_BiGRU_BEST_NOW2_gpu.pt")
     elif not os.path.isabs(model_path) and not os.path.exists(model_path):
         alt_path = os.path.join(AI_ENGINE_DIR, "models", os.path.basename(model_path))
         if os.path.exists(alt_path):
@@ -100,6 +100,7 @@ async def _record_stream_incident(
         from app.core.database import get_db
         from app.api.websocket import notify_fight_event
         from app.core.redis import get_redis
+        from app.services.alert_service import send_fight_alert_email
         from datetime import datetime, timezone
         import json
 
@@ -196,13 +197,34 @@ async def _record_stream_incident(
         }
         if cancel_event and cancel_event.is_set():
             logger.info("[ALERT SUPPRESSED] Stream was stopped/paused before WebSocket notification.")
-            return
-
         await notify_fight_event(ws_event)
 
-        redis = get_redis()
-        if redis:
-            await redis.publish("fight_events", json.dumps(ws_event, default=str))
+        # 5. ส่ง Email แจ้งเตือนอัตโนมัติแบบ Asynchronous (ไม่บล็อก Stream FPS)
+        alert_data = {
+            "id": incident_id_str,
+            "camera_name": incident_doc["camera_name"],
+            "location": incident_doc["location"],
+            "confidence": incident_doc["confidence"],
+            "timestamp": now_iso.strftime("%Y-%m-%d %H:%M:%S UTC")
+        }
+
+        async def _send_stream_email(inc_id, adata, thumb_path):
+            try:
+                thumb_bytes = None
+                if os.path.exists(thumb_path):
+                    async with aiofiles.open(thumb_path, "rb") as f:
+                        thumb_bytes = await f.read()
+                success = await send_fight_alert_email(adata, thumb_bytes)
+                if success:
+                    await db.incidents.update_one(
+                        {"_id": inc_id},
+                        {"$set": {"alert_sent": True}}
+                    )
+                    logger.info(f"[EMAIL] Alert email dispatched successfully for incident {inc_id}")
+            except Exception as mail_err:
+                logger.error(f"[EMAIL] Failed to send stream alert email: {mail_err}")
+
+        asyncio.create_task(_send_stream_email(insert_res.inserted_id, alert_data, snapshot_disk_path))
 
         logger.info(f"[INCIDENT] Auto-captured Fight Snapshot & Clip: {snapshot_filename} (Clip: {clip_filename}, Conf: {max_conf*100:.1f}%)")
     except Exception as e:
@@ -228,9 +250,20 @@ def _process_and_encode_frame(engine, frame: np.ndarray, is_yolo_only: bool = Fa
         fight_events = engine.process_frame(process_frame)
         annotated = engine.annotate_frame(process_frame, fight_events)
 
-    # บีบอัด Turbo JPEG คุณภาพ 70 (ขนาดเล็ก ~20KB ส่งข้อมูลลื่นไหลสูงสุด)
     _, buffer = cv2.imencode(".jpg", annotated, [cv2.IMWRITE_JPEG_QUALITY, 70, cv2.IMWRITE_JPEG_OPTIMIZE, 0])
     return buffer.tobytes(), fight_events, annotated
+
+
+def _generate_offline_frame(reason: str = "CAMERA OFFLINE") -> bytes:
+    """สร้างภาพ Placeholder สีเข้มพร้อมข้อความแจ้งเตือนเมื่อกล้องหรือสัญญาณภาพขัดข้อง"""
+    img = np.zeros((360, 640, 3), dtype=np.uint8)
+    img[:] = (20, 24, 33)  # Dark slate background
+    cv2.rectangle(img, (10, 10), (630, 350), (45, 50, 70), 1)
+    cv2.putText(img, "SIGNAL LOST / OFFLINE", (140, 160), cv2.FONT_HERSHEY_SIMPLEX, 0.8, (0, 0, 220), 2)
+    display_reason = (reason[:50] + "...") if len(reason) > 50 else reason
+    cv2.putText(img, display_reason, (80, 210), cv2.FONT_HERSHEY_SIMPLEX, 0.55, (170, 175, 185), 1)
+    _, buf = cv2.imencode(".jpg", img, [cv2.IMWRITE_JPEG_QUALITY, 80])
+    return buf.tobytes()
 
 
 _active_stream_cancellations: dict[str, asyncio.Event] = {}
@@ -278,9 +311,9 @@ async def generate_video_stream(
 ):
     is_yolo_only = (model_path == "yolo_only" or model_path == "none")
     if is_yolo_only:
-        model_path = os.path.join(AI_ENGINE_DIR, "models", "fight_detection_final_BiGRU_gpu.pt")
+        model_path = os.path.join(AI_ENGINE_DIR, "models", "fight_detection_final_BiGRU_BEST_NOW2_gpu.pt")
     elif model_path is None:
-        model_path = os.path.join(AI_ENGINE_DIR, "models", "fight_detection_final_BiGRU_gpu.pt")
+        model_path = os.path.join(AI_ENGINE_DIR, "models", "fight_detection_final_BiGRU_BEST_NOW2_gpu.pt")
 
     engine = get_engine(model_path, threshold)
     engine.reset_state()
@@ -308,14 +341,24 @@ async def generate_video_stream(
             if sys.platform == "win32":
                 c = cv2.VideoCapture(webcam_idx, cv2.CAP_DSHOW)
                 if not c.isOpened():
-                    logger.warning(f"[STREAM] CAP_DSHOW failed for index {webcam_idx}, fallback to default...")
+                    c = cv2.VideoCapture(webcam_idx, cv2.CAP_MSMF)
+                if not c.isOpened():
+                    logger.warning(f"[STREAM] DirectShow & MSMF failed for index {webcam_idx}, fallback to default...")
                     c = cv2.VideoCapture(webcam_idx)
                 return c
             else:
                 return cv2.VideoCapture(webcam_idx)
         elif str(video_path).startswith("rtsp://"):
-            os.environ["OPENCV_FFMPEG_CAPTURE_OPTIONS"] = "rtsp_transport;tcp"
-            return cv2.VideoCapture(video_path, cv2.CAP_FFMPEG)
+            os.environ["OPENCV_FFMPEG_CAPTURE_OPTIONS"] = "rtsp_transport;tcp|fflags;nobuffer|max_delay;500000"
+            c = cv2.VideoCapture(video_path, cv2.CAP_FFMPEG)
+            if c.isOpened():
+                c.set(cv2.CAP_PROP_BUFFERSIZE, 1)
+            return c
+        elif str(video_path).startswith(("http://", "https://")):
+            c = cv2.VideoCapture(video_path)
+            if c.isOpened():
+                c.set(cv2.CAP_PROP_BUFFERSIZE, 1)
+            return c
         else:
             return cv2.VideoCapture(video_path)
 
@@ -323,6 +366,11 @@ async def generate_video_stream(
 
     if not cap.isOpened():
         logger.error(f"Cannot open video for stream: {video_path}")
+        err_msg = "USB WEBCAM OR RTSP OFFLINE" if is_live else f"UNABLE TO OPEN FILE: {os.path.basename(video_path)}"
+        placeholder_bytes = _generate_offline_frame(err_msg)
+        yield (b"--frame\r\n"
+               b"Content-Type: image/jpeg\r\n\r\n" + placeholder_bytes + b"\r\n")
+        await asyncio.sleep(2.0)
         return
 
     video_basename = os.path.basename(video_path) if not is_live else f"live_camera_{session_id or 'feed'}"
@@ -380,9 +428,25 @@ async def generate_video_stream(
             t0 = time.time()
             ret, frame = await asyncio.to_thread(cap.read)
             if not ret:
-                # สิ้นสุดวิดีโอ ล้างตำแหน่งเพื่อเริ่มใหม่ในรอบถัดไป
-                _stream_last_frame_pos.pop(video_basename, None)
-                break
+                if is_live:
+                    # กล้องสดหรือ RTSP อาจมี Frame Drop เล็กน้อยจากสัญญาณเครือข่าย ให้ Retry สั้นๆ
+                    retry_success = False
+                    for _ in range(3):
+                        await asyncio.sleep(0.04)
+                        ret, frame = await asyncio.to_thread(cap.read)
+                        if ret:
+                            retry_success = True
+                            break
+                    if not retry_success:
+                        logger.warning(f"[STREAM] Live camera connection lost: {video_basename}")
+                        err_placeholder = _generate_offline_frame("CAMERA CONNECTION LOST / DISCONNECTED")
+                        yield (b"--frame\r\n"
+                               b"Content-Type: image/jpeg\r\n\r\n" + err_placeholder + b"\r\n")
+                        break
+                else:
+                    # สิ้นสุดวิดีโอ ล้างตำแหน่งเพื่อเริ่มใหม่ในรอบถัดไป
+                    _stream_last_frame_pos.pop(video_basename, None)
+                    break
 
             # บันทึกตำแหน่ง Frame ล่าสุดของเซิร์ฟเวอร์แบบ Real-time
             _stream_last_frame_pos[video_basename] = int(cap.get(cv2.CAP_PROP_POS_FRAMES))
@@ -554,4 +618,95 @@ async def upload_temp_video(
     background_tasks.add_task(cleanup_old_temp_files)
 
     return {"video_path": temp_path}
+
+
+@router.post("/process_frame")
+async def process_browser_frame(
+    file: UploadFile = File(...),
+    threshold: float = Form(0.5),
+    model_id: str = Form(None),
+    session_id: str = Form(None),
+    camera_name: str = Form("กล้องในตัวเครื่อง (Built-in Camera)")
+):
+    """
+    รับภาพเฟรมสดจากกล้องในตัวเครื่อง (HTML5 getUserMedia)
+    ประมวลผล AI (YOLO11 Pose + BiGRU BEST_NOW2 PyTorch) แบบ Real-time
+    สร้าง Incident + บันทึก Snapshot + กระจายแจ้งเตือน Real-Time ทันที
+    """
+    try:
+        content = await file.read()
+        nparr = np.frombuffer(content, np.uint8)
+        frame = cv2.imdecode(nparr, cv2.IMREAD_COLOR)
+        if frame is None:
+            raise HTTPException(status_code=400, detail="Cannot decode image frame")
+
+        model_path = os.path.join(AI_ENGINE_DIR, "models", "fight_detection_final_BiGRU_BEST_NOW2_gpu.pt")
+        engine = get_engine(model_path, threshold)
+
+        # ปรับขนาดภาพเพื่อความเร็วสูงสุดในการคำนวณ (Max 640px)
+        h, w = frame.shape[:2]
+        if w > 640:
+            scale = 640.0 / w
+            process_frame = cv2.resize(frame, (640, int(h * scale)), interpolation=cv2.INTER_LINEAR)
+        else:
+            process_frame = frame
+
+        t0 = time.time()
+        fight_events = await asyncio.to_thread(engine.process_frame, process_frame)
+        infer_latency_ms = round((time.time() - t0) * 1000, 1)
+
+        fight_detected = False
+        max_conf = 0.0
+        track_ids = []
+
+        if fight_events:
+            for ev in fight_events:
+                conf = float(ev.get("confidence", 0.0))
+                if conf >= threshold:
+                    fight_detected = True
+                    max_conf = max(max_conf, conf)
+                    track_ids.extend(ev.get("track_ids", []))
+
+        # วาด Pose Skeleton และกรอบตรวจจับ
+        annotated = engine.annotate_frame(process_frame, fight_events)
+
+        # หากพบการวิวาท บันทึก Incident และส่ง Notification
+        incident_id = None
+        if fight_detected:
+            now_sec = time.time()
+            last_record = getattr(engine, "_last_browser_incident_time", 0.0)
+            if now_sec - last_record > 5.0:
+                engine._last_browser_incident_time = now_sec
+                incident_id = f"inc_builtin_{int(now_sec)}_{uuid.uuid4().hex[:6]}"
+                cam_info = {
+                    "camera_id": "builtin_cam",
+                    "camera_name": camera_name,
+                    "location": "กล้องในตัวเครื่อง (Local Device)"
+                }
+                asyncio.create_task(_record_stream_incident(
+                    fight_events=fight_events,
+                    annotated_frame=annotated,
+                    video_name="builtin_camera_live",
+                    camera_info=cam_info,
+                    buffered_frames=[annotated],
+                    fps=15.0
+                ))
+
+        # Encode ภาพผลลัพธ์กลับเป็น JPEG base64 เพื่อแสดงผลบนหน้าจอ
+        _, buffer = cv2.imencode(".jpg", annotated, [cv2.IMWRITE_JPEG_QUALITY, 80])
+        b64_frame = base64.b64encode(buffer).decode("utf-8")
+
+        return {
+            "ok": True,
+            "fight_detected": fight_detected,
+            "confidence": round(max_conf, 3),
+            "track_ids": list(set(track_ids)),
+            "latency_ms": infer_latency_ms,
+            "annotated_frame": f"data:image/jpeg;base64,{b64_frame}",
+            "incident_id": incident_id
+        }
+    except Exception as e:
+        logger.error(f"Error processing browser frame: {e}")
+        return {"ok": False, "error": str(e), "fight_detected": False, "confidence": 0.0}
+
 

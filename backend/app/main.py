@@ -64,160 +64,53 @@ async def lifespan(app: FastAPI):
         })
         logger.info("Default admin user created (admin / admin1234) — CHANGE PASSWORD IMMEDIATELY!")
 
-    # Ensure AI Models are registered in MongoDB
+    # Ensure only BiGRU BEST_NOW2 model is registered in MongoDB
     try:
         models_count = await db.ai_models.count_documents({})
-        if models_count < 7:
+        active_best = await db.ai_models.find_one({"filename": "fight_detection_final_BiGRU_BEST_NOW2_gpu.pt"})
+        if models_count != 1 or not active_best:
             models_to_seed = [
                 {
-                    "filename": "fight_detection_final_BiGRU_leatest_gpu.pt",
-                    "display_name": "BiGRU v2.0 SOTA (PyTorch .pt + Moving Avg W=7) — Recall: 97.2%, F1: 90.2%",
-                    "architecture": "BiGRU (PyTorch)",
+                    "filename": "fight_detection_final_BiGRU_BEST_NOW2_gpu.pt",
+                    "display_name": "BiGRU BEST_NOW2 (PyTorch .pt + Moving Avg W=7) — Acc: 97.4%, Precision: 90.6%",
+                    "architecture": "BiGRU (PyTorch GPU)",
                     "metrics": {
-                        "accuracy": 0.9705,
-                        "f1_fight": 0.9019,
-                        "recall_fight": 0.9719,
-                        "precision_fight": 0.8412,
-                        "auc_roc": 0.9923
+                        "accuracy": 0.9735,
+                        "f1_fight": 0.8914,
+                        "recall_fight": 0.8777,
+                        "precision_fight": 0.9055,
+                        "auc_roc": 0.9807
                     },
                     "is_active": True,
                     "sequence_length": 64,
                     "num_features": 9,
                     "file_size_mb": 0.44,
                     "uploaded_at": datetime.now(timezone.utc),
-                    "uploaded_by": "Ablation Study (PyTorch Fast)"
-                },
-                {
-                    "filename": "fight_detection_final_BiGRU_BEST_NOW2_gpu.pt",
-                    "display_name": "BiGRU v1.0 SOTA (PyTorch .pt + Moving Avg W=7) — Acc: 97.4%, Precision: 90.6%",
-                    "architecture": "BiGRU (PyTorch)",
-                    "metrics": {
-                        "accuracy": 0.9735,
-                        "f1_fight": 0.8914,
-                        "recall_fight": 0.8777,
-                        "precision_fight": 0.9055,
-                        "auc_roc": 0.9807
-                    },
-                    "is_active": False,
-                    "sequence_length": 64,
-                    "num_features": 9,
-                    "file_size_mb": 0.44,
-                    "uploaded_at": datetime.now(timezone.utc),
-                    "uploaded_by": "Ablation Study (PyTorch Fast)"
-                },
-                {
-                    "filename": "fight_detection_final_BiGRU_leatest.keras",
-                    "display_name": "BiGRU v2.0 SOTA (Keras .keras + Moving Avg W=7) — F1: 90.2%, Recall: 97.2%",
-                    "architecture": "BiGRU (TensorFlow/Keras)",
-                    "metrics": {
-                        "accuracy": 0.9705,
-                        "f1_fight": 0.9019,
-                        "recall_fight": 0.9719,
-                        "precision_fight": 0.8412,
-                        "auc_roc": 0.9923
-                    },
-                    "is_active": False,
-                    "sequence_length": 64,
-                    "num_features": 9,
-                    "file_size_mb": 1.31,
-                    "uploaded_at": datetime.now(timezone.utc),
-                    "uploaded_by": "Ablation Study (Dimension 5)"
-                },
-                {
-                    "filename": "fight_detection_final_BiGRU_BEST_NOW2.keras",
-                    "display_name": "BiGRU v1.0 SOTA (Keras .keras + Moving Avg W=7) — Acc: 97.4%, Precision: 90.6%",
-                    "architecture": "BiGRU (TensorFlow/Keras)",
-                    "metrics": {
-                        "accuracy": 0.9735,
-                        "f1_fight": 0.8914,
-                        "recall_fight": 0.8777,
-                        "precision_fight": 0.9055,
-                        "auc_roc": 0.9807
-                    },
-                    "is_active": False,
-                    "sequence_length": 64,
-                    "num_features": 9,
-                    "file_size_mb": 1.31,
-                    "uploaded_at": datetime.now(timezone.utc),
-                    "uploaded_by": "Ablation Study (Dimension 5)"
-                },
-                {
-                    "filename": "fight_detection_final_BiGRU_leatest.keras",
-                    "display_name": "BiGRU v2.0 Standard (Raw Baseline - Recall 95%, F1 87%)",
-                    "architecture": "BiGRU (Baseline)",
-                    "metrics": {
-                        "accuracy": 0.9596,
-                        "f1_fight": 0.8675,
-                        "recall_fight": 0.9484,
-                        "precision_fight": 0.7993,
-                        "auc_roc": 0.9923
-                    },
-                    "is_active": False,
-                    "sequence_length": 64,
-                    "num_features": 9,
-                    "file_size_mb": 1.31,
-                    "uploaded_at": datetime.now(timezone.utc),
-                    "uploaded_by": "Baseline Benchmark"
-                },
-                {
-                    "filename": "fight_detection_final_BiGRU_BEST_NOW2.keras",
-                    "display_name": "BiGRU v1.0 Standard (Raw Baseline - Precision 83%, F1 83%)",
-                    "architecture": "BiGRU (Baseline)",
-                    "metrics": {
-                        "accuracy": 0.9588,
-                        "f1_fight": 0.8337,
-                        "recall_fight": 0.8400,
-                        "precision_fight": 0.8300,
-                        "auc_roc": 0.9805
-                    },
-                    "is_active": False,
-                    "sequence_length": 64,
-                    "num_features": 9,
-                    "file_size_mb": 1.31,
-                    "uploaded_at": datetime.now(timezone.utc),
-                    "uploaded_by": "Baseline Benchmark"
-                },
-                {
-                    "filename": "v3_T24hn_best.pt",
-                    "display_name": "BiLSTM + Attention (v3_T24hn PyTorch GPU - 57 Features)",
-                    "architecture": "BiLSTM-Attn",
-                    "metrics": {
-                        "accuracy": 0.962,
-                        "f1_fight": 0.954,
-                        "recall_fight": 0.948,
-                        "precision_fight": 0.960,
-                        "auc_roc": 0.985
-                    },
-                    "is_active": False,
-                    "sequence_length": 24,
-                    "num_features": 57,
-                    "file_size_mb": 0.28,
-                    "uploaded_at": datetime.now(timezone.utc),
-                    "uploaded_by": "Initial Setup"
+                    "uploaded_by": "System"
                 }
             ]
             await db.ai_models.delete_many({})
             await db.ai_models.insert_many(models_to_seed)
-            logger.info("Seeded complete SOTA and Standard models registry in MongoDB")
+            logger.info("Seeded only BiGRU BEST_NOW2 (.pt) model registry in MongoDB")
     except Exception as e:
-        logger.warning(f"Could not seed default AI models: {e}")
+        logger.warning(f"Could not seed default AI model: {e}")
 
-    # Ensure default USB webcam exists for zero-config live testing
+    # Ensure default built-in camera / local webcam exists for zero-config live testing
     try:
         webcam_cam = await db.cameras.find_one({"source_type": "webcam"})
         if not webcam_cam:
             await db.cameras.insert_one({
-                "name": "กล้องเว็บแคม USB (Local Webcam 0)",
+                "name": "กล้องในตัวเครื่อง / เว็บแคม (Built-in Camera 0)",
                 "source_type": "webcam",
                 "source_url": "0",
-                "location": "จุดตรวจหลัก (USB Connected)",
+                "location": "จุดตรวจหลักในตัวเครื่อง (Built-in / Local)",
                 "status": "online",
                 "threshold": 0.5,
                 "is_active": True,
                 "last_seen": datetime.now(timezone.utc),
                 "created_at": datetime.now(timezone.utc)
             })
-            logger.info("Default local USB webcam (Index 0) seeded into MongoDB.")
+            logger.info("Default local built-in camera (Index 0) seeded into MongoDB.")
     except Exception as e:
         logger.warning(f"Could not seed default camera: {e}")
 
@@ -245,14 +138,20 @@ app = FastAPI(
     lifespan=lifespan
 )
 
-# CORS
+# CORS - รองรับทั้ง Localhost, settings.ALLOWED_ORIGINS, Dashboard URL, และ Regex สำหรับ Vercel/LAN IP
+_configured_origins = set([
+    "http://localhost:3000",
+    "http://127.0.0.1:3000",
+    settings.DASHBOARD_URL,
+])
+for orig in settings.ALLOWED_ORIGINS.split(","):
+    if orig.strip():
+        _configured_origins.add(orig.strip())
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[
-        "http://localhost:3000",
-        "https://*.vercel.app",
-        settings.DASHBOARD_URL,
-    ],
+    allow_origins=list(_configured_origins),
+    allow_origin_regex=r"^https?://.*",
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],

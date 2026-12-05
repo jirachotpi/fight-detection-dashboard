@@ -7,6 +7,12 @@ RUN npm install
 
 COPY . .
 
+# Build-time environment arguments for Next.js static asset compilation
+ARG NEXT_PUBLIC_API_URL=""
+ARG NEXT_PUBLIC_WS_URL=""
+ENV NEXT_PUBLIC_API_URL=$NEXT_PUBLIC_API_URL
+ENV NEXT_PUBLIC_WS_URL=$NEXT_PUBLIC_WS_URL
+
 RUN npm run build
 
 EXPOSE 3000

@@ -1,7 +1,29 @@
 // API client with JWT token management
+import { IS_DEMO_MODE, demoApi } from "@/lib/demoData";
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
-export const API_BASE_URL = API_URL;
+export { IS_DEMO_MODE };
+
+export function getApiBaseUrl(): string {
+  if (IS_DEMO_MODE) {
+    return "";
+  }
+  if (process.env.NEXT_PUBLIC_API_URL && !process.env.NEXT_PUBLIC_API_URL.includes("localhost")) {
+    return process.env.NEXT_PUBLIC_API_URL;
+  }
+  if (typeof window !== "undefined") {
+    const protocol = window.location.protocol;
+    const hostname = window.location.hostname;
+    // When on localhost or 127.0.0.1, direct connect to port 8000
+    if (hostname === "localhost" || hostname === "127.0.0.1") {
+      return `${protocol}//${hostname}:8000`;
+    }
+    // Remote / Tunnel / LAN access: use relative path through Next.js proxy rewrite
+    return "";
+  }
+  return process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
+}
+
+export const API_BASE_URL = getApiBaseUrl();
 
 function getToken(): string | null {
   if (typeof window === "undefined") return null;
@@ -28,9 +50,10 @@ async function request<T>(
     ...(options.headers || {}),
   };
 
+  const baseUrl = getApiBaseUrl();
   let res: Response;
   try {
-    res = await fetch(`${API_URL}${path}`, { ...options, headers });
+    res = await fetch(`${baseUrl}${path}`, { ...options, headers });
   } catch (netErr: any) {
     throw new Error("ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์ Backend ได้ กรุณาตรวจสอบว่าเซิร์ฟเวอร์กำลังทำงานอยู่ที่ Port 8000");
   }
@@ -67,7 +90,7 @@ async function request<T>(
 }
 
 // ─── Auth ──────────────────────────────────────────
-export const api = {
+const liveApi = {
   auth: {
     login: (username: string, password: string) =>
       request<{ access_token: string; user: import("@/types").User }>("/api/auth/login", {
@@ -128,6 +151,10 @@ export const api = {
       request<{ ok: boolean; message: string; id: string }>(`/api/incidents/${id}`, {
         method: "DELETE",
       }),
+    resendEmail: (id: string) =>
+      request<{ ok: boolean; message: string }>(`/api/incidents/${id}/resend-email`, {
+        method: "POST",
+      }),
     clearTest: () =>
       request<{ ok: boolean; message: string; deleted_count: number }>("/api/incidents/clear-test/all", {
         method: "DELETE",
@@ -146,7 +173,7 @@ export const api = {
       if (!clipPath) return null;
       if (clipPath.startsWith("http")) return clipPath;
       const filename = clipPath.replace(/\\/g, "/").split("/").pop();
-      return `${API_URL}/api/incidents/clip/${filename}${download ? "?download=true" : ""}`;
+      return `${getApiBaseUrl()}/api/incidents/clip/${filename}${download ? "?download=true" : ""}`;
     },
   },
 
@@ -217,7 +244,9 @@ export const api = {
         start_sec: String(startSec),
         duration: String(duration),
       });
-      return `${API_URL}/api/semantic/export-clip?${qs}`;
+      return `${getApiBaseUrl()}/api/semantic/export-clip?${qs}`;
     },
   },
 };
+
+export const api: typeof liveApi = IS_DEMO_MODE ? (demoApi as typeof liveApi) : liveApi;
