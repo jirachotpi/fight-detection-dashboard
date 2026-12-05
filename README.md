@@ -6,6 +6,7 @@
 
 [![English](https://img.shields.io/badge/README-English-blue?style=for-the-badge)](README.md)
 [![ภาษาไทย](https://img.shields.io/badge/README-ภาษาไทย-orange?style=for-the-badge)](README.th.md)
+[![Live UI Demo](https://img.shields.io/badge/Live_Interactive_Demo-Vercel-ef4444?style=for-the-badge&logo=vercel)](https://fight-detection-dashboard.vercel.app/)
 [![ML Pipeline Repo](https://img.shields.io/badge/ML_%26_Research_Pipeline-YOLO11_%2B_BiGRU-8b5cf6?style=for-the-badge&logo=github)](https://github.com/jirachotpi/fight-detection-ml-pipeline)
 
 ![Next.js](https://img.shields.io/badge/Next.js_16-000000?logo=nextdotjs&logoColor=white)
