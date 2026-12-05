@@ -258,7 +258,7 @@ export default function SettingsPage() {
           </div>
         ) : models.length === 0 ? (
           <div className="bg-slate-50 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 border-dashed rounded-xl p-6 text-center text-xs text-slate-500 dark:text-zinc-400 font-mono">
-            ยังไม่มีข้อมูลโมเดลใน DB (ระบบใช้โมเดล Default บนดิสก์: <code className="text-red-500 font-bold">BiGRU_leatest.keras</code>)
+            ยังไม่มีข้อมูลโมเดลใน DB (ระบบใช้โมเดลหลักบนดิสก์: <code className="text-red-500 font-bold">fight_detection_final_BiGRU.keras</code>)
           </div>
         ) : (
           <div className="space-y-3">

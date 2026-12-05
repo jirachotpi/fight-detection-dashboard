@@ -1467,7 +1467,7 @@ export default function TestPage() {
               {/* HUD Status */}
               <div className="absolute top-3 left-3 bg-black/80 backdrop-blur-md px-3 py-1.5 rounded-lg border border-emerald-500/40 text-[11px] font-mono text-emerald-400 flex items-center gap-2 z-10">
                 <span className="h-2 w-2 rounded-full bg-emerald-500 animate-ping" />
-                <span>LIVE BUILT-IN CAM • BiGRU BEST_NOW2 (GPU)</span>
+                <span>LIVE BUILT-IN CAM • 2-Layer BiGRU (GPU)</span>
               </div>
 
               {/* Fight Detected Alert Overlay */}

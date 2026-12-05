@@ -1,8 +1,8 @@
 <div align="center">
 
-# Real-Time CCTV Fight Detection Platform — Full-Stack Dashboard & Edge AI
+# Real-Time CCTV Fight Detection Platform — Hybrid Edge-Cloud Dashboard
 
-**Hybrid Edge-Cloud Surveillance System with YOLO11-Pose, 2-Layer BiGRU, FastAPI, Redis, MongoDB & Next.js**
+**Three-Tier Edge-Cloud Surveillance System with YOLO11-Pose, 2-Layer BiGRU, FastAPI, Redis, MongoDB & Next.js 16**
 
 [![English](https://img.shields.io/badge/README-English-blue?style=for-the-badge)](README.md)
 [![ภาษาไทย](https://img.shields.io/badge/README-ภาษาไทย-orange?style=for-the-badge)](README.th.md)
@@ -15,7 +15,7 @@
 ![FastAPI](https://img.shields.io/badge/FastAPI-009688?logo=fastapi&logoColor=white)
 ![MongoDB](https://img.shields.io/badge/MongoDB-47A248?logo=mongodb&logoColor=white)
 ![Redis](https://img.shields.io/badge/Redis_Pub/Sub-DC382D?logo=redis&logoColor=white)
-![Docker](https://img.shields.io/badge/Docker-2496ED?logo=docker&logoColor=white)
+![Cloudflare](https://img.shields.io/badge/Cloudflare_Zero--Trust-F38020?logo=cloudflare&logoColor=white)
 
 </div>
 
@@ -23,75 +23,54 @@
 
 ## Executive Summary
 
-An end-to-end **production-ready real-time CCTV violence detection platform** designed around a **Three-Tier Hybrid Edge-Cloud Architecture**:
+A production-grade **real-time CCTV violence detection and forensic management platform** built on a **Three-Tier Hybrid Edge-Cloud Architecture**:
 
-1. **Edge AI Computing Layer:** Runs `YOLO11-Pose + ByteTrack + 9 Physics Interaction Features + 2-Layer BiGRU` locally on edge GPU (**46–100+ FPS**, **97.35% Accuracy**, **0.8914 F1**, **0.9805 AUC-ROC**) with an in-memory rolling frame buffer for automatic **8–10s MP4 forensic evidence clipping**—keeping raw video private on-premise.
-2. **Backend API & Event Broker:** Asynchronous **FastAPI** service with **Redis Pub/Sub** real-time alert broadcasting, **MongoDB** incident persistence, **JWT RBAC** authentication, **SMTP email alerts**, and **Multilingual CLIP** natural-language semantic video search.
-3. **Interactive Monitoring Dashboard:** Modern **Next.js 16 + React 19 + Tailwind CSS** web interface featuring multi-camera live grid streaming, WebSocket instant siren/banner alerts, forensic evidence player, interactive AI video test laboratory, hot-swappable AI model registry, and full Dark/Light + EN/TH support.
+1. **Tier 1 — Edge AI Computing Layer:** Processes live RTSP/HTTP/USB camera streams locally on edge hardware (**AMD Ryzen 5 5600 + NVIDIA GeForce RTX 5060 8 GB GDDR7**) using **YOLO11-Pose** (17 COCO keypoints), **ByteTrack**, **9 Physics Interaction Features** (`0.077 ms/pair`), and **2-Layer BiGRU + Moving Average ($W=7$)** (`1.5 ms` GPU inference, **46–100+ FPS** throughput, **97.35% Accuracy**, **0.8914 Fight F1**, **0.9805 AUC-ROC**). Preserves **Privacy by Design** with an in-memory circular buffer (240–300 frames) that automatically encodes **8–10s H.264 MP4 evidence clips** (3s pre-event, active fight, 3s post-event) on-premise.
+2. **Tier 2 — Cloudflare Zero-Trust Secure Tunnel:** Establishes an outbound encrypted QUIC / HTTP/2 tunnel (`cloudflared`) with **no router port forwarding** and **no static public IP** (≤ 45 ms RTT).
+3. **Tier 3 — Cloud Backend & Monitoring Dashboard:** Asynchronous **FastAPI** service, **Redis Pub/Sub** event broker (≤ 25 ms WebSocket alert delivery), **MongoDB** incident archive (segregating Live CCTV vs. Test Lab logs), **Multimodal Multilingual CLIP** (`clip-ViT-B-32-multilingual-v1`) natural-language video search, and a responsive **Next.js 16 + React 19 + Tailwind CSS** operational dashboard.
 
-> **Looking for the Deep Learning Research, 5-Axis Ablation Study & Training Code?**  
-> See the companion repository: [**fight-detection-ml-pipeline**](https://github.com/jirachotpi/fight-detection-ml-pipeline)
-
----
-
-## System Architecture & Application Sitemap
-
-<div align="center">
-  <img src="docs/assets/architecture_diagram.png" alt="End-to-End System Architecture" width="95%" />
-  <p><em>End-to-end hybrid Edge-Cloud architecture: Video Capture → Edge AI Engine → FastAPI & Redis Pub/Sub → Next.js Web Dashboard.</em></p>
-</div>
-
-<div align="center">
-  <img src="docs/assets/sitemap_visual.png" alt="Application Sitemap & Navigation Flow" width="95%" />
-  <p><em>Web application sitemap and user navigation flow across 9 operational routes.</em></p>
-</div>
+> **Interactive UI Demo:** [**https://fight-detection-dashboard.vercel.app/**](https://fight-detection-dashboard.vercel.app/)  
+> **Deep Learning Research & 5-Axis Ablation Study:** [**fight-detection-ml-pipeline**](https://github.com/jirachotpi/fight-detection-ml-pipeline)
 
 ---
 
-## Web Dashboard Showcase
+## Application Routes & Operational Modules
+
+| Route | Module | Core Responsibilities | Access Role |
+| :--- | :--- | :--- | :---: |
+| `/` | **Landing Portal** | System health overview, active model metrics, TH/EN language & Dark/Light theme switchers | Public |
+| `/login` | **Authentication** | JWT Bearer authentication & Role-Based Access Control (Admin / Viewer) | Public |
+| `/dashboard` | **Live CCTV Monitoring** | Multi-camera matrix grid, real-time 17-keypoint & bounding box overlay, WebSocket siren alerts | Admin / Viewer |
+| `/cameras` | **Camera Management** | Register/edit RTSP, HTTP MJPEG, 1-click DirectShow USB webcams & per-camera thresholds | Admin |
+| `/incidents` | **Incident Archive** | Segregated Live CCTV vs. Test Lab history, timestamp/camera filters & snapshot cards | Admin / Viewer |
+| `/incidents/[id]` | **Forensic Video Player** | 8–10s MP4 evidence playback, Track ID snapshot inspection & officer audit verification form | Admin / Viewer |
+| `/search` | **Semantic Video Search** | Thai/English natural-language video retrieval via `clip-ViT-B-32-multilingual-v1` + 15s clip export | Admin / Viewer |
+| `/test` | **AI Video Test Lab** | Drag-and-drop video & live webcam testing with isolated alerts and automatic snapshot gallery | Admin / Viewer |
+| `/settings` | **System & AI Registry** | Hot-swappable AI model registry, hardware telemetry, sensitivity tuning & SMTP email alerts | Admin |
+
+---
+
+## Web Interface Showcase
 
 ### 1. Live Multi-Camera Surveillance Dashboard (`/dashboard`)
-Real-time multi-camera matrix grid with system health telemetry, instant WebSocket threat alerts, audio siren warnings, and live recent incidents table.
-
 <div align="center">
   <img src="docs/assets/web_dashboard_live.png" alt="Live CCTV Grid Dashboard" width="92%" />
 </div>
 
-### 2. Interactive AI Video Test Laboratory (`/test`)
-Dry-run testing sandbox supporting drag-and-drop video uploads and live USB webcams with real-time **17-keypoint pose skeleton overlay**, threat confidence banner, and automatic snapshot gallery (isolated from live CCTV alerts).
-
+### 2. Interactive Video Test Laboratory (`/test`)
 <div align="center">
   <img src="docs/assets/web_video_test.png" alt="Interactive Video Test Laboratory" width="92%" />
 </div>
 
-### 3. Forensic Incident Audit & Evidence Player (`/incidents/[id]`)
-Detailed incident review page displaying the exact confrontation snapshot with Track IDs, incident metadata, 8–10s auto-clipped MP4 playback, and security officer audit verification form.
-
+### 3. Forensic Incident Audit & Evidence Verification (`/incidents/[id]`)
 <div align="center">
   <img src="docs/assets/web_incident_detail.png" alt="Incident Forensics Detail Page" width="92%" />
 </div>
 
-### 4. Camera Management & Hot-Swappable AI Model Registry (`/cameras` & `/settings`)
-Manage RTSP IP cameras, HTTP MJPEG streams, USB webcams, and per-camera sensitivity thresholds—plus upload and **hot-swap** active AI models (`.keras` / `.pt`) with zero server downtime.
-
+### 4. Camera Fleet Management (`/cameras`)
 <div align="center">
-  <img src="docs/assets/web_camera_management.png" alt="Camera Management System" width="48%" />
-  <img src="docs/assets/web_model_settings.png" alt="AI Engine Registry and Hot-Swap" width="48%" />
+  <img src="docs/assets/web_camera_management.png" alt="Camera Management System" width="92%" />
 </div>
-
----
-
-## Key Capabilities
-
-| Module | Highlights |
-| :--- | :--- |
-| **Real-Time AI Engine** | YOLO11-Pose (17 keypoints) + ByteTrack + 9 kinematic interaction features (0.077 ms/pair) + 2-Layer BiGRU + Moving Average ($W=7$) smoothing. |
-| **Multi-Protocol Cameras** | Supports **RTSP IP Cameras**, **HTTP MJPEG Streams**, **1-Click Local USB Webcams (DirectShow)**, and **Video Files**. |
-| **Auto Evidence Clipping** | In-memory rolling frame buffer automatically encodes **8–10s H.264 MP4 clips** (3s pre-event + fight + 3s post-event) + forensic JPEG snapshot. |
-| **Semantic Video Search** | Natural-language video retrieval in **Thai & English** powered by `clip-ViT-B-32-multilingual-v1` + 15s segment export. |
-| **AI Model Hot-Swap** | Upload and switch between `.keras` / `.pt` models dynamically from the web UI without restarting workers. |
-| **Zero-Trust Remote Access** | Built-in **Cloudflare Tunnel** scripts for encrypted HTTPS remote monitoring with **no port forwarding** and **no static public IP**. |
-| **Frontend Demo Mode** | Supports `NEXT_PUBLIC_DEMO_MODE=true` for instant standalone UI deployment on **Vercel** with interactive simulated data. |
 
 ---
 
@@ -99,17 +78,15 @@ Manage RTSP IP cameras, HTTP MJPEG streams, USB webcams, and per-camera sensitiv
 
 ```text
 fight-detection-dashboard/
-├── ai_engine/                  # Edge AI Inference Worker (YOLO11-Pose + BiGRU + Rolling Buffer)
-├── backend/                    # FastAPI REST API, WebSocket, Redis Pub/Sub, MongoDB, CLIP Search
-├── frontend/                   # Next.js 16 + React 19 + TypeScript + Tailwind CSS Dashboard
-├── docs/assets/                # Architecture diagram, sitemap & web UI screenshots
-├── docker-compose.yml          # Full-stack containerized deployment (CPU)
-├── docker-compose.gpu.yml      # GPU-accelerated NVIDIA Docker override
-├── .env.example                # Environment variable template (no real credentials)
-├── SITEMAP.md                  # Detailed route & API specifications
-├── SYSTEM_IMPROVEMENTS_AND_USER_GUIDE.md
-├── EVENT_CLIPPING_AND_EXPORT_GUIDE.md
-├── README.md                   # English documentation (this file)
+├── ai_engine/                  # Edge AI Worker (YOLO11-Pose + ByteTrack + 2-Layer BiGRU + Rolling Buffer)
+├── backend/                    # FastAPI REST API, WebSocket, Redis Pub/Sub, MongoDB & Multilingual CLIP
+├── frontend/                   # Next.js 16 + React 19 + TypeScript + Tailwind CSS Web Dashboard
+├── docs/assets/                # Web UI screenshots
+├── docker-compose.yml          # Containerized stack deployment (MongoDB, Redis, Backend, Frontend)
+├── docker-compose.gpu.yml      # NVIDIA GPU acceleration override
+├── .env.example                # Sanitized environment configuration template
+├── SITEMAP.md                  # Route & backend endpoint specifications
+├── README.md                   # English documentation
 └── README.th.md                # Thai documentation
 ```
 
@@ -117,7 +94,7 @@ fight-detection-dashboard/
 
 ## Quick Start
 
-### Option A: Docker Compose (Recommended for Full Stack)
+### Option A: Full-Stack Deployment (Docker Compose)
 
 ```bash
 # 1. Clone the repository
@@ -127,15 +104,14 @@ cd fight-detection-dashboard
 # 2. Configure environment variables
 cp .env.example .env
 
-# 3. Launch all services (MongoDB, Redis, FastAPI Backend, Next.js Frontend)
+# 3. Start Redis, MongoDB, FastAPI Backend & Next.js Frontend
 docker compose up -d --build
-# Or with NVIDIA GPU acceleration:
-# docker compose -f docker-compose.yml -f docker-compose.gpu.yml up -d --build
 ```
 
-Access the dashboard at **`http://localhost:3000`** and API docs at **`http://localhost:8000/docs`**.
+* Web Dashboard: **`http://localhost:3000`**
+* FastAPI OpenAPI Docs: **`http://localhost:8000/docs`**
 
-### Option B: Frontend Standalone UI Preview (Vercel / Local Demo Mode)
+### Option B: Standalone Interactive UI Demo (`NEXT_PUBLIC_DEMO_MODE`)
 
 ```bash
 cd frontend
@@ -149,6 +125,7 @@ NEXT_PUBLIC_DEMO_MODE=true npm run dev
 
 **Jirachot Pimpalia**  
 - GitHub: [@jirachotpi](https://github.com/jirachotpi)
+- Live Interactive Demo: [fight-detection-dashboard.vercel.app](https://fight-detection-dashboard.vercel.app/)
 - Companion ML & Research Repo: [fight-detection-ml-pipeline](https://github.com/jirachotpi/fight-detection-ml-pipeline)
 
 > **Copyright © 2026 Jirachot Pimpalia. All rights reserved.**  
