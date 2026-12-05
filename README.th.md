@@ -17,6 +17,12 @@
 ![Redis](https://img.shields.io/badge/Redis_Pub/Sub-DC382D?logo=redis&logoColor=white)
 ![Cloudflare](https://img.shields.io/badge/Cloudflare_Zero--Trust-F38020?logo=cloudflare&logoColor=white)
 
+<br />
+<br />
+
+<img src="docs/assets/live_demo.gif" alt="ตัวอย่างการทำงานจริงของระบบแดชบอร์ด" width="95%" />
+<p><em>ตัวอย่างการตรวจจับสดบน Edge GPU: ติดตามโครงร่าง 17 ข้อต่อแบบเรียลไทม์ → แจ้งเตือนและถ่ายภาพหลักฐานทันที → เปิดเล่นคลิปหลักฐาน MP4 อัตโนมัติ</em></p>
+
 </div>
 
 ---
@@ -67,7 +73,12 @@
   <img src="docs/assets/web_incident_detail.png" alt="Incident Forensics Detail Page" width="92%" />
 </div>
 
-### 4. ระบบจัดการกล้องวงจรปิด (`/cameras`)
+### 4. ระบบสืบค้นวิดีโอด้วยภาษาธรรมชาติ (`/search`)
+<div align="center">
+  <img src="docs/assets/web_semantic_search.png" alt="ระบบสืบค้นวิดีโอเชิงความหมาย Multilingual CLIP" width="92%" />
+</div>
+
+### 5. ระบบจัดการกล้องวงจรปิด (`/cameras`)
 <div align="center">
   <img src="docs/assets/web_camera_management.png" alt="Camera Management System" width="92%" />
 </div>

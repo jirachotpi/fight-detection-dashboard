@@ -17,6 +17,12 @@
 ![Redis](https://img.shields.io/badge/Redis_Pub/Sub-DC382D?logo=redis&logoColor=white)
 ![Cloudflare](https://img.shields.io/badge/Cloudflare_Zero--Trust-F38020?logo=cloudflare&logoColor=white)
 
+<br />
+<br />
+
+<img src="docs/assets/live_demo.gif" alt="Real-Time Fight Detection Dashboard Live Demo" width="95%" />
+<p><em>Live Edge GPU inference in action: real-time 17-keypoint tracking → instant threat alert banner & snapshot capture → forensic MP4 evidence playback.</em></p>
+
 </div>
 
 ---
@@ -67,7 +73,12 @@ A production-grade **real-time CCTV violence detection and forensic management p
   <img src="docs/assets/web_incident_detail.png" alt="Incident Forensics Detail Page" width="92%" />
 </div>
 
-### 4. Camera Fleet Management (`/cameras`)
+### 4. Natural-Language Semantic Video Search (`/search`)
+<div align="center">
+  <img src="docs/assets/web_semantic_search.png" alt="Multilingual CLIP Semantic Video Search" width="92%" />
+</div>
+
+### 5. Camera Fleet Management (`/cameras`)
 <div align="center">
   <img src="docs/assets/web_camera_management.png" alt="Camera Management System" width="92%" />
 </div>
