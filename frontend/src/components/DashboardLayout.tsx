@@ -716,18 +716,38 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                 <Activity className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
                 <span>
                   {language === "th"
-                    ? "โหมดสาธิตหน้าเว็บ (Interactive Portfolio Demo) — แสดงข้อมูลจำลองสำหรับดู UI/UX ตัวประมวลผล Edge AI จริงรันบน GPU ในเครื่อง"
-                    : "Interactive Portfolio Demo Mode — Displaying simulated telemetry & incidents. Full Edge AI Engine (YOLO11-Pose + BiGRU) runs locally on GPU."}
+                    ? "โหมดสาธิตระบบบนคลาวด์ (Interactive UI Demo) — จำลองสตรีมกล้องและคลิปหลักฐาน ส่วน Edge AI จริงรันบน GPU ในเครื่อง"
+                    : "Interactive Cloud UI Demo — Simulated live CCTV feeds & forensic clips. Full Edge AI Engine (YOLO11-Pose + 2-Layer BiGRU) runs on local GPU."}
                 </span>
               </div>
-              <a
-                href="https://github.com/jirachotpi/fight-detection-ml-pipeline"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="font-semibold underline hover:text-amber-950 dark:hover:text-amber-100"
-              >
-                GitHub Repo →
-              </a>
+              <div className="flex flex-wrap items-center gap-2.5 text-[11px] font-mono">
+                <a
+                  href="https://github.com/jirachotpi/fight-detection-dashboard"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="underline hover:text-amber-950 dark:hover:text-amber-100"
+                >
+                  Dashboard Repo
+                </a>
+                <span className="opacity-50">•</span>
+                <a
+                  href="https://github.com/jirachotpi/fight-detection-ml-pipeline"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="underline hover:text-amber-950 dark:hover:text-amber-100"
+                >
+                  ML Pipeline
+                </a>
+                <span className="opacity-50">•</span>
+                <a
+                  href="https://github.com/jirachotpi"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="font-semibold underline hover:text-amber-950 dark:hover:text-amber-100"
+                >
+                  {language === "th" ? "โปรเจกต์อื่นๆ (@jirachotpi) →" : "All Projects (@jirachotpi) →"}
+                </a>
+              </div>
             </div>
           )}
           {children}

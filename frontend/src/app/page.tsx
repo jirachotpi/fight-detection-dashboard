@@ -25,7 +25,8 @@ import {
   LayoutDashboard,
   Sun,
   Moon,
-  Languages
+  Languages,
+  ExternalLink
 } from "lucide-react";
 
 export default function WelcomePage() {
@@ -135,6 +136,18 @@ export default function WelcomePage() {
           </Link>
 
           <div className="flex items-center gap-2.5">
+            {/* Author GitHub Portfolio Link */}
+            <a
+              href="https://github.com/jirachotpi"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="hidden md:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-zinc-900 border border-slate-300 dark:border-zinc-800 text-slate-700 dark:text-zinc-300 hover:text-red-600 dark:hover:text-red-400 transition-all shadow-sm font-mono text-xs"
+              title={language === "th" ? "ดูโปรเจกต์ทั้งหมดบน GitHub (@jirachotpi)" : "Explore all projects on GitHub (@jirachotpi)"}
+            >
+              <span>@jirachotpi</span>
+              <ExternalLink className="w-3 h-3 opacity-70" />
+            </a>
+
             {/* Language Switcher Button (TH / EN) */}
             <button
               onClick={toggleLanguage}
@@ -431,10 +444,45 @@ export default function WelcomePage() {
         </div>
       </main>
 
-      {/* Footer (Original Proportion) */}
-      <footer className="border-t border-slate-200 dark:border-zinc-800 bg-white dark:bg-black py-8 text-center text-xs text-slate-600 dark:text-zinc-400 font-mono">
-        <div>{t.welcome_footer_title} &copy; {new Date().getFullYear()}</div>
-        <div className="text-[10px] text-slate-500 dark:text-zinc-400 mt-1">{t.welcome_footer_sub}</div>
+      {/* Footer */}
+      <footer className="relative z-10 border-t border-slate-200 dark:border-zinc-800 bg-white dark:bg-black py-8 px-6 text-center text-xs text-slate-600 dark:text-zinc-400 font-mono space-y-3">
+        <div>
+          <div className="font-semibold text-slate-800 dark:text-zinc-200">{t.welcome_footer_title} &copy; {new Date().getFullYear()}</div>
+          <div className="text-[10px] text-slate-500 dark:text-zinc-400 mt-1">
+            {t.welcome_footer_sub} • Developed by <span className="text-slate-700 dark:text-zinc-300 font-semibold">Jirachot Pimpalia</span>
+          </div>
+        </div>
+        <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-2 text-[11px]">
+          <a
+            href="https://github.com/jirachotpi/fight-detection-dashboard"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="text-slate-600 dark:text-zinc-400 hover:text-red-600 dark:hover:text-red-400 transition-colors inline-flex items-center gap-1"
+          >
+            <span>Dashboard Repo</span>
+            <ExternalLink className="w-3 h-3" />
+          </a>
+          <span className="text-slate-300 dark:text-zinc-700">•</span>
+          <a
+            href="https://github.com/jirachotpi/fight-detection-ml-pipeline"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="text-slate-600 dark:text-zinc-400 hover:text-red-600 dark:hover:text-red-400 transition-colors inline-flex items-center gap-1"
+          >
+            <span>ML &amp; Research Pipeline</span>
+            <ExternalLink className="w-3 h-3" />
+          </a>
+          <span className="text-slate-300 dark:text-zinc-700">•</span>
+          <a
+            href="https://github.com/jirachotpi"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="text-red-600 dark:text-red-400 hover:text-red-500 dark:hover:text-red-300 font-semibold transition-colors inline-flex items-center gap-1"
+          >
+            <span>{language === "th" ? "ดูโปรเจกต์อื่นๆ บน GitHub (@jirachotpi)" : "More Projects on GitHub (@jirachotpi)"}</span>
+            <ExternalLink className="w-3 h-3" />
+          </a>
+        </div>
       </footer>
     </div>
   );

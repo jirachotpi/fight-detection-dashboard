@@ -13,8 +13,35 @@ const promptFont = Prompt({
 });
 
 export const metadata: Metadata = {
-  title: "Fight Detection — Security Operations Center",
-  description: "Real-time CCTV Fight Detection System",
+  metadataBase: new URL("https://fight-detection-dashboard.vercel.app"),
+  title: "Fight Detection Platform — Real-Time CCTV AI Surveillance",
+  description:
+    "Three-Tier Hybrid Edge-Cloud Surveillance Platform with YOLO11-Pose, 2-Layer BiGRU (97.35% Accuracy, 0.9805 AUC-ROC), FastAPI, Redis, MongoDB, Multilingual CLIP & Next.js 16 — by Jirachot Pimpalia.",
+  authors: [{ name: "Jirachot Pimpalia", url: "https://github.com/jirachotpi" }],
+  openGraph: {
+    title: "Real-Time CCTV Fight Detection Platform — Hybrid Edge-Cloud SOC",
+    description:
+      "Interactive AI Surveillance Dashboard powered by YOLO11-Pose + 2-Layer BiGRU (1.5 ms GPU inference), Multimodal CLIP Semantic Search & Automated Forensic Clipping.",
+    url: "https://fight-detection-dashboard.vercel.app",
+    siteName: "Fight Detection Platform",
+    images: [
+      {
+        url: "/og-preview.png",
+        width: 1200,
+        height: 630,
+        alt: "Real-Time CCTV Fight Detection Platform — Live SOC Dashboard",
+      },
+    ],
+    locale: "en_US",
+    type: "website",
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "Real-Time CCTV Fight Detection Platform — Hybrid Edge-Cloud SOC",
+    description:
+      "YOLO11-Pose + 2-Layer BiGRU (97.35% Accuracy) Surveillance & Forensic Dashboard by Jirachot Pimpalia (@jirachotpi).",
+    images: ["/og-preview.png"],
+  },
 };
 
 export default function RootLayout({

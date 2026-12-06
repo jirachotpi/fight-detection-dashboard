@@ -1,7 +1,8 @@
 "use client";
 
 import { useState, useEffect, useCallback } from "react";
-import { api, getApiBaseUrl } from "@/lib/api";
+import { api, getApiBaseUrl, IS_DEMO_MODE } from "@/lib/api";
+import { getDemoCameraFeed } from "@/lib/demoData";
 import { localizeEntityText } from "@/lib/i18nUtils";
 import type { Camera, Incident, Stats, WSEvent } from "@/types";
 import { useWebSocket } from "@/lib/useWebSocket";
@@ -65,7 +66,7 @@ export default function DashboardPage() {
   }
 
   function handleCloseLiveModal() {
-    if (modalSessionId) {
+    if (modalSessionId && !IS_DEMO_MODE) {
       const apiUrl = getApiBaseUrl();
       fetch(`${apiUrl}/api/stream/stop?session_id=${modalSessionId}`, {
         method: "POST"
@@ -281,23 +282,35 @@ export default function DashboardPage() {
 
                     {/* Small Live Screen */}
                     <div className="aspect-video bg-black rounded-xl overflow-hidden relative border border-slate-200/80 dark:border-zinc-800 flex items-center justify-center mt-3 group shadow-inner">
-                      {isOnline && !isPaused && !isFailed ? (
+                      {isOnline && !isPaused && (IS_DEMO_MODE || !isFailed) ? (
                         <>
-                          {/* eslint-disable-next-line @next/next/no-img-element */}
-                          <img
-                            key={`cam-feed-${camera.id}-${reloadKeys[camera.id] || 0}`}
-                            src={`${getApiBaseUrl()}/api/stream/video?video_path=${encodeURIComponent(camera.id)}&session_id=dash_cam_${encodeURIComponent(camera.id)}&threshold=${camera.threshold}&_k=${reloadKeys[camera.id] || 0}`}
-                            alt={camera.name}
-                            className="w-full h-full object-cover"
-                            onError={() => {
-                              setFailedCams(prev => ({ ...prev, [camera.id]: true }));
-                            }}
-                          />
+                          {IS_DEMO_MODE ? (
+                            <video
+                              src={getDemoCameraFeed(camera.id).video}
+                              poster={getDemoCameraFeed(camera.id).poster}
+                              autoPlay
+                              loop
+                              muted
+                              playsInline
+                              className="w-full h-full object-cover"
+                            />
+                          ) : (
+                            /* eslint-disable-next-line @next/next/no-img-element */
+                            <img
+                              key={`cam-feed-${camera.id}-${reloadKeys[camera.id] || 0}`}
+                              src={`${getApiBaseUrl()}/api/stream/video?video_path=${encodeURIComponent(camera.id)}&session_id=dash_cam_${encodeURIComponent(camera.id)}&threshold=${camera.threshold}&_k=${reloadKeys[camera.id] || 0}`}
+                              alt={camera.name}
+                              className="w-full h-full object-cover"
+                              onError={() => {
+                                setFailedCams(prev => ({ ...prev, [camera.id]: true }));
+                              }}
+                            />
+                          )}
 
                           {/* Live AI Overlay Badge */}
                           <div className="absolute top-2 left-2 bg-black/75 backdrop-blur-md px-2 py-0.5 rounded text-[10px] font-mono text-emerald-400 border border-emerald-500/30 flex items-center gap-1.5 shadow-sm pointer-events-none">
                             <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-                            <span>LIVE AI</span>
+                            <span>{IS_DEMO_MODE ? "DEMO AI FEED" : "LIVE AI"}</span>
                           </div>
 
                           {/* Source Type Badge */}
@@ -513,13 +526,26 @@ export default function DashboardPage() {
 
             {/* Modal Video Stream Area */}
             <div className="relative aspect-video bg-black flex items-center justify-center overflow-hidden">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={`${getApiBaseUrl()}/api/stream/video?video_path=${activeStreamCam.id}&session_id=${modalSessionId}&threshold=${activeStreamCam.threshold}`}
-                alt={`Live Feed - ${activeStreamCam.name}`}
-                className="w-full h-full object-contain"
-              />
-              <div className="absolute top-3 left-3 bg-black/70 backdrop-blur-md px-2.5 py-1 rounded-md text-[11px] font-mono text-emerald-400 border border-emerald-500/30 flex items-center gap-1.5">
+              {IS_DEMO_MODE ? (
+                <video
+                  src={getDemoCameraFeed(activeStreamCam.id).video}
+                  poster={getDemoCameraFeed(activeStreamCam.id).poster}
+                  autoPlay
+                  loop
+                  muted
+                  controls
+                  playsInline
+                  className="w-full h-full object-contain"
+                />
+              ) : (
+                /* eslint-disable-next-line @next/next/no-img-element */
+                <img
+                  src={`${getApiBaseUrl()}/api/stream/video?video_path=${activeStreamCam.id}&session_id=${modalSessionId}&threshold=${activeStreamCam.threshold}`}
+                  alt={`Live Feed - ${activeStreamCam.name}`}
+                  className="w-full h-full object-contain"
+                />
+              )}
+              <div className="absolute top-3 left-3 bg-black/70 backdrop-blur-md px-2.5 py-1 rounded-md text-[11px] font-mono text-emerald-400 border border-emerald-500/30 flex items-center gap-1.5 pointer-events-none">
                 <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
                 <span>{t.dash_modal_ai_active}</span>
               </div>

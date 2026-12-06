@@ -44,6 +44,20 @@ export const DEMO_PUBLIC_STATS = {
 const now = Date.now();
 const minsAgo = (m: number) => new Date(now - m * 60_000).toISOString();
 
+export const DEMO_CAMERA_FEEDS: Record<string, { video: string; poster: string }> = {
+  "cam-01": { video: "/videos/demo/incident_2.mp4", poster: "/images/demo/incident_2.jpg" },
+  "cam-02": { video: "/videos/demo/incident_1.mp4", poster: "/images/demo/incident_1.jpg" },
+  "cam-03": { video: "/videos/demo/cam_03.mp4", poster: "/images/demo/cam_03.jpg" },
+  "cam-04": { video: "/videos/demo/cam_04.mp4", poster: "/images/demo/cam_04.jpg" },
+};
+
+export function getDemoCameraFeed(cameraId?: string) {
+  if (cameraId && DEMO_CAMERA_FEEDS[cameraId]) {
+    return DEMO_CAMERA_FEEDS[cameraId];
+  }
+  return DEMO_CAMERA_FEEDS["cam-03"];
+}
+
 let demoCameras: Camera[] = [
   {
     id: "cam-01",
@@ -104,14 +118,14 @@ let demoIncidents: Incident[] = [
     confidence: 0.94,
     track_ids: [3, 11],
     thumbnail_path: "/images/demo/incident_1.jpg",
-    clip_path: null,
+    clip_path: "/videos/demo/incident_1.mp4",
     model_used: "fight_detection_final_BiGRU.keras",
     alert_sent: true,
     reviewed: false,
     reviewed_by: null,
     review_note: null,
     timestamp: minsAgo(8),
-    duration_seconds: 9.0,
+    duration_seconds: 5.0,
     source_type: "camera",
   },
   {
@@ -122,14 +136,14 @@ let demoIncidents: Incident[] = [
     confidence: 0.81,
     track_ids: [602, 608],
     thumbnail_path: "/images/demo/incident_2.jpg",
-    clip_path: null,
+    clip_path: "/videos/demo/incident_2.mp4",
     model_used: "fight_detection_final_BiGRU.keras",
     alert_sent: true,
     reviewed: true,
     reviewed_by: "admin",
     review_note: "Verified close-range altercation near fence; security officer dispatched.",
     timestamp: minsAgo(42),
-    duration_seconds: 8.5,
+    duration_seconds: 5.0,
     source_type: "camera",
   },
   {
@@ -140,14 +154,14 @@ let demoIncidents: Incident[] = [
     confidence: 0.80,
     track_ids: [44, 51],
     thumbnail_path: "/images/demo/incident_3.jpg",
-    clip_path: null,
+    clip_path: "/videos/demo/incident_3.mp4",
     model_used: "fight_detection_final_BiGRU.keras",
     alert_sent: true,
     reviewed: false,
     reviewed_by: null,
     review_note: null,
     timestamp: minsAgo(105),
-    duration_seconds: 9.5,
+    duration_seconds: 5.0,
     source_type: "camera",
   },
   {
@@ -158,14 +172,14 @@ let demoIncidents: Incident[] = [
     confidence: 0.94,
     track_ids: [3, 11],
     thumbnail_path: "/images/demo/incident_1.jpg",
-    clip_path: null,
+    clip_path: "/videos/demo/incident_1.mp4",
     model_used: "fight_detection_final_BiGRU.keras",
     alert_sent: false,
     reviewed: true,
     reviewed_by: "admin",
     review_note: "Dry-run test evaluation clip verified.",
     timestamp: minsAgo(190),
-    duration_seconds: 8.0,
+    duration_seconds: 5.0,
     source_type: "test",
   },
 ];
@@ -264,25 +278,37 @@ const demoSemanticVideos: SemanticVideo[] = [
   {
     video_id: "vid-cam02-parking",
     filename: "CAM02_ParkingLot_Night.mp4",
-    video_path: "/demo/CAM02_ParkingLot_Night.mp4",
-    video_url: "",
-    file_size_mb: 16.2,
+    video_path: "/videos/demo/incident_1.mp4",
+    video_url: "/videos/demo/incident_1.mp4",
+    file_size_mb: 1.3,
     is_indexed: true,
     total_segments: 1,
-    duration_seconds: 60,
+    duration_seconds: 5,
     indexed_at: minsAgo(35),
     status: "indexed",
   },
   {
     video_id: "vid-cam01-gate",
     filename: "CAM01_PerimeterGate_Day.mp4",
-    video_path: "/demo/CAM01_PerimeterGate_Day.mp4",
-    video_url: "",
-    file_size_mb: 21.8,
+    video_path: "/videos/demo/incident_2.mp4",
+    video_url: "/videos/demo/incident_2.mp4",
+    file_size_mb: 1.3,
     is_indexed: true,
-    total_segments: 2,
-    duration_seconds: 95,
+    total_segments: 1,
+    duration_seconds: 5,
     indexed_at: minsAgo(80),
+    status: "indexed",
+  },
+  {
+    video_id: "vid-cam01-gate-clip2",
+    filename: "CAM01_PerimeterGate_Event2.mp4",
+    video_path: "/videos/demo/incident_3.mp4",
+    video_url: "/videos/demo/incident_3.mp4",
+    file_size_mb: 1.3,
+    is_indexed: true,
+    total_segments: 1,
+    duration_seconds: 5,
+    indexed_at: minsAgo(105),
     status: "indexed",
   },
 ];
@@ -291,12 +317,12 @@ const demoSemanticSegments: SemanticSegment[] = [
   {
     id: "seg-01",
     video_id: "vid-cam02-parking",
-    video_path: "/demo/CAM02_ParkingLot_Night.mp4",
+    video_path: "/videos/demo/incident_1.mp4",
     video_title: "CAM02_ParkingLot_Night.mp4",
     segment_index: 1,
-    start_sec: 12,
-    end_sec: 27,
-    timestamp_label: "00:12 - 00:27",
+    start_sec: 0,
+    end_sec: 5,
+    timestamp_label: "00:00 - 00:05",
     thumbnail_url: "/images/demo/incident_1.jpg",
     thumbnail_path: "/images/demo/incident_1.jpg",
     description: "Two individuals (Track ID:3 and ID:11) fighting in close proximity beside a dark sedan in the parking lot at night.",
@@ -308,12 +334,12 @@ const demoSemanticSegments: SemanticSegment[] = [
   {
     id: "seg-02",
     video_id: "vid-cam01-gate",
-    video_path: "/demo/CAM01_PerimeterGate_Day.mp4",
+    video_path: "/videos/demo/incident_2.mp4",
     video_title: "CAM01_PerimeterGate_Day.mp4",
     segment_index: 1,
-    start_sec: 24,
-    end_sec: 39,
-    timestamp_label: "00:24 - 00:39",
+    start_sec: 0,
+    end_sec: 5,
+    timestamp_label: "00:00 - 00:05",
     thumbnail_url: "/images/demo/incident_2.jpg",
     thumbnail_path: "/images/demo/incident_2.jpg",
     description: "Close-quarters physical altercation between two individuals (Track ID:602 and ID:608) next to the white perimeter fence on Camera 1.",
@@ -324,20 +350,20 @@ const demoSemanticSegments: SemanticSegment[] = [
   },
   {
     id: "seg-03",
-    video_id: "vid-cam01-gate",
-    video_path: "/demo/CAM01_PerimeterGate_Day.mp4",
-    video_title: "CAM01_PerimeterGate_Day.mp4",
-    segment_index: 2,
-    start_sec: 58,
-    end_sec: 73,
-    timestamp_label: "00:58 - 01:13",
+    video_id: "vid-cam01-gate-clip2",
+    video_path: "/videos/demo/incident_3.mp4",
+    video_title: "CAM01_PerimeterGate_Event2.mp4",
+    segment_index: 1,
+    start_sec: 0,
+    end_sec: 5,
+    timestamp_label: "00:00 - 00:05",
     thumbnail_url: "/images/demo/incident_3.jpg",
     thumbnail_path: "/images/demo/incident_3.jpg",
     description: "Two subjects in dark clothing (Track ID:44 and ID:51) engaging in a physical confrontation with one bystander (ID:56) nearby.",
     tags: ["dark shirt", "black shirt", "fighting", "3 people", "rapid movement", "เสื้อดำ", "เสื้อสีเข้ม", "ต่อยกัน", "3 คน", "ขยับตัว"],
     people_count: 3,
     match_score: 85,
-    created_at: minsAgo(80),
+    created_at: minsAgo(105),
   },
 ];
 
@@ -464,7 +490,7 @@ export const demoApi = {
         },
         600
       ),
-    getClipUrl: (_clipPath?: string | null, _download: boolean = false) => null,
+    getClipUrl: (clipPath?: string | null, _download: boolean = false) => clipPath || null,
   },
 
   models: {
@@ -598,6 +624,9 @@ export const demoApi = {
       delay(demoSemanticSegments.filter((s) => s.video_id === videoId)),
     deleteIndex: async (_videoId: string) =>
       delay({ ok: true, message: "Demo Mode: Index reset simulated.", deleted_count: 0 }),
-    getExportClipUrl: (_videoId: string, _startSec: number, _duration: number = 15) => "#",
+    getExportClipUrl: (videoId: string, _startSec: number, _duration: number = 15) => {
+      const vid = demoSemanticVideos.find((v) => v.video_id === videoId);
+      return vid?.video_url || "/videos/demo/incident_1.mp4";
+    },
   },
 };

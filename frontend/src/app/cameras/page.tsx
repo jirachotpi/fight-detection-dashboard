@@ -2,7 +2,8 @@
 
 import { useState, useEffect } from "react";
 import Link from "next/link";
-import { api, getApiBaseUrl } from "@/lib/api";
+import { api, getApiBaseUrl, IS_DEMO_MODE } from "@/lib/api";
+import { getDemoCameraFeed } from "@/lib/demoData";
 import { localizeEntityText } from "@/lib/i18nUtils";
 import type { Camera, WSEvent } from "@/types";
 import {
@@ -88,7 +89,7 @@ export default function CamerasPage() {
   }
 
   function handleCloseLiveModal() {
-    if (modalSessionId) {
+    if (modalSessionId && !IS_DEMO_MODE) {
       const apiUrl = getApiBaseUrl();
       fetch(`${apiUrl}/api/stream/stop?session_id=${modalSessionId}`, {
         method: "POST"
@@ -543,13 +544,26 @@ export default function CamerasPage() {
 
             {/* Modal Video Stream Area */}
             <div className="relative aspect-video bg-black flex items-center justify-center overflow-hidden">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={`${getApiBaseUrl()}/api/stream/video?video_path=${activeStreamCam.id}&session_id=${modalSessionId}&threshold=${activeStreamCam.threshold}`}
-                alt={`Live Feed - ${activeStreamCam.name}`}
-                className="w-full h-full object-contain"
-              />
-              <div className="absolute top-3 left-3 bg-black/70 backdrop-blur-md px-2.5 py-1 rounded-md text-[11px] font-mono text-emerald-400 border border-emerald-500/30 flex items-center gap-1.5">
+              {IS_DEMO_MODE ? (
+                <video
+                  src={getDemoCameraFeed(activeStreamCam.id).video}
+                  poster={getDemoCameraFeed(activeStreamCam.id).poster}
+                  autoPlay
+                  loop
+                  muted
+                  controls
+                  playsInline
+                  className="w-full h-full object-contain"
+                />
+              ) : (
+                /* eslint-disable-next-line @next/next/no-img-element */
+                <img
+                  src={`${getApiBaseUrl()}/api/stream/video?video_path=${activeStreamCam.id}&session_id=${modalSessionId}&threshold=${activeStreamCam.threshold}`}
+                  alt={`Live Feed - ${activeStreamCam.name}`}
+                  className="w-full h-full object-contain"
+                />
+              )}
+              <div className="absolute top-3 left-3 bg-black/70 backdrop-blur-md px-2.5 py-1 rounded-md text-[11px] font-mono text-emerald-400 border border-emerald-500/30 flex items-center gap-1.5 pointer-events-none">
                 <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
                 <span>REAL-TIME POSE &amp; FIGHT CLASSIFIER ACTIVE</span>
               </div>
