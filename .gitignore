@@ -90,3 +90,9 @@ next_steps_plan.md
 production_readiness_plan.md
 GIT_WORKFLOW_RULES.md
 presentation_slides_fight_detection.pdf
+
+# Local Launcher Scripts & Tunnel Configs (kept locally, excluded from GitHub)
+/*.bat
+/*.sh
+backend/start_backend.sh
+ngrok_domain.txt
