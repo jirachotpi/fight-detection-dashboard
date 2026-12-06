@@ -3,6 +3,7 @@
 import { useState, useEffect } from "react";
 import Link from "next/link";
 import { api, getApiBaseUrl } from "@/lib/api";
+import { localizeEntityText } from "@/lib/i18nUtils";
 import type { Camera, WSEvent } from "@/types";
 import {
   Video,
@@ -391,7 +392,7 @@ export default function CamerasPage() {
                         camera.status === "error" ? "bg-red-500 animate-pulse shadow-sm shadow-red-500" :
                         "bg-slate-400 dark:bg-zinc-600"
                       }`} />
-                      <h3 className="text-sm font-bold text-slate-900 dark:text-white truncate">{camera.name}</h3>
+                      <h3 className="text-sm font-bold text-slate-900 dark:text-white truncate">{localizeEntityText(camera.name, language)}</h3>
                       <span className="text-[10px] font-mono uppercase bg-slate-100 dark:bg-zinc-900 text-slate-600 dark:text-zinc-400 border border-slate-200 dark:border-zinc-800 px-2 py-0.5 rounded-md">
                         {camera.source_type}
                       </span>
@@ -400,7 +401,7 @@ export default function CamerasPage() {
                     {camera.location && (
                       <div className="flex items-center gap-1 text-slate-500 dark:text-zinc-400 text-xs">
                         <MapPin className="w-3 h-3 text-slate-400 dark:text-zinc-500" />
-                        <span>{camera.location}</span>
+                        <span>{localizeEntityText(camera.location, language)}</span>
                       </div>
                     )}
 
@@ -513,13 +514,13 @@ export default function CamerasPage() {
                 <div className="w-3 h-3 rounded-full bg-red-500 animate-ping" />
                 <div>
                   <h2 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
-                    <span>{activeStreamCam.name}</span>
+                    <span>{localizeEntityText(activeStreamCam.name, language)}</span>
                     <span className="text-[10px] font-mono uppercase bg-red-100 dark:bg-red-950/80 text-red-700 dark:text-red-400 border border-red-200 dark:border-red-800 px-2 py-0.5 rounded-md">
                       LIVE AI MONITORING
                     </span>
                   </h2>
                   <p className="text-xs text-slate-500 dark:text-zinc-400 font-mono mt-0.5">
-                    {activeStreamCam.location || (language === "th" ? "ตำแหน่งกล้อง" : "Camera Location")} • {language === "th" ? "เกณฑ์ตรวจจับ" : "Threshold"}: {(activeStreamCam.threshold * 100).toFixed(0)}%
+                    {localizeEntityText(activeStreamCam.location, language) || (language === "th" ? "ตำแหน่งกล้อง" : "Camera Location")} • {language === "th" ? "เกณฑ์ตรวจจับ" : "Threshold"}: {(activeStreamCam.threshold * 100).toFixed(0)}%
                   </p>
                 </div>
               </div>

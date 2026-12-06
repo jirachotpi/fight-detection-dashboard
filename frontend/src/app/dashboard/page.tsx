@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useCallback } from "react";
 import { api, getApiBaseUrl } from "@/lib/api";
+import { localizeEntityText } from "@/lib/i18nUtils";
 import type { Camera, Incident, Stats, WSEvent } from "@/types";
 import { useWebSocket } from "@/lib/useWebSocket";
 import { useLanguage } from "@/components/LanguageProvider";
@@ -265,9 +266,9 @@ export default function DashboardPage() {
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0">
                         <div className="flex items-center gap-1.5">
-                          <h3 className="font-bold text-sm text-slate-900 dark:text-white truncate">{camera.name}</h3>
+                          <h3 className="font-bold text-sm text-slate-900 dark:text-white truncate">{localizeEntityText(camera.name, language)}</h3>
                         </div>
-                        <p className="text-slate-500 dark:text-zinc-400 text-xs mt-0.5 truncate">{camera.location || (language === "th" ? "ไม่ได้ระบุสถานที่" : "Unspecified location")}</p>
+                        <p className="text-slate-500 dark:text-zinc-400 text-xs mt-0.5 truncate">{localizeEntityText(camera.location, language) || (language === "th" ? "ไม่ได้ระบุสถานที่" : "Unspecified location")}</p>
                       </div>
                       <span className={`px-2 py-0.5 rounded-full text-[10px] font-mono border whitespace-nowrap ${
                         isOnline
@@ -441,8 +442,8 @@ export default function DashboardPage() {
                         {new Date(inc.timestamp).toLocaleString(language === "th" ? "th-TH" : "en-US")}
                       </td>
                       <td className="px-4 py-3">
-                        <div className="text-slate-900 dark:text-white font-medium">{inc.camera_name}</div>
-                        <div className="text-slate-500 dark:text-zinc-400 text-[11px]">{inc.location}</div>
+                        <div className="text-slate-900 dark:text-white font-medium">{localizeEntityText(inc.camera_name, language)}</div>
+                        <div className="text-slate-500 dark:text-zinc-400 text-[11px]">{localizeEntityText(inc.location, language)}</div>
                       </td>
                       <td className="px-4 py-3 text-center">
                         <span className={`font-mono font-bold ${inc.confidence > 0.8 ? "text-red-700 dark:text-red-400" : "text-amber-700 dark:text-amber-400"}`}>
@@ -483,13 +484,13 @@ export default function DashboardPage() {
                 <div className="w-3 h-3 rounded-full bg-red-500 animate-ping" />
                 <div>
                   <h2 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
-                    <span>{activeStreamCam.name}</span>
+                    <span>{localizeEntityText(activeStreamCam.name, language)}</span>
                     <span className="text-[10px] font-mono uppercase bg-red-100 dark:bg-red-950/80 text-red-700 dark:text-red-400 border border-red-200 dark:border-red-800 px-2 py-0.5 rounded-md">
                       {t.dash_modal_live_stream}
                     </span>
                   </h2>
                   <p className="text-xs text-slate-500 dark:text-zinc-400 font-mono mt-0.5">
-                    {activeStreamCam.location || (language === "th" ? "ตำแหน่งกล้อง" : "Camera location")} • Threshold: {(activeStreamCam.threshold * 100).toFixed(0)}%
+                    {localizeEntityText(activeStreamCam.location, language) || (language === "th" ? "ตำแหน่งกล้อง" : "Camera location")} • Threshold: {(activeStreamCam.threshold * 100).toFixed(0)}%
                   </p>
                 </div>
               </div>

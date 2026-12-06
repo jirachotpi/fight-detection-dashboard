@@ -97,7 +97,7 @@ export default function SystemHealthMonitor({
           </div>
           <button
             onClick={() => fetchHealth(true)}
-            className="px-3 py-1.5 text-xs bg-red-50 dark:bg-red-950/40 text-red-600 dark:text-red-400 border border-red-200 dark:border-red-800 rounded-xl hover:bg-red-100 transition-colors"
+            className="px-3 py-1.5 text-xs bg-red-50 dark:bg-red-950/40 text-red-600 dark:text-red-400 border border-red-200 dark:border-red-800 rounded-xl hover:bg-red-100 dark:hover:bg-red-900/50 transition-colors"
           >
             {t.btn_retry}
           </button>

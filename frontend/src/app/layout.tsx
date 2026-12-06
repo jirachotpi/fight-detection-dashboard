@@ -24,7 +24,7 @@ export default function RootLayout({
 }) {
   return (
     <html
-      lang="th"
+      lang="en"
       className={`${promptFont.variable} font-sans h-full antialiased dark`}
       suppressHydrationWarning
     >
@@ -33,11 +33,13 @@ export default function RootLayout({
           (function() {
             try {
               var theme = localStorage.getItem('theme');
-              if (theme === 'dark' || (!theme && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
-                document.documentElement.classList.add('dark');
-              } else {
+              if (theme === 'light') {
                 document.documentElement.classList.remove('dark');
+              } else {
+                document.documentElement.classList.add('dark');
               }
+              var lang = localStorage.getItem('preferred_lang');
+              document.documentElement.lang = (lang === 'th') ? 'th' : 'en';
             } catch(e) {}
           })();
         `}} />

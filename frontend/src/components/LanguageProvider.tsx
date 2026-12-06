@@ -528,6 +528,9 @@ export function LanguageProvider({ children }: { children: React.ReactNode }) {
       const saved = localStorage.getItem("preferred_lang") as Language;
       if (saved === "th" || saved === "en") {
         setLanguageState(saved);
+        document.documentElement.lang = saved;
+      } else {
+        document.documentElement.lang = "en";
       }
     } catch {}
   }, []);
@@ -536,6 +539,7 @@ export function LanguageProvider({ children }: { children: React.ReactNode }) {
     setLanguageState(lang);
     try {
       localStorage.setItem("preferred_lang", lang);
+      document.documentElement.lang = lang;
     } catch {}
   };
 

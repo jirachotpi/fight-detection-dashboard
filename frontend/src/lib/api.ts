@@ -1,7 +1,17 @@
 // API client with JWT token management
 import { IS_DEMO_MODE, demoApi } from "@/lib/demoData";
+import { localizeApiMessage } from "@/lib/i18nUtils";
 
 export { IS_DEMO_MODE };
+
+function getCurrentLang(): "th" | "en" {
+  if (typeof window === "undefined") return "en";
+  try {
+    return localStorage.getItem("preferred_lang") === "th" ? "th" : "en";
+  } catch {
+    return "en";
+  }
+}
 
 export function getApiBaseUrl(): string {
   if (IS_DEMO_MODE) {
@@ -51,36 +61,53 @@ async function request<T>(
   };
 
   const baseUrl = getApiBaseUrl();
+  const lang = getCurrentLang();
   let res: Response;
   try {
     res = await fetch(`${baseUrl}${path}`, { ...options, headers });
-  } catch (netErr: any) {
-    throw new Error("ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์ Backend ได้ กรุณาตรวจสอบว่าเซิร์ฟเวอร์กำลังทำงานอยู่ที่ Port 8000");
+  } catch {
+    throw new Error(
+      lang === "th"
+        ? "ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์ Backend ได้ กรุณาตรวจสอบว่าเซิร์ฟเวอร์กำลังทำงานอยู่ที่ Port 8000"
+        : "Cannot connect to backend server. Please verify the backend service is running on Port 8000."
+    );
   }
 
   if (res.status === 401 && path !== "/api/auth/login") {
     clearToken();
-    // M-02 Fix: ตรวจสอบ typeof window ก่อนเข้าถึง เพื่อรองรับ SSR
     if (typeof window !== "undefined") {
       window.location.href = "/login";
     }
-    throw new Error("เซสชันหมดอายุ กรุณาเข้าสู่ระบบใหม่อีกครั้ง");
+    throw new Error(
+      lang === "th"
+        ? "เซสชันหมดอายุ กรุณาเข้าสู่ระบบใหม่อีกครั้ง"
+        : "Session expired. Please sign in again."
+    );
   }
 
   if (!res.ok) {
     const err = await res.json().catch(() => ({ detail: "" }));
-    // M-01 Fix: FastAPI 422 Validation Error มี detail เป็น Array of Objects
-    let errorMessage = "เกิดข้อผิดพลาดในการส่งคำขอ";
+    let errorMessage =
+      lang === "th" ? "เกิดข้อผิดพลาดในการส่งคำขอ" : "Request failed";
     if (Array.isArray(err.detail)) {
       errorMessage = err.detail.map((e: any) => e.msg).join(", ");
     } else if (err.detail) {
-      errorMessage = err.detail;
+      errorMessage = localizeApiMessage(String(err.detail), lang);
     } else if (res.status === 404) {
-      errorMessage = "ไม่พบข้อมูลที่ร้องขอ (404 Not Found)";
+      errorMessage =
+        lang === "th"
+          ? "ไม่พบข้อมูลที่ร้องขอ (404 Not Found)"
+          : "Requested resource not found (404 Not Found)";
     } else if (res.status === 403) {
-      errorMessage = "คุณไม่มีสิทธิ์เข้าถึงส่วนนี้ (403 Forbidden)";
+      errorMessage =
+        lang === "th"
+          ? "คุณไม่มีสิทธิ์เข้าถึงส่วนนี้ (403 Forbidden)"
+          : "Access denied (403 Forbidden)";
     } else if (res.status >= 500) {
-      errorMessage = "เซิร์ฟเวอร์เกิดข้อผิดพลาดภายใน (500 Internal Server Error)";
+      errorMessage =
+        lang === "th"
+          ? "เซิร์ฟเวอร์เกิดข้อผิดพลาดภายใน (500 Internal Server Error)"
+          : "Internal server error (500)";
     }
     throw new Error(errorMessage);
   }

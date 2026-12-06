@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from "react";
 import { api, getApiBaseUrl } from "@/lib/api";
+import { localizeEntityText } from "@/lib/i18nUtils";
 import type { Incident, Camera } from "@/types";
 import Link from "next/link";
 import {
@@ -322,7 +323,7 @@ export default function IncidentsPage() {
                 }}
                 className={`flex items-center gap-1.5 px-2.5 sm:px-3.5 py-1.5 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
                   isActive
-                    ? "bg-white dark:bg-zinc-850 text-slate-900 dark:text-white shadow-sm border border-slate-200/90 dark:border-zinc-700"
+                    ? "bg-white dark:bg-zinc-800 text-slate-900 dark:text-white shadow-sm border border-slate-200/90 dark:border-zinc-700"
                     : "text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-white"
                 }`}
               >
@@ -377,7 +378,7 @@ export default function IncidentsPage() {
               className="w-full bg-slate-50 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 text-slate-900 dark:text-white rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-red-500/50 hover:border-slate-300 dark:hover:border-zinc-700 transition-colors"
             >
               <option value="">{language === "th" ? "ทั้งหมด (All Cameras)" : "All Cameras"}</option>
-              {cameras.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+              {cameras.map(c => <option key={c.id} value={c.id}>{localizeEntityText(c.name, language)}</option>)}
             </select>
           </div>
 
@@ -488,7 +489,7 @@ export default function IncidentsPage() {
                     </td>
                     <td className="px-4 py-3">
                       <div className="flex items-center gap-1.5 flex-wrap">
-                        <span className="text-slate-900 dark:text-white font-medium">{inc.camera_name}</span>
+                        <span className="text-slate-900 dark:text-white font-medium">{localizeEntityText(inc.camera_name, language)}</span>
                         {inc.source_type === "test" ? (
                           <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-mono font-medium bg-purple-50 dark:bg-purple-950/60 text-purple-700 dark:text-purple-300 border border-purple-200 dark:border-purple-800">
                             <FlaskConical className="w-2.5 h-2.5" />
@@ -501,7 +502,7 @@ export default function IncidentsPage() {
                           </span>
                         )}
                       </div>
-                      <div className="text-slate-600 dark:text-zinc-400 text-[11px] mt-0.5">{inc.location}</div>
+                      <div className="text-slate-600 dark:text-zinc-400 text-[11px] mt-0.5">{localizeEntityText(inc.location, language)}</div>
                     </td>
                     <td className="px-4 py-3 text-center">
                       <span className={`font-mono font-bold text-sm ${inc.confidence > 0.8 ? "text-red-700 dark:text-red-400" : "text-amber-700 dark:text-amber-400"}`}>

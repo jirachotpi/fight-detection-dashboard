@@ -4,6 +4,7 @@ import { useState, useEffect, use } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { api, getApiBaseUrl } from "@/lib/api";
+import { localizeEntityText, localizeApiMessage } from "@/lib/i18nUtils";
 import type { Incident } from "@/types";
 import {
   ArrowLeft,
@@ -71,7 +72,7 @@ export default function IncidentDetailPage({ params }: { params: Promise<{ id: s
     try {
       const res = await api.incidents.resendEmail(incident.id);
       setIncident((prev) => (prev ? { ...prev, alert_sent: true } : null));
-      alert(res.message || (language === "th" ? "ส่งอีเมลแจ้งเตือนสำเร็จเรียบร้อยแล้ว" : "Alert email dispatched successfully"));
+      alert(localizeApiMessage(res.message || "", language) || (language === "th" ? "ส่งอีเมลแจ้งเตือนสำเร็จเรียบร้อยแล้ว" : "Alert email dispatched successfully"));
     } catch (err: unknown) {
       alert(err instanceof Error ? err.message : (language === "th" ? "ส่งอีเมลแจ้งเตือนไม่สำเร็จ กรุณาตรวจสอบการตั้งค่า SMTP" : "Failed to send alert email. Please verify SMTP configuration."));
     } finally {
@@ -313,7 +314,7 @@ export default function IncidentDetailPage({ params }: { params: Promise<{ id: s
                   onError={() => setImgError(true)}
                 />
               ) : (
-                <div className="flex flex-col items-center gap-2 text-zinc-600">
+                <div className="flex flex-col items-center gap-2 text-zinc-400">
                   <Camera className="w-8 h-8" />
                   <span className="text-xs font-mono">{language === "th" ? "ไม่มีภาพหลักฐาน Snapshot" : "No snapshot evidence available"}</span>
                 </div>
@@ -327,7 +328,7 @@ export default function IncidentDetailPage({ params }: { params: Promise<{ id: s
             </div>
 
             {/* Action Bar: Download Button & Track IDs */}
-            <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100 dark:border-zinc-850">
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100 dark:border-zinc-800">
               <div className="flex items-center gap-2 text-xs">
                 {incident.track_ids && incident.track_ids.length > 0 && (
                   <div className="flex items-center gap-1.5 flex-wrap">
@@ -348,7 +349,7 @@ export default function IncidentDetailPage({ params }: { params: Promise<{ id: s
                     download={`snapshot_${incident.id}.jpg`}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-zinc-850 hover:bg-slate-200 dark:hover:bg-zinc-800 text-slate-700 dark:text-zinc-300 text-xs font-medium transition-colors"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-zinc-800 hover:bg-slate-200 dark:hover:bg-zinc-700 text-slate-700 dark:text-zinc-200 border border-slate-200 dark:border-zinc-700 text-xs font-medium transition-colors"
                     title={language === "th" ? "ดาวน์โหลดภาพนิ่งหลักฐาน" : "Download evidence snapshot"}
                   >
                     <Camera className="w-3.5 h-3.5" />
@@ -386,8 +387,8 @@ export default function IncidentDetailPage({ params }: { params: Promise<{ id: s
                   <span>{language === "th" ? "กล้อง / สถานที่:" : "Camera / Location:"}</span>
                 </span>
                 <div className="text-right min-w-0 flex-1">
-                  <div className="font-semibold text-slate-900 dark:text-white truncate" title={incident.camera_name}>{incident.camera_name}</div>
-                  <div className="text-[10px] text-slate-500 dark:text-zinc-400 truncate" title={incident.location || (language === "th" ? "ไม่ได้ระบุ" : "Unspecified")}>{incident.location || (language === "th" ? "ไม่ได้ระบุ" : "Unspecified")}</div>
+                  <div className="font-semibold text-slate-900 dark:text-white truncate" title={localizeEntityText(incident.camera_name, language)}>{localizeEntityText(incident.camera_name, language)}</div>
+                  <div className="text-[10px] text-slate-500 dark:text-zinc-400 truncate" title={localizeEntityText(incident.location, language) || (language === "th" ? "ไม่ได้ระบุ" : "Unspecified")}>{localizeEntityText(incident.location, language) || (language === "th" ? "ไม่ได้ระบุ" : "Unspecified")}</div>
                 </div>
               </div>
 

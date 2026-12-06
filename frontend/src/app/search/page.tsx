@@ -1,7 +1,8 @@
 "use client";
 
 import { useState, useEffect, useRef, useCallback } from "react";
-import { api, getApiBaseUrl } from "@/lib/api";
+import { api, getApiBaseUrl, IS_DEMO_MODE } from "@/lib/api";
+import { localizeSemanticDescription, localizeSemanticTags } from "@/lib/i18nUtils";
 import type { SemanticVideo, SemanticSegment, SemanticSearchResponse } from "@/types";
 import { useLanguage } from "@/components/LanguageProvider";
 import {
@@ -29,15 +30,15 @@ import {
 } from "lucide-react";
 
 const SUGGESTION_ITEMS = [
-  { thLabel: "ถอดเสื้อ", enLabel: "Shirtless", query: "ถอดเสื้อ" },
-  { thLabel: "เสื้อขาว", enLabel: "White Shirt", query: "เสื้อขาว" },
-  { thLabel: "เสื้อแดง", enLabel: "Red Shirt", query: "เสื้อแดง" },
-  { thLabel: "เสื้อดำ", enLabel: "Black Shirt", query: "เสื้อดำ" },
-  { thLabel: "กางเกงยีนส์", enLabel: "Blue Jeans", query: "กางเกงยีนส์" },
-  { thLabel: "2 คน", enLabel: "2 People", query: "2 คน" },
-  { thLabel: "คนล้ม / นอนลง", enLabel: "Fallen / Lying Down", query: "ล้ม" },
-  { thLabel: "เดิน / ยืน", enLabel: "Walking / Standing", query: "ยืน" },
-  { thLabel: "ขยับตัวรวดเร็ว", enLabel: "Rapid Movement", query: "ขยับตัว" },
+  { thLabel: "ทะเลาะวิวาท", enLabel: "Fighting", query: "ทะเลาะวิวาท", enQuery: "fighting" },
+  { thLabel: "เสื้อดำ", enLabel: "Black Shirt", query: "เสื้อดำ", enQuery: "black shirt" },
+  { thLabel: "เสื้อขาว", enLabel: "White Shirt", query: "เสื้อขาว", enQuery: "white shirt" },
+  { thLabel: "เสื้อแดง", enLabel: "Red Shirt", query: "เสื้อแดง", enQuery: "red shirt" },
+  { thLabel: "กางเกงยีนส์", enLabel: "Blue Jeans", query: "กางเกงยีนส์", enQuery: "blue jeans" },
+  { thLabel: "2 คน", enLabel: "2 People", query: "2 คน", enQuery: "2 people" },
+  { thLabel: "ถอดเสื้อ", enLabel: "Shirtless", query: "ถอดเสื้อ", enQuery: "shirtless" },
+  { thLabel: "เดิน / ยืน", enLabel: "Walking / Standing", query: "ยืน", enQuery: "standing" },
+  { thLabel: "ขยับตัวรวดเร็ว", enLabel: "Rapid Movement", query: "ขยับตัว", enQuery: "rapid movement" },
 ];
 
 export default function SemanticSearchPage() {
@@ -130,9 +131,16 @@ export default function SemanticSearchPage() {
   const handleSearch = useCallback(async (searchQuery?: string, customLimit?: number, customVideoFilter?: string) => {
     const rawQ = (searchQuery !== undefined ? searchQuery : query).trim();
     const matchedChip = SUGGESTION_ITEMS.find(
-      (s) => s.enLabel.toLowerCase() === rawQ.toLowerCase()
+      (s) =>
+        s.enLabel.toLowerCase() === rawQ.toLowerCase() ||
+        s.enQuery.toLowerCase() === rawQ.toLowerCase() ||
+        s.thLabel === rawQ
     );
-    const effectiveBackendQuery = matchedChip ? matchedChip.query : rawQ;
+    const effectiveBackendQuery = matchedChip
+      ? IS_DEMO_MODE
+        ? matchedChip.enQuery
+        : matchedChip.query
+      : rawQ;
     const effLimit = customLimit !== undefined ? customLimit : searchLimit;
     const vFilter = customVideoFilter !== undefined ? customVideoFilter : selectedVideoFilter;
     setIsSearching(true);
@@ -334,13 +342,13 @@ export default function SemanticSearchPage() {
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-zinc-200 dark:border-zinc-800 pb-5">
         <div>
           <div className="flex items-center gap-3">
-            <div className="p-2.5 rounded-xl bg-gradient-to-br from-indigo-500/20 via-sky-500/20 to-purple-500/20 border border-indigo-500/30 text-indigo-400">
+            <div className="p-2.5 rounded-xl bg-gradient-to-br from-indigo-500/20 via-sky-500/20 to-purple-500/20 border border-indigo-500/30 text-indigo-600 dark:text-indigo-400">
               <Sparkles className="w-6 h-6 animate-pulse" />
             </div>
             <div>
               <h1 className="text-2xl font-bold tracking-tight text-zinc-900 dark:text-zinc-100 flex items-center gap-2">
                 {t.search_title}
-                <span className="text-xs px-2 py-0.5 rounded-full font-medium bg-indigo-500/10 text-indigo-400 border border-indigo-500/20">
+                <span className="text-xs px-2 py-0.5 rounded-full font-medium bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border border-indigo-500/20">
                   VLM + Pose Engine
                 </span>
               </h1>
@@ -416,7 +424,7 @@ export default function SemanticSearchPage() {
                           {vid.filename}
                         </span>
                         {vid.is_indexed ? (
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md font-medium text-[11px] bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 shrink-0">
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md font-medium text-[11px] bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 shrink-0">
                             <CheckCircle2 className="w-3 h-3" /> Indexed ({vid.total_segments})
                           </span>
                         ) : (
@@ -458,7 +466,7 @@ export default function SemanticSearchPage() {
                         className={`px-2.5 py-1 rounded-lg text-xs font-medium transition ${
                           isSelected
                             ? "bg-indigo-500 text-white"
-                            : "bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-200"
+                            : "bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-200 dark:hover:bg-zinc-700"
                         }`}
                       >
                         {isSelected ? (language === "th" ? "กำลังดู" : "Viewing") : (language === "th" ? "เลือกวิดีโอนี้" : "Select Video")}
@@ -573,13 +581,13 @@ export default function SemanticSearchPage() {
           </span>
           {SUGGESTIONS.map((item) => (
             <button
-              key={item.query}
+              key={item.enQuery}
               onClick={() => {
-                const displayVal = language === "th" ? item.query : item.enLabel;
+                const displayVal = language === "th" ? item.thLabel : item.enLabel;
                 setQuery(displayVal);
-                handleSearch(item.query);
+                handleSearch(displayVal);
               }}
-              className="px-3 py-1 rounded-full bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 border border-zinc-200 dark:border-zinc-700/60 hover:bg-indigo-500/10 hover:border-indigo-500/40 hover:text-indigo-400 transition"
+              className="px-3 py-1 rounded-full bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 border border-zinc-200 dark:border-zinc-700/60 hover:bg-indigo-500/10 hover:border-indigo-500/40 hover:text-indigo-600 dark:hover:text-indigo-400 transition cursor-pointer"
             >
               {item.label}
             </button>
@@ -680,12 +688,12 @@ export default function SemanticSearchPage() {
                     <button
                       key={seg.id}
                       onClick={() => handleJumpToSegment(seg)}
-                      title={`${seg.timestamp_label}: ${seg.description}`}
+                      title={`${seg.timestamp_label}: ${localizeSemanticDescription(seg.description, language)}`}
                       className={`px-2.5 py-1 rounded-lg text-xs font-mono shrink-0 transition-all flex items-center gap-1 ${
                         isCurrent
                           ? "bg-indigo-600 text-white ring-2 ring-indigo-400 shadow-md"
                           : isMatch
-                          ? "bg-emerald-500/10 text-emerald-400 border border-emerald-500/40 hover:bg-emerald-500/20"
+                          ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border border-emerald-500/40 hover:bg-emerald-500/20"
                           : "bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400 hover:bg-zinc-200 dark:hover:bg-zinc-700"
                       }`}
                     >
@@ -705,16 +713,16 @@ export default function SemanticSearchPage() {
                 <span className="font-semibold text-indigo-900 dark:text-indigo-200 flex items-center gap-1.5">
                   <Info className="w-4 h-4 text-indigo-500" /> {language === "th" ? `ข้อมูลที่ตรวจพบในช่วงเวลานี้ (${activeSegment.timestamp_label})` : `Segment Telemetry (${activeSegment.timestamp_label})`}
                 </span>
-                <span className="px-2 py-0.5 rounded bg-indigo-500/10 text-indigo-400 font-medium">
+                <span className="px-2 py-0.5 rounded bg-indigo-500/10 text-indigo-700 dark:text-indigo-400 font-medium">
                   {language === "th" ? `${activeSegment.people_count} คนในเฟรม` : `${activeSegment.people_count} ${activeSegment.people_count === 1 ? "person" : "people"} in frame`}
                 </span>
               </div>
               <p className="text-xs text-zinc-700 dark:text-zinc-300 leading-relaxed">
-                {activeSegment.description}
+                {localizeSemanticDescription(activeSegment.description, language)}
               </p>
               <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-indigo-100 dark:border-indigo-900/40">
                 <div className="flex flex-wrap gap-1.5">
-                  {activeSegment.tags?.map((tag, i) => (
+                  {localizeSemanticTags(activeSegment.tags, language).map((tag, i) => (
                     <span
                       key={i}
                       onClick={() => {
@@ -759,7 +767,7 @@ export default function SemanticSearchPage() {
               <span>{language === "th" ? "ผลการสืบค้นเชิงความหมาย" : "Semantic Retrieval Matches"}</span>
             </h2>
             {hasSearched && (
-              <span className="text-xs px-2.5 py-0.5 rounded-full bg-indigo-500/10 text-indigo-400 font-medium border border-indigo-500/20">
+              <span className="text-xs px-2.5 py-0.5 rounded-full bg-indigo-500/10 text-indigo-700 dark:text-indigo-400 font-medium border border-indigo-500/20">
                 {language === "th" ? `แสดงผล ${searchResults.length} รายการ (สูงสุด ${searchLimit})` : `Showing ${searchResults.length} matches (Max ${searchLimit})`}
               </span>
             )}
@@ -817,7 +825,7 @@ export default function SemanticSearchPage() {
                               <Clock className="w-3 h-3" /> {seg.timestamp_label}
                             </span>
                             {seg.match_score !== undefined && (
-                              <span className="text-[10px] px-1.5 py-0.5 rounded font-medium bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
+                              <span className="text-[10px] px-1.5 py-0.5 rounded font-medium bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border border-emerald-500/20">
                                 {Math.round(seg.match_score)}% Match
                               </span>
                             )}
@@ -867,12 +875,12 @@ export default function SemanticSearchPage() {
 
                     {/* VLM Text Description */}
                     <div className="p-2.5 rounded-xl bg-zinc-50 dark:bg-zinc-950/70 border border-zinc-100 dark:border-zinc-800/60 text-zinc-700 dark:text-zinc-300 leading-relaxed text-[11.5px]">
-                      {seg.description}
+                      {localizeSemanticDescription(seg.description, language)}
                     </div>
 
                     {/* Interactive Tags */}
                     <div className="flex flex-wrap gap-1">
-                      {seg.tags?.map((tag, idx) => (
+                      {localizeSemanticTags(seg.tags, language).map((tag, idx) => (
                         <span
                           key={idx}
                           onClick={(e) => {
@@ -880,7 +888,7 @@ export default function SemanticSearchPage() {
                             setQuery(tag);
                             handleSearch(tag);
                           }}
-                          className="px-2 py-0.5 rounded text-[10px] bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400 hover:text-indigo-400 hover:bg-indigo-500/10 transition cursor-pointer"
+                          className="px-2 py-0.5 rounded text-[10px] bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-indigo-500/10 transition cursor-pointer"
                         >
                           #{tag}
                         </span>

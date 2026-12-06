@@ -3,6 +3,7 @@
 import { useState, useEffect, useCallback, useRef } from "react";
 import Link from "next/link";
 import { api, getApiBaseUrl } from "@/lib/api";
+import { localizeEntityText } from "@/lib/i18nUtils";
 import { useWebSocket } from "@/lib/useWebSocket";
 import type { AIModel, WSEvent, Camera as CameraType } from "@/types";
 import {
@@ -1041,8 +1042,8 @@ export default function TestPage() {
                   </p>
                   <p className="text-[11px] text-slate-500 dark:text-zinc-400">
                     {language === "th"
-                      ? "ระบบดึงภาพจากกล้องในตัวเครื่องผ่านเบราว์เซอร์ แล้วส่งไปประมวลผลโมเดล AI (BiGRU BEST_NOW2) บนการ์ดจอ GPU แบบ Sub-Millisecond"
-                      : "Frames are captured directly via the browser and streamed to the GPU AI engine (BiGRU BEST_NOW2) for sub-millisecond inference."}
+                      ? "ระบบดึงภาพจากกล้องในตัวเครื่องผ่านเบราว์เซอร์ แล้วส่งไปประมวลผลโมเดล AI (2-Layer BiGRU + MA W=7) บนการ์ดจอ GPU แบบ Sub-Millisecond"
+                      : "Frames are captured directly via the browser and streamed to the GPU AI engine (2-Layer BiGRU + MA W=7) for sub-millisecond inference."}
                   </p>
                 </div>
               </div>
@@ -1205,7 +1206,7 @@ export default function TestPage() {
                 >
                   {cameras.map(c => (
                     <option key={c.id} value={c.id}>
-                      {c.name} {c.location ? `— ${c.location}` : ""} [{c.source_type.toUpperCase()}] ({c.status})
+                      {localizeEntityText(c.name, language)} {c.location ? `— ${localizeEntityText(c.location, language)}` : ""} [{c.source_type.toUpperCase()}] ({c.status})
                     </option>
                   ))}
                 </select>
@@ -1226,7 +1227,7 @@ export default function TestPage() {
                       {currentCam.location && (
                         <>
                           <span>•</span>
-                          <span>{language === "th" ? "ตำแหน่ง:" : "Location:"} {currentCam.location}</span>
+                          <span>{language === "th" ? "ตำแหน่ง:" : "Location:"} {localizeEntityText(currentCam.location, language)}</span>
                         </>
                       )}
                       <span className="truncate max-w-xs text-slate-400 dark:text-zinc-500">
@@ -1274,7 +1275,7 @@ export default function TestPage() {
             ) : fileName ? (
               <div className="space-y-1">
                 <p className="text-emerald-600 dark:text-emerald-400 font-medium text-sm">
-                  {language === "en" && fileName === "กล้องในตัวเครื่อง (Built-in Camera)" ? "Built-in Camera" : fileName}
+                  {localizeEntityText(fileName, language)}
                 </p>
                 <p className="text-emerald-600 dark:text-emerald-400 text-xs font-mono">
                   {language === "th" ? "กำลังเล่นวิดีโอจากเซสชันเดิม (คลิกหากต้องการเปลี่ยนไฟล์)" : "Active session video loaded (click to select a different file)"}
@@ -1458,7 +1459,7 @@ export default function TestPage() {
                   className={`px-2 py-1 rounded-lg text-[11px] font-mono transition-all cursor-pointer ${
                     playerSize === "compact"
                       ? "bg-white dark:bg-zinc-800 text-slate-900 dark:text-white font-bold shadow-sm"
-                      : "text-slate-500 hover:text-slate-900 dark:hover:text-white"
+                      : "text-slate-500 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-white"
                   }`}
                 >
                   {language === "th" ? "กะทัดรัด" : "Compact"}
@@ -1469,7 +1470,7 @@ export default function TestPage() {
                   className={`px-2 py-1 rounded-lg text-[11px] font-mono transition-all cursor-pointer ${
                     playerSize === "medium"
                       ? "bg-white dark:bg-zinc-800 text-slate-900 dark:text-white font-bold shadow-sm"
-                      : "text-slate-500 hover:text-slate-900 dark:hover:text-white"
+                      : "text-slate-500 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-white"
                   }`}
                 >
                   {language === "th" ? "มาตรฐาน" : "Standard"}
@@ -1480,7 +1481,7 @@ export default function TestPage() {
                   className={`px-2 py-1 rounded-lg text-[11px] font-mono transition-all cursor-pointer ${
                     playerSize === "large"
                       ? "bg-white dark:bg-zinc-800 text-slate-900 dark:text-white font-bold shadow-sm"
-                      : "text-slate-500 hover:text-slate-900 dark:hover:text-white"
+                      : "text-slate-500 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-white"
                   }`}
                 >
                   {language === "th" ? "กว้างสุด" : "Wide"}
@@ -1498,7 +1499,7 @@ export default function TestPage() {
                   className="w-full h-full object-contain"
                 />
               ) : (
-                <div className="w-full h-full flex items-center justify-center text-zinc-500 font-mono text-xs">
+                <div className="w-full h-full flex items-center justify-center text-zinc-400 font-mono text-xs">
                   <span>{language === "th" ? "กำลังรอเฟรมประมวลผล AI..." : "Awaiting AI inference frames..."}</span>
                 </div>
               )}
@@ -1569,7 +1570,7 @@ export default function TestPage() {
                   className={`px-2 py-1 rounded-lg text-[11px] font-mono transition-all ${
                     playerSize === "compact"
                       ? "bg-white dark:bg-zinc-800 text-slate-900 dark:text-white font-bold shadow-sm"
-                      : "text-slate-500 hover:text-slate-900 dark:hover:text-white"
+                      : "text-slate-500 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-white"
                   }`}
                 >
                   {language === "th" ? "กะทัดรัด" : "Compact"}
@@ -1580,7 +1581,7 @@ export default function TestPage() {
                   className={`px-2 py-1 rounded-lg text-[11px] font-mono transition-all ${
                     playerSize === "medium"
                       ? "bg-white dark:bg-zinc-800 text-slate-900 dark:text-white font-bold shadow-sm"
-                      : "text-slate-500 hover:text-slate-900 dark:hover:text-white"
+                      : "text-slate-500 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-white"
                   }`}
                 >
                   {language === "th" ? "มาตรฐาน" : "Standard"}
@@ -1591,7 +1592,7 @@ export default function TestPage() {
                   className={`px-2 py-1 rounded-lg text-[11px] font-mono transition-all ${
                     playerSize === "large"
                       ? "bg-white dark:bg-zinc-800 text-slate-900 dark:text-white font-bold shadow-sm"
-                      : "text-slate-500 hover:text-slate-900 dark:hover:text-white"
+                      : "text-slate-500 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-white"
                   }`}
                 >
                   {language === "th" ? "กว้างสุด" : "Wide"}

@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from "react";
 import { api } from "@/lib/api";
+import { localizeApiMessage } from "@/lib/i18nUtils";
 import type { AIModel } from "@/types";
 import { useLanguage } from "@/components/LanguageProvider";
 import SystemHealthMonitor from "@/components/SystemHealthMonitor";
@@ -215,11 +216,11 @@ export default function SettingsPage() {
 
     try {
       const res = await api.system.testEmail(testRecipient || undefined);
-      setTestResult({ ok: true, message: res.message });
+      setTestResult({ ok: true, message: localizeApiMessage(res.message, language) });
     } catch (err: unknown) {
       setTestResult({
         ok: false,
-        message: err instanceof Error ? err.message : (language === "th" ? "ทดสอบส่งอีเมลล้มเหลว" : "Test email delivery failed")
+        message: err instanceof Error ? localizeApiMessage(err.message, language) : (language === "th" ? "ทดสอบส่งอีเมลล้มเหลว" : "Test email delivery failed")
       });
     } finally {
       setTestingEmail(false);

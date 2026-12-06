@@ -5,6 +5,7 @@ import { useRouter, usePathname } from "next/navigation";
 import Link from "next/link";
 import { clearToken, api, getApiBaseUrl } from "@/lib/api";
 import { IS_DEMO_MODE, DEMO_USER } from "@/lib/demoData";
+import { localizeEntityText } from "@/lib/i18nUtils";
 import { useWebSocket } from "@/lib/useWebSocket";
 import type { WSEvent } from "@/types";
 import { useTheme } from "@/components/ThemeProvider";
@@ -239,7 +240,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
       setUnread(u => u + 1);
       playAlertSound();
     }
-  }, [playAlertSound, pathname]);
+  }, [playAlertSound, pathname, language]);
 
   useWebSocket(handleWsEvent);
 
@@ -516,7 +517,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
             <button
               onClick={toggleLanguage}
               className="flex items-center gap-1 sm:gap-1.5 px-2 sm:px-2.5 py-1.5 rounded-xl bg-slate-100 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 text-slate-700 dark:text-zinc-300 hover:text-red-600 dark:hover:text-red-400 transition-all shadow-sm font-mono text-xs cursor-pointer"
-              title={language === "th" ? "Switch to English (สลับเป็นภาษาอังกฤษ)" : "เปลี่ยนเป็นภาษาไทย (Switch to Thai)"}
+              title={language === "th" ? "Switch to English" : "Switch to Thai"}
             >
               <Languages className="w-3.5 h-3.5 text-slate-500 dark:text-zinc-400" />
               <span className={language === "th" ? "text-red-600 dark:text-red-400 font-bold" : "text-slate-500 dark:text-zinc-400"}>TH</span>
@@ -603,7 +604,9 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                           : notif.timestamp;
 
                         const thumbUrl = notif.thumbnail_path
-                          ? `${getApiBaseUrl()}${notif.thumbnail_path.startsWith('/') ? '' : '/'}${notif.thumbnail_path}`
+                          ? (notif.thumbnail_path.startsWith("http") || notif.thumbnail_path.startsWith("/images/")
+                              ? notif.thumbnail_path
+                              : `${getApiBaseUrl()}${notif.thumbnail_path.startsWith('/') ? '' : '/'}${notif.thumbnail_path}`)
                           : null;
 
                         return (
@@ -651,7 +654,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                             <div className="flex-1 min-w-0 space-y-1">
                               <div className="flex items-center justify-between gap-1">
                                 <span className="text-xs font-semibold text-slate-800 dark:text-zinc-200 truncate group-hover:text-red-500 dark:group-hover:text-red-400 transition-colors">
-                                  {notif.camera_name || (language === "th" ? "ตรวจพบเหตุวิวาท" : "Fight Detected")}
+                                  {localizeEntityText(notif.camera_name, language) || (language === "th" ? "ตรวจพบเหตุวิวาท" : "Fight Detected")}
                                 </span>
                                 <span className="text-[10px] font-mono text-slate-400 dark:text-zinc-500 shrink-0">
                                   {timeStr}
@@ -754,7 +757,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
             </div>
 
             <div className="mt-2 pl-2 space-y-1 text-xs">
-              <div className="text-slate-900 dark:text-slate-200 font-medium">{alert.camera_name}</div>
+              <div className="text-slate-900 dark:text-slate-200 font-medium">{localizeEntityText(alert.camera_name, language)}</div>
               <div className="flex items-center justify-between text-slate-500 dark:text-slate-400 font-mono text-[11px]">
                 <span>{t.alert_confidence}</span>
                 <span className="text-red-600 dark:text-red-400 font-bold">{(alert.confidence * 100).toFixed(1)}%</span>
