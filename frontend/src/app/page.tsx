@@ -32,9 +32,10 @@ import {
 export default function WelcomePage() {
   const router = useRouter();
   const { language, toggleLanguage, t } = useLanguage();
-  const [isLoggedIn, setIsLoggedIn] = useState(false);
-  const [userRole, setUserRole] = useState("");
-  const [checkingAuth, setCheckingAuth] = useState(true);
+  // In demo mode the user is signed in from the first render, so the effect below does not need to set state.
+  const [isLoggedIn, setIsLoggedIn] = useState(IS_DEMO_MODE);
+  const [userRole, setUserRole] = useState(IS_DEMO_MODE ? DEMO_USER.role : "");
+  const [checkingAuth, setCheckingAuth] = useState(!IS_DEMO_MODE);
   const [stats, setStats] = useState<{
     status: string;
     total_incidents: number;
@@ -51,7 +52,7 @@ export default function WelcomePage() {
       };
       filename: string;
     } | null;
-  } | null>(null);
+  } | null>(IS_DEMO_MODE ? DEMO_PUBLIC_STATS : null);
 
   const { theme, toggleTheme } = useTheme();
 
@@ -63,10 +64,6 @@ export default function WelcomePage() {
         localStorage.setItem("token", "demo-jwt-token-portfolio");
         localStorage.setItem("user", JSON.stringify(DEMO_USER));
       }
-      setIsLoggedIn(true);
-      setUserRole(DEMO_USER.role);
-      setStats(DEMO_PUBLIC_STATS);
-      setCheckingAuth(false);
       return;
     }
 

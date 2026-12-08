@@ -17,7 +17,7 @@ export const IS_DEMO_MODE = process.env.NEXT_PUBLIC_DEMO_MODE === "true";
 export const DEMO_USER: User = {
   id: "demo-admin-001",
   username: "admin",
-  email: "jirachot.pim@gmail.com",
+  email: "admin@example.com",
   role: "admin",
   is_active: true,
   created_at: "2026-03-01T08:00:00Z",
