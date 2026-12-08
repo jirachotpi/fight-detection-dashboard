@@ -363,7 +363,7 @@ export default function SystemHealthMonitor({
           <div className="flex items-center justify-between pt-2 border-t border-red-100 dark:border-red-950/60 text-[11px] font-mono">
             <span className="text-slate-500 dark:text-zinc-400">{t.health_latency}:</span>
             <span className="text-emerald-600 dark:text-emerald-400 font-bold">
-              ~{health.ai_engine.estimated_latency_ms} ms / pair (Real-time)
+              {health.ai_engine.estimated_latency_ms != null ? `${health.ai_engine.estimated_latency_ms} ms / frame (measured)` : "— (no frames processed yet)"}
             </span>
           </div>
         </div>
@@ -391,7 +391,7 @@ export default function SystemHealthMonitor({
                 <span>{health.streaming.active_sessions} Active Stream{health.streaming.active_sessions !== 1 ? "s" : ""}</span>
               </div>
               <div className="text-[10px] font-mono text-slate-500 dark:text-zinc-400">
-                Pipeline: {health.streaming.pipeline_fps} FPS Total
+                Pipeline: {health.streaming.pipeline_fps != null ? `${health.streaming.pipeline_fps} FPS per stream (measured)` : "—"}
               </div>
             </div>
 
