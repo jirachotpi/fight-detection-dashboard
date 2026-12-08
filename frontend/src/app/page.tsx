@@ -136,7 +136,8 @@ export default function WelcomePage() {
           </Link>
 
           <div className="flex items-center gap-2.5">
-            {/* Author GitHub Portfolio Link */}
+            {/* Author GitHub Portfolio Link (public demo only) */}
+            {IS_DEMO_MODE && (
             <a
               href="https://github.com/jirachotpi"
               target="_blank"
@@ -147,6 +148,7 @@ export default function WelcomePage() {
               <span>@jirachotpi</span>
               <ExternalLink className="w-3 h-3 opacity-70" />
             </a>
+            )}
 
             {/* Language Switcher Button (TH / EN) */}
             <button
