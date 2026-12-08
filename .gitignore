@@ -9,8 +9,12 @@
 *.onnx
 *.bin
 *.safetensors
-ai_engine/models/
+ai_engine/models/*
 models/
+!ai_engine/models/
+# The default fight model (0.44 MB) is shipped so a fresh clone can run.
+# YOLO weights download automatically; CLIP downloads on first semantic search.
+!ai_engine/models/fight_detection_final_BiGRU_BEST_NOW2_gpu.pt
 
 # Data directories
 data/

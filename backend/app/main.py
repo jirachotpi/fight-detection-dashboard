@@ -93,36 +93,47 @@ async def lifespan(app: FastAPI):
                     "Change it now (Settings or POST /api/auth/change-password), or set ADMIN_PASSWORD in .env and restart."
                 )
 
-    # Ensure only BiGRU BEST_NOW2 model is registered in MongoDB
+    # Make sure the default BiGRU model is registered with its current metrics.
+    # Other registered models (e.g. uploaded by an admin) are left untouched, and the
+    # active choice is kept; the default only becomes active if nothing else is.
     try:
-        models_count = await db.ai_models.count_documents({})
-        active_best = await db.ai_models.find_one({"filename": "fight_detection_final_BiGRU_BEST_NOW2_gpu.pt"})
-        if models_count != 1 or not active_best:
-            models_to_seed = [
-                {
-                    "filename": "fight_detection_final_BiGRU_BEST_NOW2_gpu.pt",
-                    "display_name": "BiGRU BEST_NOW2 (PyTorch .pt + Moving Avg W=7) — Acc: 97.4%, Precision: 90.6%",
-                    "architecture": "BiGRU (PyTorch GPU)",
-                    "metrics": {
-                        "accuracy": 0.9735,
-                        "f1_fight": 0.8914,
-                        "recall_fight": 0.8777,
-                        "precision_fight": 0.9055,
-                        "auc_roc": 0.9807
-                    },
-                    "is_active": True,
-                    "sequence_length": 64,
-                    "num_features": 9,
-                    "file_size_mb": 0.44,
-                    "uploaded_at": datetime.now(timezone.utc),
-                    "uploaded_by": "System"
-                }
-            ]
-            await db.ai_models.delete_many({})
-            await db.ai_models.insert_many(models_to_seed)
-            logger.info("Seeded only BiGRU BEST_NOW2 (.pt) model registry in MongoDB")
+        default_model = {
+            "display_name": "BiGRU BEST_NOW2 (PyTorch .pt + Moving Avg W=7) — Acc: 96.8%, F1: 87.0%",
+            "architecture": "BiGRU (PyTorch GPU)",
+            "metrics": {
+                "accuracy": 0.9679,
+                "f1_fight": 0.8702,
+                "recall_fight": 0.8691,
+                "precision_fight": 0.8714,
+                "auc_roc": 0.9807
+            },
+            "sequence_length": 64,
+            "num_features": 9,
+            "file_size_mb": 0.44,
+        }
+        default_filename = "fight_detection_final_BiGRU_BEST_NOW2_gpu.pt"
+        existing = await db.ai_models.find_one({"filename": default_filename})
+        if existing:
+            await db.ai_models.update_one({"_id": existing["_id"]}, {"$set": default_model})
+        else:
+            await db.ai_models.insert_one({
+                "filename": default_filename,
+                **default_model,
+                "is_active": False,
+                "uploaded_at": datetime.now(timezone.utc),
+                "uploaded_by": "System",
+            })
+            logger.info("Registered default BiGRU BEST_NOW2 (.pt) model")
+        if await db.ai_models.count_documents({"is_active": True}) == 0:
+            await db.ai_models.update_one({"filename": default_filename}, {"$set": {"is_active": True}})
+        # Camera workers read this key to load the active model.
+        from app.core.redis import get_redis
+        redis = get_redis()
+        active = await db.ai_models.find_one({"is_active": True})
+        if redis and active:
+            await redis.set("active_model_path", os.path.join(_ai_dir, "models", active["filename"]))
     except Exception as e:
-        logger.warning(f"Could not seed default AI model: {e}")
+        logger.warning(f"Could not register default AI model: {e}")
 
     # Ensure default built-in camera / local webcam exists for zero-config live testing
     try:
