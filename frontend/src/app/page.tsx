@@ -227,7 +227,7 @@ export default function WelcomePage() {
                 <div className="text-xl sm:text-2xl font-bold font-mono text-red-600 dark:text-red-400">
                   {stats?.active_model?.metrics?.accuracy
                     ? `${(stats.active_model.metrics.accuracy * 100).toFixed(2)}%`
-                    : "97.35%"}
+                    : "96.79%"}
                 </div>
                 <div className="text-[10px] sm:text-[11px] font-mono text-slate-500 dark:text-zinc-400 mt-1 uppercase">
                   {t.welcome_accuracy_label}
@@ -238,7 +238,7 @@ export default function WelcomePage() {
                 <div className="text-xl sm:text-2xl font-bold font-mono text-emerald-600 dark:text-emerald-400">
                   {stats?.active_model?.metrics?.auc_roc
                     ? stats.active_model.metrics.auc_roc.toFixed(4)
-                    : "0.9805"}
+                    : "0.9807"}
                 </div>
                 <div className="text-[10px] sm:text-[11px] font-mono text-slate-500 dark:text-zinc-400 mt-1 uppercase">
                   {t.welcome_auc_label}
