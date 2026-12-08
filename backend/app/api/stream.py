@@ -20,6 +20,7 @@ import os, time, uuid, glob, aiofiles, logging, asyncio, base64
 import torch
 from app.core.config import settings
 from app.core.uploads import ALLOWED_VIDEO_EXTS, save_upload_with_limit
+from app.core.clips import CLIP_PRE_SECONDS, ClipCollector, write_clip
 from app.api.auth import get_current_user
 # Every route in this router also requires login (set in main.py via include_router).
 
@@ -31,13 +32,19 @@ AI_ENGINE_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".
 if AI_ENGINE_DIR not in sys.path:
     sys.path.insert(0, AI_ENGINE_DIR)
 
-_engines_cache = {}
+DEFAULT_MODEL_FILE = "fight_detection_final_BiGRU_BEST_NOW2_gpu.pt"
+
+# One engine per stream/session. An engine holds the YOLO tracker state and the
+# per-pair histories, so two cameras must never share one (they would mix track IDs
+# and every new stream's reset_state() would wipe the other stream's history).
+_engines_cache: dict[tuple[str, str], object] = {}
+_engine_last_used: dict[tuple[str, str], float] = {}
+_ENGINE_IDLE_SECONDS = 300
 
 
-def get_engine(model_path: str = None, threshold: float = 0.5):
-    global _engines_cache
+def get_engine(model_path: str = None, threshold: float = 0.5, session_key: str = "shared"):
     if model_path is None:
-        model_path = os.path.join(AI_ENGINE_DIR, "models", "fight_detection_final_BiGRU_BEST_NOW2_gpu.pt")
+        model_path = os.path.join(AI_ENGINE_DIR, "models", DEFAULT_MODEL_FILE)
     elif not os.path.isabs(model_path) and not os.path.exists(model_path):
         alt_path = os.path.join(AI_ENGINE_DIR, "models", os.path.basename(model_path))
         if os.path.exists(alt_path):
@@ -45,10 +52,12 @@ def get_engine(model_path: str = None, threshold: float = 0.5):
     
     yolo_path = os.path.join(AI_ENGINE_DIR, "models", "yolo11n-pose.pt")
     
-    if model_path not in _engines_cache:
+    _evict_idle_engines()
+    key = (session_key, model_path)
+    if key not in _engines_cache:
         from detector import FightDetectionEngine
         engine = FightDetectionEngine(
-            camera_id="live_stream",
+            camera_id=f"live_stream:{session_key}",
             model_path=model_path,
             yolo_model_path=yolo_path,
             conf_threshold=threshold,
@@ -71,11 +80,50 @@ def get_engine(model_path: str = None, threshold: float = 0.5):
         except Exception as e:
             logger.warning(f"Engine warmup notice: {e}")
             
-        _engines_cache[model_path] = engine
+        _engines_cache[key] = engine
         
-    inst = _engines_cache[model_path]
+    _engine_last_used[key] = time.time()
+    inst = _engines_cache[key]
     inst.conf_threshold = threshold
     return inst
+
+
+def release_engines(session_key: str):
+    """Drop the engines of a finished stream so their GPU memory is freed."""
+    for key in [k for k in _engines_cache if k[0] == session_key]:
+        _engines_cache.pop(key, None)
+        _engine_last_used.pop(key, None)
+
+
+def _evict_idle_engines():
+    """Browser-camera sessions have no 'end' call, so free them after a few idle minutes."""
+    cutoff = time.time() - _ENGINE_IDLE_SECONDS
+    for key, last in list(_engine_last_used.items()):
+        if key[0].startswith("browser:") and last < cutoff:
+            _engines_cache.pop(key, None)
+            _engine_last_used.pop(key, None)
+
+
+async def _resolve_model_path(model_id: str = None) -> str:
+    """Model file for a model_id from the registry; without one, the active model."""
+    from app.core.database import get_db
+    from bson import ObjectId
+    db = get_db()
+    model_doc = None
+    if db is not None:
+        if model_id:
+            query = {"_id": model_id}
+            if ObjectId.is_valid(model_id):
+                query = {"$or": [{"_id": ObjectId(model_id)}, {"_id": model_id}]}
+            model_doc = await db.ai_models.find_one(query)
+        else:
+            model_doc = await db.ai_models.find_one({"is_active": True})
+    if model_doc and model_doc.get("filename"):
+        for p in (os.path.join(AI_ENGINE_DIR, "models", model_doc["filename"]),
+                  os.path.join("models", model_doc["filename"])):
+            if os.path.exists(p):
+                return p
+    return os.path.join(AI_ENGINE_DIR, "models", DEFAULT_MODEL_FILE)
 
 
 
@@ -91,10 +139,12 @@ async def _record_stream_incident(
     annotated_frame: np.ndarray,
     video_name: str,
     camera_info: dict = None,
-    buffered_frames: list[np.ndarray] = None,
+    buffered_frames=None,
     fps: float = 30.0,
     cancel_event: asyncio.Event = None
 ):
+    # buffered_frames: a list of frames, or a ClipCollector that is still recording
+    # the seconds after the alert (the clip is written once it is complete).
     """บันทึกภาพ Snapshot, วิดีโอคลิปสั้นช่วงเกิดเหตุ, และ Incident ลง MongoDB พร้อมกระจายแจ้งเตือน Real-Time ผ่าน WebSocket"""
     try:
         if cancel_event and cancel_event.is_set():
@@ -123,30 +173,35 @@ async def _record_stream_incident(
         snapshot_disk_path = os.path.join(settings.THUMBNAILS_DIR, snapshot_filename)
         cv2.imwrite(snapshot_disk_path, annotated_frame, [cv2.IMWRITE_JPEG_QUALITY, 85])
 
-        # 2. บันทึกคลิปวิดีโอสั้นช่วงเกิดเหตุ (Event Video Clip) จาก Rolling Buffer
+        # 2. Evidence clip: frames before the alert + (with a ClipCollector) frames after it,
+        #    encoded as H.264 so the browser can play it.
+        collector = buffered_frames if isinstance(buffered_frames, ClipCollector) else None
+        n_frames = len(collector.frames) if collector else len(buffered_frames or [])
         clip_filename = None
         clip_rel_path = None
         clip_duration = 3.0
-        if buffered_frames and len(buffered_frames) > 5:
+        if n_frames > 5:
             clip_filename = f"incident_{uuid.uuid4().hex[:12]}.mp4"
             clip_disk_path = os.path.join(settings.CLIPS_DIR, clip_filename)
             clip_rel_path = f"/clips/{clip_filename}"
-            clip_duration = round(len(buffered_frames) / max(fps, 1.0), 1)
+            clip_duration = collector.expected_seconds if collector else round(n_frames / max(fps, 1.0), 1)
 
-            def _write_clip_sync(frames_to_write, target_path, write_fps):
+            async def _write_clip_when_ready():
                 try:
-                    if not frames_to_write:
-                        return
-                    fh, fw = frames_to_write[0].shape[:2]
-                    fourcc = cv2.VideoWriter_fourcc(*'mp4v')
-                    writer = cv2.VideoWriter(target_path, fourcc, write_fps, (fw, fh))
-                    for f in frames_to_write:
-                        writer.write(f)
-                    writer.release()
+                    if collector:
+                        try:
+                            await asyncio.wait_for(collector.done.wait(), timeout=clip_duration + 60)
+                        except asyncio.TimeoutError:
+                            pass
+                        frames = list(collector.frames)
+                    else:
+                        frames = list(buffered_frames)
+                    codec = await asyncio.to_thread(write_clip, frames, clip_disk_path, fps)
+                    logger.info(f"[CLIP] {clip_filename}: {len(frames)} frames, {codec}")
                 except Exception as ce:
                     logger.error(f"Error writing incident video clip: {ce}")
 
-            asyncio.create_task(asyncio.to_thread(_write_clip_sync, list(buffered_frames), clip_disk_path, fps))
+            asyncio.create_task(_write_clip_when_ready())
 
         # 3. บันทึกข้อมูลเหตุการณ์ลง MongoDB
         now_iso = datetime.now(timezone.utc)
@@ -200,6 +255,7 @@ async def _record_stream_incident(
         }
         if cancel_event and cancel_event.is_set():
             logger.info("[ALERT SUPPRESSED] Stream was stopped/paused before WebSocket notification.")
+            return
         await notify_fight_event(ws_event)
 
         # 5. ส่ง Email แจ้งเตือนอัตโนมัติแบบ Asynchronous (ไม่บล็อก Stream FPS)
@@ -313,12 +369,11 @@ async def generate_video_stream(
     camera_info: dict = None
 ):
     is_yolo_only = (model_path == "yolo_only" or model_path == "none")
-    if is_yolo_only:
-        model_path = os.path.join(AI_ENGINE_DIR, "models", "fight_detection_final_BiGRU_BEST_NOW2_gpu.pt")
-    elif model_path is None:
-        model_path = os.path.join(AI_ENGINE_DIR, "models", "fight_detection_final_BiGRU_BEST_NOW2_gpu.pt")
+    if is_yolo_only or model_path is None:
+        model_path = os.path.join(AI_ENGINE_DIR, "models", DEFAULT_MODEL_FILE)
 
-    engine = get_engine(model_path, threshold)
+    engine_key = f"stream:{session_id or uuid.uuid4().hex}"
+    engine = await asyncio.to_thread(get_engine, model_path, threshold, engine_key)
     engine.reset_state()
 
     # ตรวจสอบว่าเป็นกล้อง Webcam ในเครื่องหรือไม่ (เช่น "0", "1", "webcam", "webcam:0")
@@ -418,8 +473,9 @@ async def generate_video_stream(
     frame_delay = 1.0 / video_fps
     last_incident_capture_time = 0.0
     
-    # Rolling Buffer สำหรับเตรียมการบันทึกคลิปวิดีโอย้อนหลัง 5 วินาที (Future Clipping Architecture)
-    frame_buffer = deque(maxlen=150)
+    # Frames before an alert, and clips that are still recording the seconds after one.
+    frame_buffer = deque(maxlen=max(15, int(video_fps * CLIP_PRE_SECONDS)))
+    open_clips: list[ClipCollector] = []
 
     try:
         while cap.isOpened():
@@ -461,6 +517,9 @@ async def generate_video_stream(
             # 1. รัน AI และ JPEG Encoding แยก Thread ไม่บล็อก Event Loop
             frame_bytes, fight_events, annotated = await asyncio.to_thread(_process_and_encode_frame, engine, frame, is_yolo_only)
             frame_buffer.append(annotated)
+            for clip in open_clips:
+                clip.add(annotated)
+            open_clips[:] = [c for c in open_clips if not c.done.is_set()]
 
             # ตรวจสอบอีกครั้งหลังจากรัน AI ก่อนจะบันทึกหรือส่งข้อมูล
             if (cancel_event and cancel_event.is_set()) or await request.is_disconnected():
@@ -471,13 +530,15 @@ async def generate_video_stream(
                 max_conf = max(e.get("confidence", 0.0) for e in fight_events)
                 if max_conf >= threshold:
                     last_incident_capture_time = t0
+                    clip = ClipCollector(frame_buffer, video_fps)
+                    open_clips.append(clip)
                     asyncio.create_task(
                         _record_stream_incident(
                             fight_events,
                             annotated.copy(),
                             video_basename,
                             camera_info,
-                            buffered_frames=list(frame_buffer),
+                            buffered_frames=clip,
                             fps=video_fps,
                             cancel_event=cancel_event
                         )
@@ -496,6 +557,9 @@ async def generate_video_stream(
                 await asyncio.sleep(sleep_time)
     finally:
         cap.release()
+        for clip in open_clips:
+            clip.finish()  # stream ended: write what was recorded
+        release_engines(engine_key)
         if session_id and session_id in _active_stream_cancellations:
             _active_stream_cancellations.pop(session_id, None)
 
@@ -563,26 +627,10 @@ async def stream_video(
                 raise HTTPException(status_code=404, detail="Video file not found")
             resolved_path = candidate
 
-    model_path = None
     if model_id == "yolo_only" or model_id == "none":
         model_path = "yolo_only"
-    elif model_id:
-        from app.core.database import get_db
-        from bson import ObjectId
-        db = get_db()
-        query = {"_id": model_id}
-        if ObjectId.is_valid(model_id):
-            query = {"$or": [{"_id": ObjectId(model_id)}, {"_id": model_id}]}
-        model_doc = await db.ai_models.find_one(query)
-        if model_doc and model_doc.get("filename"):
-            possible_paths = [
-                os.path.join(AI_ENGINE_DIR, "models", model_doc["filename"]),
-                os.path.join("models", model_doc["filename"])
-            ]
-            for p in possible_paths:
-                if os.path.exists(p):
-                    model_path = p
-                    break
+    else:
+        model_path = await _resolve_model_path(model_id)
 
     # ลงทะเบียน Cancellation Event สำหรับ Session นี้
     if not session_id:
@@ -652,8 +700,8 @@ async def process_browser_frame(
         if frame is None:
             raise HTTPException(status_code=400, detail="Cannot decode image frame")
 
-        model_path = os.path.join(AI_ENGINE_DIR, "models", "fight_detection_final_BiGRU_BEST_NOW2_gpu.pt")
-        engine = get_engine(model_path, threshold)
+        model_path = await _resolve_model_path(model_id)
+        engine = await asyncio.to_thread(get_engine, model_path, threshold, f"browser:{session_id or 'default'}")
 
         # ปรับขนาดภาพเพื่อความเร็วสูงสุดในการคำนวณ (Max 640px)
         h, w = frame.shape[:2]
@@ -681,6 +729,14 @@ async def process_browser_frame(
 
         # วาด Pose Skeleton และกรอบตรวจจับ
         annotated = engine.annotate_frame(process_frame, fight_events)
+        # Recent annotated frames of THIS browser session, used for the evidence clip.
+        if not hasattr(engine, "browser_frame_buffer"):
+            engine.browser_frame_buffer = deque(maxlen=int(15 * CLIP_PRE_SECONDS))  # page sends ~15 fps
+            engine.browser_open_clips = []
+        engine.browser_frame_buffer.append(annotated)
+        for clip in engine.browser_open_clips:
+            clip.add(annotated)
+        engine.browser_open_clips = [c for c in engine.browser_open_clips if not c.done.is_set()]
 
         # หากพบการวิวาท บันทึก Incident และส่ง Notification
         incident_id = None
@@ -689,6 +745,8 @@ async def process_browser_frame(
             last_record = getattr(engine, "_last_browser_incident_time", 0.0)
             if now_sec - last_record > 5.0:
                 engine._last_browser_incident_time = now_sec
+                browser_clip = ClipCollector(engine.browser_frame_buffer, 15.0)
+                engine.browser_open_clips.append(browser_clip)
                 incident_id = f"inc_builtin_{int(now_sec)}_{uuid.uuid4().hex[:6]}"
                 cam_info = {
                     "camera_id": "builtin_cam",
@@ -700,7 +758,7 @@ async def process_browser_frame(
                     annotated_frame=annotated,
                     video_name="builtin_camera_live",
                     camera_info=cam_info,
-                    buffered_frames=[annotated],
+                    buffered_frames=browser_clip,
                     fps=15.0
                 ))
 

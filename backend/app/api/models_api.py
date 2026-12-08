@@ -143,16 +143,14 @@ async def activate_model(model_id: str, current_user: dict = Depends(require_adm
         return_document=True
     )
 
-    # Signal AI workers to reload model via Redis
+    # Tell the camera workers which model is active. Every worker polls this key
+    # (a list + LPOP would hand the command to only one worker).
     redis = get_redis()
     if redis:
         try:
-            await redis.publish("model_reload", json.dumps({
-                "model_path": os.path.join(MODELS_DIR, model["filename"]),
-                "model_id": str(model["_id"])
-            }))
+            await redis.set("active_model_path", os.path.join(MODELS_DIR, model["filename"]))
         except Exception as e:
-            logger.warning(f"Could not publish model_reload to Redis: {e}")
+            logger.warning(f"Could not store active model in Redis: {e}")
 
     return doc_to_model_out(result)
 
