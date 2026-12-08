@@ -1,10 +1,11 @@
 from fastapi import APIRouter, HTTPException, Depends, Query, UploadFile, File, Form
 from fastapi.responses import FileResponse
 from app.core.database import get_db
-from app.api.auth import get_current_user
+from app.api.auth import get_current_user, require_admin
 from app.schemas.schemas import IncidentOut, IncidentReview
 from app.services.alert_service import send_fight_alert_email
 from app.services.inference_service import run_inference_on_file
+from app.core.uploads import ALLOWED_VIDEO_EXTS, save_upload_with_limit
 from datetime import datetime, timezone
 from bson import ObjectId
 from bson.errors import InvalidId
@@ -162,7 +163,7 @@ async def review_incident(
 
 
 @router.delete("/clear-test/all")
-async def clear_test_incidents(current_user: dict = Depends(get_current_user)):
+async def clear_test_incidents(current_user: dict = Depends(require_admin)):
     """ล้างประวัติการตรวจจับที่มาจากการทดสอบวิดีโอทั้งหมด (Clear All Test Incidents)"""
     from app.core.config import settings
     db = get_db()
@@ -204,7 +205,7 @@ async def clear_test_incidents(current_user: dict = Depends(get_current_user)):
 @router.post("/{incident_id}/resend-email")
 async def resend_incident_email(
     incident_id: str,
-    current_user: dict = Depends(get_current_user)
+    current_user: dict = Depends(require_admin)
 ):
     """ส่งอีเมลแจ้งเตือนสำหรับเหตุการณ์นี้ซ้ำ (Manual Resend Email Alert)"""
     from app.core.config import settings
@@ -246,7 +247,7 @@ async def resend_incident_email(
 
 
 @router.delete("/{incident_id}")
-async def delete_incident(incident_id: str, current_user: dict = Depends(get_current_user)):
+async def delete_incident(incident_id: str, current_user: dict = Depends(require_admin)):
     """ลบรายการเหตุการณ์รายตัว พร้อมลบไฟล์ภาพ Snapshot และคลิปวิดีโอที่เกี่ยวข้อง"""
     from app.core.config import settings
     db = get_db()
@@ -288,13 +289,12 @@ async def test_video(
     from app.core.config import settings
     os.makedirs(settings.UPLOADS_DIR, exist_ok=True)
 
-    # Save uploaded file
-    file_ext = os.path.splitext(file.filename or "video.mp4")[1]
+    # Save uploaded file (video types only, size-limited, streamed to disk)
+    file_ext = os.path.splitext(file.filename or "video.mp4")[1].lower()
+    if file_ext not in ALLOWED_VIDEO_EXTS:
+        raise HTTPException(status_code=400, detail="รองรับเฉพาะไฟล์วิดีโอ (.mp4, .avi, .mov, .mkv, .webm)")
     temp_path = os.path.join(settings.UPLOADS_DIR, f"test_{uuid.uuid4().hex}{file_ext}")
-
-    async with aiofiles.open(temp_path, "wb") as f:
-        content = await file.read()
-        await f.write(content)
+    await save_upload_with_limit(file, temp_path, settings.MAX_VIDEO_UPLOAD_MB)
 
     try:
         result = await run_inference_on_file(temp_path, model_id=model_id, threshold=threshold)
@@ -305,7 +305,7 @@ async def test_video(
 
 
 @router.get("/thumbnail/{filename:path}")
-async def get_thumbnail(filename: str):
+async def get_thumbnail(filename: str, current_user: dict = Depends(get_current_user)):
     """ให้บริการภาพ Snapshot/Thumbnail ของเหตุการณ์ (รองรับทั้งไฟล์ในรูทและโฟลเดอร์ย่อย เช่น semantic/)"""
     from app.core.config import settings
     # ทำความสะอาดพาธ ป้องกัน Path traversal
@@ -325,7 +325,8 @@ async def get_thumbnail(filename: str):
 @router.get("/clip/{filename:path}")
 async def get_incident_clip(
     filename: str,
-    download: bool = Query(default=False)
+    download: bool = Query(default=False),
+    current_user: dict = Depends(get_current_user)
 ):
     """ให้บริการไฟล์วิดีโอคลิปเหตุการณ์ (.mp4) สำหรับเล่นในเว็บหรือดาวน์โหลดไปเป็นหลักฐาน"""
     from app.core.config import settings

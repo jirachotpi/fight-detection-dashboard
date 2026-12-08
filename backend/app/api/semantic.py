@@ -11,7 +11,7 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 from app.core.database import get_db
 from app.core.config import settings
-from app.api.auth import get_current_user
+from app.api.auth import require_admin
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
@@ -400,7 +400,7 @@ async def get_video_segments(video_id: str):
 
 
 @router.delete("/index/{video_id}")
-async def delete_video_index(video_id: str, admin: dict = Depends(get_current_user)):
+async def delete_video_index(video_id: str, admin: dict = Depends(require_admin)):
     """ลบข้อมูล Semantic Index ของวิดีโอออกจากฐานข้อมูล"""
     db = get_db()
     clean_id = os.path.splitext(os.path.basename(video_id))[0]

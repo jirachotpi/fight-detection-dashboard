@@ -6,6 +6,7 @@ import { localizeApiMessage } from "@/lib/i18nUtils";
 import type { AIModel } from "@/types";
 import { useLanguage } from "@/components/LanguageProvider";
 import SystemHealthMonitor from "@/components/SystemHealthMonitor";
+import ChangePasswordCard from "@/components/ChangePasswordCard";
 import {
   Sliders,
   Cpu,
@@ -728,6 +729,9 @@ export default function SettingsPage() {
           </ol>
         </div>
       </div>
+
+      {/* Account Password */}
+      <ChangePasswordCard />
     </div>
   );
 }

@@ -191,7 +191,7 @@ async def update_settings(data: SMTPSettingsUpdate, admin: dict = Depends(requir
 
 
 @router.post("/test-email")
-async def test_email(body: TestEmailRequest = TestEmailRequest(), current_user: dict = Depends(get_current_user)):
+async def test_email(body: TestEmailRequest = TestEmailRequest(), current_user: dict = Depends(require_admin)):
     """ทดสอบเชื่อมต่อเซิร์ฟเวอร์ SMTP และส่งอีเมลแจ้งเตือนตัวอย่าง"""
     ok, message = await send_test_email(body.recipient)
     if not ok:

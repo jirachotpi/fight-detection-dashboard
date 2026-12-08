@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect, useCallback } from "react";
-import { api, getApiBaseUrl, IS_DEMO_MODE } from "@/lib/api";
+import { api, getApiBaseUrl, IS_DEMO_MODE, withAuthToken } from "@/lib/api";
 import { getDemoCameraFeed } from "@/lib/demoData";
 import { localizeEntityText } from "@/lib/i18nUtils";
 import type { Camera, Incident, Stats, WSEvent } from "@/types";
@@ -68,7 +68,7 @@ export default function DashboardPage() {
   function handleCloseLiveModal() {
     if (modalSessionId && !IS_DEMO_MODE) {
       const apiUrl = getApiBaseUrl();
-      fetch(`${apiUrl}/api/stream/stop?session_id=${modalSessionId}`, {
+      fetch(withAuthToken(`${apiUrl}/api/stream/stop?session_id=${modalSessionId}`), {
         method: "POST"
       }).catch(() => {});
     }
@@ -298,7 +298,7 @@ export default function DashboardPage() {
                             /* eslint-disable-next-line @next/next/no-img-element */
                             <img
                               key={`cam-feed-${camera.id}-${reloadKeys[camera.id] || 0}`}
-                              src={`${getApiBaseUrl()}/api/stream/video?video_path=${encodeURIComponent(camera.id)}&session_id=dash_cam_${encodeURIComponent(camera.id)}&threshold=${camera.threshold}&_k=${reloadKeys[camera.id] || 0}`}
+                              src={withAuthToken(`${getApiBaseUrl()}/api/stream/video?video_path=${encodeURIComponent(camera.id)}&session_id=dash_cam_${encodeURIComponent(camera.id)}&threshold=${camera.threshold}&_k=${reloadKeys[camera.id] || 0}`)}
                               alt={camera.name}
                               className="w-full h-full object-cover"
                               onError={() => {
@@ -540,7 +540,7 @@ export default function DashboardPage() {
               ) : (
                 /* eslint-disable-next-line @next/next/no-img-element */
                 <img
-                  src={`${getApiBaseUrl()}/api/stream/video?video_path=${activeStreamCam.id}&session_id=${modalSessionId}&threshold=${activeStreamCam.threshold}`}
+                  src={withAuthToken(`${getApiBaseUrl()}/api/stream/video?video_path=${encodeURIComponent(activeStreamCam.id)}&session_id=${modalSessionId}&threshold=${activeStreamCam.threshold}`)}
                   alt={`Live Feed - ${activeStreamCam.name}`}
                   className="w-full h-full object-contain"
                 />

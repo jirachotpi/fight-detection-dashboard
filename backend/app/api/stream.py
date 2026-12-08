@@ -12,13 +12,16 @@ if not hasattr(sys, 'get_int_max_str_digits'):
 if not hasattr(sys, 'set_int_max_str_digits'):
     sys.set_int_max_str_digits = _set_int_max_str_digits
 
-from fastapi import APIRouter, Query, HTTPException, UploadFile, File, Form, BackgroundTasks, Request
+from fastapi import APIRouter, Query, HTTPException, UploadFile, File, Form, BackgroundTasks, Request, Depends
 from fastapi.responses import StreamingResponse
 import cv2
 import numpy as np
 import os, time, uuid, glob, aiofiles, logging, asyncio, base64
 import torch
 from app.core.config import settings
+from app.core.uploads import ALLOWED_VIDEO_EXTS, save_upload_with_limit
+from app.api.auth import get_current_user
+# Every route in this router also requires login (set in main.py via include_router).
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
@@ -504,7 +507,8 @@ async def stream_video(
     model_id: str = Query(None),
     threshold: float = Query(0.5),
     session_id: str = Query(None),
-    start_sec: float = Query(0.0)
+    start_sec: float = Query(0.0),
+    current_user: dict = Depends(get_current_user)
 ):
     if session_id and session_id in _stopped_session_ids:
         logger.info(f"[STREAM] Rejected reconnection for stopped session: {session_id}")
@@ -514,8 +518,14 @@ async def stream_video(
     clean_lower = clean_path.lower()
     cam_info = None
     
+    # A typed-in URL makes the server connect to any address it can reach
+    # (other devices on the LAN, internal services). Only admins may do that;
+    # everyone else opens cameras that an admin registered.
+    if clean_lower.startswith(("rtsp://", "http://", "https://")) and current_user.get("role") != "admin":
+        raise HTTPException(status_code=403, detail="Admin required to open a camera URL directly")
+
     # 1. Direct Live Stream (RTSP, HTTP/HTTPS, or local webcam index)
-    if clean_path.startswith(("rtsp://", "http://", "https://")) or clean_path.isdigit() or clean_lower.startswith("webcam") or clean_lower.startswith("/dev/video"):
+    if clean_lower.startswith(("rtsp://", "http://", "https://")) or clean_path.isdigit() or clean_lower.startswith("webcam") or clean_lower.startswith("/dev/video"):
         resolved_path = clean_path
         if clean_path.isdigit() or clean_lower.startswith("webcam") or clean_lower.startswith("/dev/video"):
             cam_info = {
@@ -608,11 +618,11 @@ async def upload_temp_video(
     background_tasks: BackgroundTasks = BackgroundTasks()
 ):
     os.makedirs(settings.UPLOADS_DIR, exist_ok=True)
-    file_ext = os.path.splitext(file.filename or "video.mp4")[1]
+    file_ext = os.path.splitext(file.filename or "video.mp4")[1].lower()
+    if file_ext not in ALLOWED_VIDEO_EXTS:
+        raise HTTPException(status_code=400, detail="รองรับเฉพาะไฟล์วิดีโอ (.mp4, .avi, .mov, .mkv, .webm)")
     temp_path = os.path.join(settings.UPLOADS_DIR, f"stream_{uuid.uuid4().hex}{file_ext}")
-    async with aiofiles.open(temp_path, "wb") as f:
-        while chunk := await file.read(1024 * 1024):
-            await f.write(chunk)
+    await save_upload_with_limit(file, temp_path, settings.MAX_VIDEO_UPLOAD_MB)
 
     # H-04 Fix: ลบไฟล์ temp เก่าทุกครั้งที่อัปโหลดไฟล์ใหม่
     background_tasks.add_task(cleanup_old_temp_files)
@@ -634,7 +644,9 @@ async def process_browser_frame(
     สร้าง Incident + บันทึก Snapshot + กระจายแจ้งเตือน Real-Time ทันที
     """
     try:
-        content = await file.read()
+        content = await file.read(10 * 1024 * 1024 + 1)
+        if len(content) > 10 * 1024 * 1024:
+            raise HTTPException(status_code=413, detail="Frame too large (max 10 MB)")
         nparr = np.frombuffer(content, np.uint8)
         frame = cv2.imdecode(nparr, cv2.IMREAD_COLOR)
         if frame is None:

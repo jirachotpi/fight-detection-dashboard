@@ -8,7 +8,7 @@ from app.schemas.schemas import FightEventIn
 from datetime import datetime, timezone
 from bson import ObjectId
 from bson.errors import InvalidId
-import os, aiofiles, uuid, json, logging, asyncio
+import os, aiofiles, uuid, json, logging, asyncio, secrets
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
@@ -20,9 +20,16 @@ def validate_object_id(id_str: str) -> ObjectId:
         raise HTTPException(status_code=400, detail="Invalid ID format")
 
 
-async def verify_api_key(x_api_key: str = Header(...)):
-    if x_api_key != settings.AI_ENGINE_API_KEY:
+def _check_api_key(x_api_key: str) -> None:
+    expected = settings.AI_ENGINE_API_KEY
+    if not expected:
+        raise HTTPException(status_code=503, detail="AI_ENGINE_API_KEY is not configured on the server")
+    if not secrets.compare_digest(x_api_key or "", expected):
         raise HTTPException(status_code=403, detail="Invalid API key")
+
+
+async def verify_api_key(x_api_key: str = Header(...)):
+    _check_api_key(x_api_key)
 
 
 @router.post("/fight")
@@ -34,8 +41,7 @@ async def receive_fight_event(
     x_api_key: str = Header(...)
 ):
     """รับ fight event จาก AI engine → บันทึก → แจ้งเตือน"""
-    if x_api_key != settings.AI_ENGINE_API_KEY:
-        raise HTTPException(status_code=403, detail="Invalid API key")
+    _check_api_key(x_api_key)
 
     db = get_db()
     events_list = json.loads(events)
@@ -139,8 +145,7 @@ async def update_camera_status(
     x_api_key: str = Header(...)
 ):
     """AI engine อัปเดตสถานะกล้อง"""
-    if x_api_key != settings.AI_ENGINE_API_KEY:
-        raise HTTPException(status_code=403, detail="Invalid API key")
+    _check_api_key(x_api_key)
     db = get_db()
     await db.cameras.update_one(
         {"_id": validate_object_id(camera_id)},

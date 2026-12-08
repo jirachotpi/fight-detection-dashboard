@@ -3,7 +3,7 @@
 import { useState, useEffect, use } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { api, getApiBaseUrl } from "@/lib/api";
+import { api, getApiBaseUrl, withAuthToken } from "@/lib/api";
 import { localizeEntityText, localizeApiMessage } from "@/lib/i18nUtils";
 import type { Incident } from "@/types";
 import {
@@ -130,7 +130,7 @@ export default function IncidentDetailPage({ params }: { params: Promise<{ id: s
     if (path.startsWith("http") || path.startsWith("/images/")) return path;
     const clean = path.replace(/\\/g, "/");
     const filename = clean.split("/").pop();
-    return `${getApiBaseUrl()}/api/incidents/thumbnail/${filename}`;
+    return withAuthToken(`${getApiBaseUrl()}/api/incidents/thumbnail/${filename}`);
   };
 
   // Generate clip video URL securely

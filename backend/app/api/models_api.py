@@ -4,13 +4,30 @@ from app.api.auth import get_current_user, require_admin
 from app.schemas.schemas import AIModelCreate, AIModelOut
 from app.core.config import settings
 from app.core.redis import get_redis
+from app.core.uploads import save_upload_with_limit
 from datetime import datetime, timezone
 from bson import ObjectId
-import os, aiofiles, uuid, json
+import os, re, uuid, json, logging, asyncio
 
 router = APIRouter()
+logger = logging.getLogger(__name__)
 
 MODELS_DIR = "./models"
+
+# .h5 is not accepted: legacy HDF5 Keras files can carry Lambda-layer bytecode.
+ALLOWED_MODEL_EXTS = (".keras", ".pt", ".pth")
+
+
+def _safe_name(name: str) -> str:
+    """Keep only a plain file name made of safe characters."""
+    base = os.path.basename((name or "").replace("\\", "/"))
+    return re.sub(r"[^A-Za-z0-9._-]", "_", base)[:120] or "model"
+
+
+def _check_pytorch_weights(path: str) -> None:
+    """Open the file the same way the detector does: weights only, no pickled code."""
+    import torch
+    torch.load(path, map_location="cpu", weights_only=True)
 
 
 def doc_to_model_out(doc: dict) -> AIModelOut:
@@ -54,22 +71,32 @@ async def upload_model(
     f1_fight: float = Form(default=None),
     auc_roc: float = Form(default=None),
     recall_fight: float = Form(default=None),
-    current_user: dict = Depends(get_current_user)
+    current_user: dict = Depends(require_admin)
 ):
-    allowed_exts = (".keras", ".h5", ".pt", ".pth")
-    if not any(file.filename.endswith(ext) for ext in allowed_exts):
-        raise HTTPException(status_code=400, detail="Only .keras, .h5, .pt, or .pth files are supported")
+    original_name = _safe_name(file.filename)
+    lower_name = original_name.lower()
+    if not lower_name.endswith(ALLOWED_MODEL_EXTS):
+        raise HTTPException(status_code=400, detail="Only .keras, .pt, or .pth files are supported")
 
     os.makedirs(MODELS_DIR, exist_ok=True)
-    safe_filename = f"model_{uuid.uuid4().hex[:8]}_{file.filename}"
+    safe_filename = f"model_{uuid.uuid4().hex[:8]}_{original_name}"
     model_path = os.path.join(MODELS_DIR, safe_filename)
 
-    content = await file.read()
-    async with aiofiles.open(model_path, "wb") as f:
-        await f.write(content)
+    size_bytes = await save_upload_with_limit(file, model_path, settings.MAX_MODEL_UPLOAD_MB)
 
-    file_size_mb = round(len(content) / (1024 * 1024), 2)
-    is_pytorch = file.filename.endswith(".pt") or file.filename.endswith(".pth")
+    is_pytorch = lower_name.endswith((".pt", ".pth"))
+    if is_pytorch:
+        try:
+            await asyncio.to_thread(_check_pytorch_weights, model_path)
+        except Exception as e:
+            os.remove(model_path)
+            logger.warning(f"Rejected model upload {original_name}: {e}")
+            raise HTTPException(
+                status_code=400,
+                detail="ไฟล์ .pt ต้องเป็น state_dict (weights) ล้วน ไฟล์ที่มีโค้ดหรือ object อื่นปนอยู่ไม่ได้รับอนุญาต"
+            )
+
+    file_size_mb = round(size_bytes / (1024 * 1024), 2)
     seq_len = 24 if is_pytorch else 64
     num_feats = 57 if is_pytorch else 9
     arch_default = "BiLSTM-Attn" if is_pytorch else architecture
@@ -98,7 +125,7 @@ async def upload_model(
 
 
 @router.post("/{model_id}/activate", response_model=AIModelOut)
-async def activate_model(model_id: str, current_user: dict = Depends(get_current_user)):
+async def activate_model(model_id: str, current_user: dict = Depends(require_admin)):
     db = get_db()
     query = {"_id": model_id}
     if ObjectId.is_valid(model_id):
@@ -131,7 +158,7 @@ async def activate_model(model_id: str, current_user: dict = Depends(get_current
 
 
 @router.delete("/{model_id}", status_code=204)
-async def delete_model(model_id: str, current_user: dict = Depends(get_current_user)):
+async def delete_model(model_id: str, current_user: dict = Depends(require_admin)):
     db = get_db()
     query = {"_id": model_id}
     if ObjectId.is_valid(model_id):

@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from "react";
 import Link from "next/link";
-import { api, getApiBaseUrl, IS_DEMO_MODE } from "@/lib/api";
+import { api, getApiBaseUrl, IS_DEMO_MODE, withAuthToken } from "@/lib/api";
 import { getDemoCameraFeed } from "@/lib/demoData";
 import { localizeEntityText } from "@/lib/i18nUtils";
 import type { Camera, WSEvent } from "@/types";
@@ -91,7 +91,7 @@ export default function CamerasPage() {
   function handleCloseLiveModal() {
     if (modalSessionId && !IS_DEMO_MODE) {
       const apiUrl = getApiBaseUrl();
-      fetch(`${apiUrl}/api/stream/stop?session_id=${modalSessionId}`, {
+      fetch(withAuthToken(`${apiUrl}/api/stream/stop?session_id=${modalSessionId}`), {
         method: "POST"
       }).catch(() => {});
     }
@@ -558,7 +558,7 @@ export default function CamerasPage() {
               ) : (
                 /* eslint-disable-next-line @next/next/no-img-element */
                 <img
-                  src={`${getApiBaseUrl()}/api/stream/video?video_path=${activeStreamCam.id}&session_id=${modalSessionId}&threshold=${activeStreamCam.threshold}`}
+                  src={withAuthToken(`${getApiBaseUrl()}/api/stream/video?video_path=${encodeURIComponent(activeStreamCam.id)}&session_id=${modalSessionId}&threshold=${activeStreamCam.threshold}`)}
                   alt={`Live Feed - ${activeStreamCam.name}`}
                   className="w-full h-full object-contain"
                 />

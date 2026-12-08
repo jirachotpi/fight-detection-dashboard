@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useCallback, useRef } from "react";
 import Link from "next/link";
-import { api, getApiBaseUrl } from "@/lib/api";
+import { api, getApiBaseUrl, withAuthToken, authHeaders } from "@/lib/api";
 import { localizeEntityText } from "@/lib/i18nUtils";
 import { useWebSocket } from "@/lib/useWebSocket";
 import type { AIModel, WSEvent, Camera as CameraType } from "@/types";
@@ -241,6 +241,7 @@ export default function TestPage() {
               const apiUrl = getApiBaseUrl();
               const res = await fetch(`${apiUrl}/api/stream/process_frame`, {
                 method: "POST",
+                headers: authHeaders(),
                 body: formData
               });
               if (res.ok) {
@@ -488,7 +489,7 @@ export default function TestPage() {
       delete window.__GLOBAL_TEST_SESSION;
       if (activeSessionId) {
         const apiUrl = getApiBaseUrl();
-        navigator.sendBeacon(`${apiUrl}/api/stream/stop?session_id=${encodeURIComponent(activeSessionId)}&clear_pos=true`);
+        navigator.sendBeacon(withAuthToken(`${apiUrl}/api/stream/stop?session_id=${encodeURIComponent(activeSessionId)}&clear_pos=true`));
       }
     };
 
@@ -637,7 +638,7 @@ export default function TestPage() {
     // สั่ง Backend ให้ยกเลิกเฉพาะ session นี้เท่านั้น
     if (activeSessionId) {
       const apiUrl = getApiBaseUrl();
-      fetch(`${apiUrl}/api/stream/stop?session_id=${encodeURIComponent(activeSessionId)}&clear_pos=true`, { method: "POST" }).catch(() => {});
+      fetch(withAuthToken(`${apiUrl}/api/stream/stop?session_id=${encodeURIComponent(activeSessionId)}&clear_pos=true`), { method: "POST" }).catch(() => {});
     }
   }
 
@@ -674,7 +675,7 @@ export default function TestPage() {
     // สั่ง Backend ให้ยกเลิกเฉพาะ session นี้เท่านั้น
     if (activeSessionId) {
       const apiUrl = getApiBaseUrl();
-      fetch(`${apiUrl}/api/stream/stop?session_id=${encodeURIComponent(activeSessionId)}&clear_pos=true`, { method: "POST" }).catch(() => {});
+      fetch(withAuthToken(`${apiUrl}/api/stream/stop?session_id=${encodeURIComponent(activeSessionId)}&clear_pos=true`), { method: "POST" }).catch(() => {});
     }
   }
 
@@ -702,7 +703,7 @@ export default function TestPage() {
       }
       const activeSessionId = sessionIdRef.current || window.__GLOBAL_TEST_SESSION?.sessionId;
       if (activeSessionId) {
-        fetch(`${apiUrl}/api/stream/stop?session_id=${encodeURIComponent(activeSessionId)}&clear_pos=false`, { method: "POST" }).catch(() => {});
+        fetch(withAuthToken(`${apiUrl}/api/stream/stop?session_id=${encodeURIComponent(activeSessionId)}&clear_pos=false`), { method: "POST" }).catch(() => {});
       }
     }
   }
@@ -760,6 +761,7 @@ export default function TestPage() {
           formData.append("file", file!);
           const res = await fetch(`${apiUrl}/api/stream/upload`, {
             method: "POST",
+            headers: authHeaders(),
             body: formData
           });
           if (!res.ok) throw new Error(language === "th" ? "ไม่สามารถอัปโหลดวิดีโอเพื่อเล่นสดได้" : "Failed to upload video for live streaming");
@@ -1606,7 +1608,7 @@ export default function TestPage() {
               {streamUrl && (
                 /* eslint-disable-next-line @next/next/no-img-element */
                 <img
-                  src={streamUrl}
+                  src={withAuthToken(streamUrl)}
                   alt="Real-Time Detection Stream"
                   className="w-full h-full object-contain"
                   onError={() => {
@@ -1770,7 +1772,7 @@ export default function TestPage() {
                     >
                       <div className="aspect-video w-full overflow-hidden">
                         <img
-                          src={snap.url}
+                          src={withAuthToken(snap.url)}
                           alt="Fight snapshot"
                           className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-200"
                         />
@@ -1818,7 +1820,7 @@ export default function TestPage() {
 
             <div className="relative aspect-video bg-black rounded-xl overflow-hidden border border-zinc-800">
               <img
-                src={previewSnapshot.url}
+                src={withAuthToken(previewSnapshot.url)}
                 alt="Enlarged snapshot"
                 className="w-full h-full object-contain"
               />

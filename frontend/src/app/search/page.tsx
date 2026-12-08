@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect, useRef, useCallback } from "react";
-import { api, getApiBaseUrl, IS_DEMO_MODE } from "@/lib/api";
+import { api, getApiBaseUrl, IS_DEMO_MODE, withAuthToken } from "@/lib/api";
 import { localizeSemanticDescription, localizeSemanticTags } from "@/lib/i18nUtils";
 import type { SemanticVideo, SemanticSegment, SemanticSearchResponse } from "@/types";
 import { useLanguage } from "@/components/LanguageProvider";
@@ -81,7 +81,7 @@ export default function SemanticSearchPage() {
     if (!url) return "";
     if (url.startsWith("http")) return url;
     const base = getApiBaseUrl();
-    return `${base}${url.startsWith("/") ? "" : "/"}${url}`;
+    return withAuthToken(`${base}${url.startsWith("/") ? "" : "/"}${url}`);
   };
 
   // Fetch available videos

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { api, getApiBaseUrl } from "@/lib/api";
+import { api, getApiBaseUrl, withAuthToken } from "@/lib/api";
 import { localizeEntityText } from "@/lib/i18nUtils";
 import type { Incident, Camera } from "@/types";
 import Link from "next/link";
@@ -474,7 +474,7 @@ export default function IncidentsPage() {
                         <Video className="w-4 h-4 shrink-0 text-slate-500 dark:text-zinc-400" />
                         {inc.thumbnail_path && (
                           <img
-                            src={inc.thumbnail_path.startsWith("http") || inc.thumbnail_path.startsWith("/images/") ? inc.thumbnail_path : `${getApiBaseUrl()}/${inc.thumbnail_path}`}
+                            src={inc.thumbnail_path.startsWith("http") || inc.thumbnail_path.startsWith("/images/") ? inc.thumbnail_path : withAuthToken(`${getApiBaseUrl()}/${inc.thumbnail_path}`)}
                             alt="Incident thumbnail"
                             className="absolute inset-0 w-full h-full object-cover"
                             onError={(e) => {

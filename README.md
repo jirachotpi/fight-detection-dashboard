@@ -110,11 +110,17 @@ cd fight-detection-dashboard
 
 # 2. Configure environment variables
 cp .env.example .env
+#    Then edit .env and fill in the required secrets:
+#    JWT_SECRET, AI_ENGINE_API_KEY (= AI_API_KEY) and ADMIN_PASSWORD.
+#    Generate a random value with:
+#    python -c "import secrets; print(secrets.token_urlsafe(48))"
 
 # 3. Start Redis, MongoDB, FastAPI Backend & Next.js Frontend
 docker compose up -d --build
 ```
 
+* Sign in as **`admin`** with the `ADMIN_PASSWORD` you set (if left empty, a random password is printed once in the backend log). Change it later under **Settings → Change Password**.
+* Every API route except login, `/health` and `/api/public-stats` requires a signed-in user; deleting data, uploading models and opening camera URLs directly require the `admin` role.
 * Web Dashboard: **`http://localhost:3000`**
 * FastAPI OpenAPI Docs: **`http://localhost:8000/docs`**
 
