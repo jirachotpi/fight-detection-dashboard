@@ -4,11 +4,16 @@ Comprehensive Production Readiness & Full System Verification Suite
 Tests all core APIs, RBAC security, AI telemetry, Semantic Search, and Email Alerting.
 """
 
+import os
 import sys
 import httpx
 import pymongo
 
-BASE_URL = "http://localhost:8000"
+BASE_URL = os.getenv("TEST_BASE_URL", "http://localhost:8000")
+# Credentials come from the environment; nothing is hardcoded in the repository.
+ADMIN_PASSWORD = os.getenv("ADMIN_PASSWORD", "")
+VIEWER_USERNAME = os.getenv("TEST_VIEWER_USERNAME", "viewer")
+VIEWER_PASSWORD = os.getenv("TEST_VIEWER_PASSWORD", "")
 PASS_COUNT = 0
 FAIL_COUNT = 0
 
@@ -56,23 +61,23 @@ def run_suite():
 
         # 2.1 Admin Login
         try:
-            r = client.post("/api/auth/login", json={"username": "admin", "password": "admin1234"})
+            r = client.post("/api/auth/login", json={"username": "admin", "password": ADMIN_PASSWORD})
             if r.status_code == 200 and "access_token" in r.json():
                 admin_token = r.json()["access_token"]
-                log_test("Admin Authentication (admin / admin1234)", True, "JWT Issued")
+                log_test("Admin Authentication", True, "JWT Issued")
             else:
-                log_test("Admin Authentication (admin / admin1234)", False, r.text)
+                log_test("Admin Authentication", False, r.text)
         except Exception as e:
             log_test("Admin Authentication", False, str(e))
 
         # 2.2 Viewer Login
         try:
-            r = client.post("/api/auth/login", json={"username": "viewer", "password": "viewer123"})
+            r = client.post("/api/auth/login", json={"username": VIEWER_USERNAME, "password": VIEWER_PASSWORD})
             if r.status_code == 200 and "access_token" in r.json():
                 viewer_token = r.json()["access_token"]
-                log_test("Viewer Authentication (viewer / viewer123)", True, "JWT Issued")
+                log_test("Viewer Authentication", True, "JWT Issued")
             else:
-                log_test("Viewer Authentication (viewer / viewer123)", False, r.text)
+                log_test("Viewer Authentication", False, r.text)
         except Exception as e:
             log_test("Viewer Authentication", False, str(e))
 

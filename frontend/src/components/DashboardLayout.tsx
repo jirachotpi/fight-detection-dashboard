@@ -3,7 +3,7 @@
 import { useState, useEffect, useCallback, useRef } from "react";
 import { useRouter, usePathname } from "next/navigation";
 import Link from "next/link";
-import { clearToken, api, getApiBaseUrl } from "@/lib/api";
+import { clearToken, api, getApiBaseUrl, withAuthToken } from "@/lib/api";
 import { IS_DEMO_MODE, DEMO_USER } from "@/lib/demoData";
 import { localizeEntityText } from "@/lib/i18nUtils";
 import { useWebSocket } from "@/lib/useWebSocket";
@@ -606,7 +606,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                         const thumbUrl = notif.thumbnail_path
                           ? (notif.thumbnail_path.startsWith("http") || notif.thumbnail_path.startsWith("/images/")
                               ? notif.thumbnail_path
-                              : `${getApiBaseUrl()}${notif.thumbnail_path.startsWith('/') ? '' : '/'}${notif.thumbnail_path}`)
+                              : withAuthToken(`${getApiBaseUrl()}${notif.thumbnail_path.startsWith('/') ? '' : '/'}${notif.thumbnail_path}`))
                           : null;
 
                         return (

@@ -93,8 +93,13 @@
 git clone https://github.com/jirachotpi/fight-detection-dashboard.git
 cd fight-detection-dashboard
 cp .env.example .env
+# แก้ไฟล์ .env ใส่ค่า JWT_SECRET, AI_ENGINE_API_KEY (ค่าเดียวกับ AI_API_KEY) และ ADMIN_PASSWORD
+# สร้างค่าสุ่มได้ด้วย: python -c "import secrets; print(secrets.token_urlsafe(48))"
 docker compose up -d --build
 ```
+
+* ล็อกอินด้วยผู้ใช้ **`admin`** และรหัสผ่านตาม `ADMIN_PASSWORD` (ถ้าเว้นว่าง ระบบจะสุ่มรหัสและพิมพ์ใน log ของ backend ครั้งเดียว) เปลี่ยนรหัสภายหลังได้ที่ **Settings → เปลี่ยนรหัสผ่าน**
+* ทุก API ต้องล็อกอิน ยกเว้นหน้า login, `/health` และ `/api/public-stats` ส่วนการลบข้อมูล อัปโหลดโมเดล และเปิดกล้องจาก URL โดยตรง ทำได้เฉพาะ admin
 
 ### วิธีที่ 2: เปิดหน้าเว็บโหมดสาธิต (`NEXT_PUBLIC_DEMO_MODE`)
 

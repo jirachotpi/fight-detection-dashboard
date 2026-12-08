@@ -156,7 +156,9 @@ class FightDetectionEngine:
         
         if model_path.endswith(".pt") or model_path.endswith(".pth"):
             self.is_pytorch = True
-            state_dict = torch.load(model_path, map_location=self.device, weights_only=False)
+            # weights_only=True: load tensors only, never run code pickled inside the file
+            # (an uploaded .pt could otherwise execute commands on this machine).
+            state_dict = torch.load(model_path, map_location=self.device, weights_only=True)
             if "model" in state_dict and isinstance(state_dict["model"], dict):
                 state_dict = state_dict["model"]
             

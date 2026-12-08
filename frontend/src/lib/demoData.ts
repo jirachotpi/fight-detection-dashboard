@@ -376,6 +376,8 @@ export const demoApi = {
     login: async (_username: string, _password: string) =>
       delay({ access_token: "demo-jwt-token-portfolio", user: DEMO_USER }),
     me: async () => delay(DEMO_USER),
+    changePassword: async (_currentPassword: string, _newPassword: string) =>
+      delay({ ok: true, message: "Demo Mode: password change simulated." }),
   },
 
   cameras: {

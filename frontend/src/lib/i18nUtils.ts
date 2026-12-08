@@ -191,8 +191,11 @@ export function localizeApiMessage(msg: string, lang: Language): string {
   const exactMap: Record<string, string> = {
     "กรุณาระบุชื่อผู้ใช้งานหรืออีเมล": "Please enter your username or email.",
     "กรุณาระบุรหัสผ่าน": "Please enter your password.",
-    "ไม่พบชื่อผู้ใช้งานนี้ในระบบ กรุณาตรวจสอบชื่อผู้ใช้หรืออีเมล": "Account not found. Please check your username or email.",
-    "รหัสผ่านไม่ถูกต้อง กรุณาตรวจสอบและลองใหม่อีกครั้ง": "Incorrect password. Please try again.",
+    "ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง": "Incorrect username or password.",
+    "Not authenticated": "Please sign in to continue.",
+    "รหัสผ่านปัจจุบันไม่ถูกต้อง": "Current password is incorrect.",
+    "รหัสผ่านใหม่ต้องไม่ซ้ำกับรหัสผ่านเดิม": "The new password must differ from the current one.",
+    "เปลี่ยนรหัสผ่านเรียบร้อยแล้ว": "Password changed successfully.",
     "บัญชีผู้ใช้นี้ถูกปิดใช้งานชั่วคราว กรุณาติดต่อผู้ดูแลระบบ": "This account is temporarily disabled. Please contact an administrator.",
     "ส่งอีเมลแจ้งเตือนสำเร็จเรียบร้อยแล้ว": "Alert email dispatched successfully.",
     "ไม่สามารถส่งอีเมลแจ้งเตือนได้ กรุณาตรวจสอบการตั้งค่า SMTP ในหน้า Settings": "Failed to send alert email. Please verify SMTP settings.",

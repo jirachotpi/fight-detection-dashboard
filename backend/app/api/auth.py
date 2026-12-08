@@ -1,13 +1,19 @@
-from fastapi import APIRouter, HTTPException, Depends, status
+from fastapi import APIRouter, HTTPException, Depends, Query, status
 from fastapi.security import OAuth2PasswordBearer
 from app.core.database import get_db
 from app.core.security import hash_password, verify_password, create_access_token, decode_token
 from app.schemas.schemas import LoginRequest, TokenResponse, UserCreate, UserOut
 from datetime import datetime, timezone
+from typing import Optional
+from pydantic import BaseModel, Field
 from bson import ObjectId
 
 router = APIRouter()
-oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/auth/login")
+# auto_error=False: the token may also arrive as ?token=... (needed for <img>/<video>
+# tags and navigator.sendBeacon, which cannot send an Authorization header).
+oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/auth/login", auto_error=False)
+
+INVALID_LOGIN_MESSAGE = "ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง"
 
 
 def doc_to_user_out(doc: dict) -> UserOut:
@@ -21,14 +27,31 @@ def doc_to_user_out(doc: dict) -> UserOut:
     )
 
 
-async def get_current_user(token: str = Depends(oauth2_scheme)) -> dict:
+async def user_from_token(token: Optional[str]) -> Optional[dict]:
+    """Return the active user for a JWT, or None if the token is missing or invalid."""
+    if not token:
+        return None
     payload = decode_token(token)
-    if not payload:
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid token")
+    if not payload or not payload.get("sub"):
+        return None
     db = get_db()
     user = await db.users.find_one({"username": payload.get("sub")})
     if not user or not user.get("is_active"):
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="User not found")
+        return None
+    return user
+
+
+async def get_current_user(
+    header_token: Optional[str] = Depends(oauth2_scheme),
+    token: Optional[str] = Query(default=None, include_in_schema=False),
+) -> dict:
+    user = await user_from_token(header_token or token)
+    if not user:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Not authenticated",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
     return user
 
 
@@ -59,15 +82,12 @@ async def login(data: LoginRequest):
             {"email": clean_username.lower()}
         ]
     })
-    if not user:
+    # Same message for unknown user and wrong password, so the login form
+    # cannot be used to discover which usernames exist.
+    if not user or not verify_password(data.password, user["password_hash"]):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="ไม่พบชื่อผู้ใช้งานนี้ในระบบ กรุณาตรวจสอบชื่อผู้ใช้หรืออีเมล"
-        )
-    if not verify_password(data.password, user["password_hash"]):
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="รหัสผ่านไม่ถูกต้อง กรุณาตรวจสอบและลองใหม่อีกครั้ง"
+            detail=INVALID_LOGIN_MESSAGE
         )
     if not user.get("is_active"):
         raise HTTPException(
@@ -85,6 +105,26 @@ async def login(data: LoginRequest):
 @router.get("/me", response_model=UserOut)
 async def get_me(current_user: dict = Depends(get_current_user)):
     return doc_to_user_out(current_user)
+
+
+class ChangePasswordRequest(BaseModel):
+    current_password: str
+    new_password: str = Field(min_length=8, max_length=128)
+
+
+@router.post("/change-password")
+async def change_password(data: ChangePasswordRequest, current_user: dict = Depends(get_current_user)):
+    """เปลี่ยนรหัสผ่านของบัญชีที่ล็อกอินอยู่"""
+    if not verify_password(data.current_password, current_user["password_hash"]):
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="รหัสผ่านปัจจุบันไม่ถูกต้อง")
+    if data.new_password == data.current_password:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="รหัสผ่านใหม่ต้องไม่ซ้ำกับรหัสผ่านเดิม")
+    db = get_db()
+    await db.users.update_one(
+        {"_id": current_user["_id"]},
+        {"$set": {"password_hash": hash_password(data.new_password)}}
+    )
+    return {"ok": True, "message": "เปลี่ยนรหัสผ่านเรียบร้อยแล้ว"}
 
 
 @router.post("/users", response_model=UserOut, dependencies=[Depends(require_admin)])

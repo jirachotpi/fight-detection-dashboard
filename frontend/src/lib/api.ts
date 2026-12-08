@@ -44,6 +44,28 @@ export function setToken(token: string) {
   localStorage.setItem("token", token);
 }
 
+/**
+ * Add the login token to a backend URL used directly by the browser
+ * (<img>/<video> src, MJPEG streams, download links, sendBeacon). Those requests
+ * cannot carry an Authorization header, and the backend rejects them without login.
+ * Demo assets, data:/blob: URLs and external sites are returned unchanged.
+ */
+export function withAuthToken(url: string): string {
+  if (!url || IS_DEMO_MODE) return url;
+  if (/^(data:|blob:)/.test(url) || url.startsWith("/images/") || url.startsWith("/videos/")) return url;
+  const base = getApiBaseUrl();
+  if (/^https?:\/\//.test(url) && !(base && url.startsWith(base))) return url;
+  const token = getToken();
+  if (!token) return url;
+  return `${url}${url.includes("?") ? "&" : "?"}token=${encodeURIComponent(token)}`;
+}
+
+/** Authorization header for direct fetch() calls that bypass request(). */
+export function authHeaders(): Record<string, string> {
+  const token = getToken();
+  return token ? { Authorization: `Bearer ${token}` } : {};
+}
+
 export function clearToken() {
   localStorage.removeItem("token");
   localStorage.removeItem("user");
@@ -126,6 +148,11 @@ const liveApi = {
         body: JSON.stringify({ username, password }),
       }),
     me: () => request<import("@/types").User>("/api/auth/me"),
+    changePassword: (currentPassword: string, newPassword: string) =>
+      request<{ ok: boolean; message: string }>("/api/auth/change-password", {
+        method: "POST",
+        body: JSON.stringify({ current_password: currentPassword, new_password: newPassword }),
+      }),
   },
 
   // ─── Cameras ──────────────────────────────────────
@@ -200,7 +227,7 @@ const liveApi = {
       if (!clipPath) return null;
       if (clipPath.startsWith("http")) return clipPath;
       const filename = clipPath.replace(/\\/g, "/").split("/").pop();
-      return `${getApiBaseUrl()}/api/incidents/clip/${filename}${download ? "?download=true" : ""}`;
+      return withAuthToken(`${getApiBaseUrl()}/api/incidents/clip/${filename}${download ? "?download=true" : ""}`);
     },
   },
 
@@ -271,7 +298,7 @@ const liveApi = {
         start_sec: String(startSec),
         duration: String(duration),
       });
-      return `${getApiBaseUrl()}/api/semantic/export-clip?${qs}`;
+      return withAuthToken(`${getApiBaseUrl()}/api/semantic/export-clip?${qs}`);
     },
   },
 };

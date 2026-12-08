@@ -25,7 +25,7 @@ km = tf.keras.models.load_model(keras_path, compile=False)
 # 2. PyTorch GPU model
 pt_path = os.path.join(os.path.dirname(__file__), "models", "fight_detection_final_BiGRU_leatest_gpu.pt")
 pt_model = ExactBiGRU(input_dim=9, hidden_dim=64).to(device)
-pt_model.load_state_dict(torch.load(pt_path, map_location=device, weights_only=False))
+pt_model.load_state_dict(torch.load(pt_path, map_location=device, weights_only=True))
 pt_model.eval()
 
 # Dummy input: (1, 64, 9)
