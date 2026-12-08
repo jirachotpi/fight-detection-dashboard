@@ -16,7 +16,7 @@ export const metadata: Metadata = {
   metadataBase: new URL("https://fight-detection-dashboard.vercel.app"),
   title: "Fight Detection Platform — Real-Time CCTV AI Surveillance",
   description:
-    "Three-Tier Hybrid Edge-Cloud Surveillance Platform with YOLO11-Pose, 2-Layer BiGRU (97.35% Accuracy, 0.9805 AUC-ROC), FastAPI, Redis, MongoDB, Multilingual CLIP & Next.js 16 — by Jirachot Pimpalia.",
+    "Three-Tier Hybrid Edge-Cloud Surveillance Platform with YOLO11-Pose, 2-Layer BiGRU (96.8% Accuracy, 0.9807 AUC-ROC), FastAPI, Redis, MongoDB, Multilingual CLIP & Next.js 16 — by Jirachot Pimpalia.",
   authors: [{ name: "Jirachot Pimpalia", url: "https://github.com/jirachotpi" }],
   openGraph: {
     title: "Real-Time CCTV Fight Detection Platform — Hybrid Edge-Cloud SOC",
@@ -39,7 +39,7 @@ export const metadata: Metadata = {
     card: "summary_large_image",
     title: "Real-Time CCTV Fight Detection Platform — Hybrid Edge-Cloud SOC",
     description:
-      "YOLO11-Pose + 2-Layer BiGRU (97.35% Accuracy) Surveillance & Forensic Dashboard by Jirachot Pimpalia (@jirachotpi).",
+      "YOLO11-Pose + 2-Layer BiGRU (96.8% Accuracy) Surveillance & Forensic Dashboard by Jirachot Pimpalia (@jirachotpi).",
     images: ["/og-preview.png"],
   },
 };

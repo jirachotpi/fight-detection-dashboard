@@ -101,13 +101,13 @@ async def lifespan(app: FastAPI):
             models_to_seed = [
                 {
                     "filename": "fight_detection_final_BiGRU_BEST_NOW2_gpu.pt",
-                    "display_name": "BiGRU BEST_NOW2 (PyTorch .pt + Moving Avg W=7) — Acc: 97.4%, Precision: 90.6%",
+                    "display_name": "BiGRU BEST_NOW2 (PyTorch .pt + Moving Avg W=7) — Acc: 96.8%, F1: 87.0%",
                     "architecture": "BiGRU (PyTorch GPU)",
                     "metrics": {
-                        "accuracy": 0.9735,
-                        "f1_fight": 0.8914,
-                        "recall_fight": 0.8777,
-                        "precision_fight": 0.9055,
+                        "accuracy": 0.9679,
+                        "f1_fight": 0.8702,
+                        "recall_fight": 0.8691,
+                        "precision_fight": 0.8714,
                         "auc_roc": 0.9807
                     },
                     "is_active": True,
