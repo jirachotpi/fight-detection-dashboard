@@ -19,13 +19,13 @@ async def update_ai_models():
         # 1. Best of Model 1 (v2.0 with Moving Average)
         {
             "filename": "fight_detection_final_BiGRU_leatest.keras",
-            "display_name": "BiGRU v2.0 SOTA (Ablation Best + Moving Avg W=7) — F1: 90.2%, Recall: 97.2% ⭐",
+            "display_name": "BiGRU v2.0 SOTA (Ablation Best + Moving Avg W=7) — F1: 89.2%, Recall: 96.4% ⭐",
             "architecture": "BiGRU",
             "metrics": {
-                "accuracy": 0.9705,
-                "f1_fight": 0.9019,
-                "recall_fight": 0.9719,
-                "precision_fight": 0.8412,
+                "accuracy": 0.9674,
+                "f1_fight": 0.8918,
+                "recall_fight": 0.9636,
+                "precision_fight": 0.8299,
                 "auc_roc": 0.9923
             },
             "is_active": True,
@@ -38,13 +38,13 @@ async def update_ai_models():
         # 2. Best of Model 2 (v1.0 BEST_NOW2 with Moving Average)
         {
             "filename": "fight_detection_final_BiGRU_BEST_NOW2.keras",
-            "display_name": "BiGRU v1.0 SOTA (Ablation Best + Moving Avg W=7) — Acc: 97.4%, Precision: 90.6%",
+            "display_name": "BiGRU v1.0 SOTA (Ablation Best + Moving Avg W=7) — Acc: 96.8%, F1: 87.0%",
             "architecture": "BiGRU",
             "metrics": {
-                "accuracy": 0.9735,
-                "f1_fight": 0.8914,
-                "recall_fight": 0.8777,
-                "precision_fight": 0.9055,
+                "accuracy": 0.9679,
+                "f1_fight": 0.8702,
+                "recall_fight": 0.8691,
+                "precision_fight": 0.8714,
                 "auc_roc": 0.9807
             },
             "is_active": False,
@@ -76,14 +76,14 @@ async def update_ai_models():
         # 4. Model 2 Standard (Raw Frame Baseline)
         {
             "filename": "fight_detection_final_BiGRU_BEST_NOW2.keras",
-            "display_name": "BiGRU v1.0 Standard (Raw Baseline - Precision 83%, F1 83%)",
+            "display_name": "BiGRU v1.0 Standard (Raw Baseline - Precision 81%, F1 83%)",
             "architecture": "BiGRU",
             "metrics": {
-                "accuracy": 0.9588,
-                "f1_fight": 0.8337,
-                "recall_fight": 0.8400,
-                "precision_fight": 0.8300,
-                "auc_roc": 0.9805
+                "accuracy": 0.9567,
+                "f1_fight": 0.8285,
+                "recall_fight": 0.8450,
+                "precision_fight": 0.8126,
+                "auc_roc": 0.9807
             },
             "is_active": False,
             "sequence_length": 64,

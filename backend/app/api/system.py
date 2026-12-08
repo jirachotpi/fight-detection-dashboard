@@ -248,11 +248,16 @@ async def get_system_health(current_user: dict = Depends(get_current_user)):
     active_model_file = active_model_doc.get("filename", "fight_detection_final_BiGRU_BEST_NOW2_gpu.pt") if active_model_doc else "fight_detection_final_BiGRU_BEST_NOW2_gpu.pt"
 
     is_gpu = gpu_metrics["is_available"]
-    estimated_latency = 14.5 if is_gpu else 42.0
 
     from app.api.stream import _active_stream_cancellations, _engines_cache
     active_stream_count = len(_active_stream_cancellations)
     cached_engines_count = len(_engines_cache)
+
+    # Real per-frame processing time (YOLO + tracking + BiGRU), measured by the engines
+    # that processed frames recently. None until a stream or camera has run.
+    frame_times = [t for eng in list(_engines_cache.values()) for t in getattr(eng, "frame_times_ms", [])]
+    measured_latency = round(sum(frame_times) / len(frame_times), 1) if frame_times else None
+    measured_fps = round(1000.0 / measured_latency, 1) if measured_latency else None
 
     # 6. Cameras Online / Total
     total_cameras = await db.cameras.count_documents({})
@@ -294,13 +299,14 @@ async def get_system_health(current_user: dict = Depends(get_current_user)):
             "pose_model": "YOLO11n-Pose (17 Keypoints)",
             "tracker": "ByteTrack",
             "device": f"CUDA ({gpu_metrics['name']})" if is_gpu else "CPU",
-            "estimated_latency_ms": estimated_latency,
+            "estimated_latency_ms": measured_latency,
+            "latency_source": "measured" if measured_latency is not None else "no_frames_yet",
             "cached_engines": cached_engines_count
         },
         "streaming": {
             "active_sessions": active_stream_count,
             "target_fps": 30,
-            "pipeline_fps": active_stream_count * 30 if active_stream_count > 0 else 30,
+            "pipeline_fps": measured_fps,
             "cameras_online": online_cameras,
             "cameras_total": total_cameras
         },

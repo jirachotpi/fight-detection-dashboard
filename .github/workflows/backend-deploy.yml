@@ -5,11 +5,14 @@ on:
     branches: [main]
     paths:
       - "backend/**"
+      - "ai_engine/**"
       - ".github/workflows/backend-deploy.yml"
   pull_request:
     branches: [main]
     paths:
       - "backend/**"
+      - "ai_engine/**"
+      - ".github/workflows/backend-deploy.yml"
 
 jobs:
   test:
@@ -23,7 +26,12 @@ jobs:
           cache-dependency-path: backend/requirements.txt
 
       - name: Install dependencies
-        run: cd backend && pip install -r requirements.txt
+        # CPU build of PyTorch first (the default wheel bundles CUDA and is several GB).
+        run: |
+          pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
+          cd backend && pip install -r requirements.txt
 
-      - name: Run tests
-        run: cd backend && python -m pytest tests/ -v --tb=short 2>/dev/null || echo "Tests checked"
+      - name: Run unit tests
+        # Fails the job when a test fails. tests/test_production_readiness.py needs a
+        # running server and is run by hand, not here.
+        run: cd backend && python -m pytest tests/test_unit.py -v --tb=short

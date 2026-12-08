@@ -98,20 +98,26 @@ class CameraWorker:
             pass  # Non-critical
 
     def _check_model_reload(self):
-        """เช็ค Redis ว่ามี model reload command ไหม"""
+        """Switch to the model the dashboard marked as active (Redis key set by POST /api/models/{id}/activate)."""
         if not self._redis:
             return
         try:
-            msg = self._redis.lpop(f"cmd:model_reload:{self.camera_id}")
-            if not msg:
-                msg = self._redis.lpop("cmd:model_reload:all")
-            if msg:
-                cmd = json.loads(msg)
-                new_path = cmd.get("model_path")
-                if new_path and os.path.exists(new_path):
-                    self.engine.reload_model(new_path)
+            new_path = self._redis.get("active_model_path")
+            if not new_path:
+                return
+            if not os.path.exists(new_path):
+                alt = os.path.join(os.path.dirname(os.path.abspath(__file__)), "models", os.path.basename(new_path))
+                new_path = alt if os.path.exists(alt) else None
+            if new_path and os.path.abspath(new_path) != os.path.abspath(self.engine.model_path):
+                self.engine.reload_model(new_path)
         except Exception as e:
             logger.warning(f"[{self.camera_id}] Redis check error: {e}")
+
+    def _report_in_background(self, fight_events, thumbnail):
+        """Send the event without blocking the frame loop (the HTTP call can take seconds)."""
+        threading.Thread(
+            target=self.engine.report_event, args=(fight_events, thumbnail), daemon=True
+        ).start()
 
     def run(self):
         """Main loop"""
@@ -122,6 +128,7 @@ class CameraWorker:
 
         frame_count = 0
         last_thumbnail = None
+        last_report_time = 0.0
 
         try:
             for frame in self.source.frames(max_reconnect=20):
@@ -141,9 +148,11 @@ class CameraWorker:
                 if frame_count % 10 == 0:
                     last_thumbnail = frame.copy()
 
-                # Report fight event
-                if fight_events:
-                    self.engine.report_event(fight_events, thumbnail=last_thumbnail)
+                # Report fight event (at most one report every 5 s per camera)
+                now = time.time()
+                if fight_events and now - last_report_time > 5.0:
+                    last_report_time = now
+                    self._report_in_background(fight_events, last_thumbnail)
                     logger.warning(f"[{self.camera_id}] [ALERT] Fight detected! {fight_events}")
 
         except Exception as e:
@@ -164,7 +173,7 @@ def main():
                         help="ประเภท source")
     parser.add_argument("--source-url", required=True,
                         help="URL, path หรือ webcam index")
-    parser.add_argument("--model", default="models/fight_detection_final_BiGRU_leatest.keras")
+    parser.add_argument("--model", default="models/fight_detection_final_BiGRU_BEST_NOW2_gpu.pt")
     parser.add_argument("--yolo", default="models/yolo11n-pose.pt")
     parser.add_argument("--threshold", type=float, default=0.5)
     parser.add_argument("--api-url", default=os.getenv("AI_BACKEND_URL", "http://localhost:8000"))

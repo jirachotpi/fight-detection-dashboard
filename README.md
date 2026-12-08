@@ -31,7 +31,7 @@
 
 A production-grade **real-time CCTV violence detection and forensic management platform** built on a **Three-Tier Hybrid Edge-Cloud Architecture**:
 
-1. **Tier 1 — Edge AI Computing Layer:** Processes live RTSP/HTTP/USB camera streams locally on edge hardware (**AMD Ryzen 5 5600 + NVIDIA GeForce RTX 5060 8 GB GDDR7**) using **YOLO11-Pose** (17 COCO keypoints), **ByteTrack**, **9 Physics Interaction Features** (`0.077 ms/pair`), and **2-Layer BiGRU + Moving Average ($W=7$)** (`1.5 ms` GPU inference, **46–100+ FPS** throughput, **97.35% Accuracy**, **0.8914 Fight F1**, **0.9805 AUC-ROC**). Preserves **Privacy by Design** with an in-memory circular buffer (240–300 frames) that automatically encodes **8–10s H.264 MP4 evidence clips** (3s pre-event, active fight, 3s post-event) on-premise.
+1. **Tier 1 — Edge AI Computing Layer:** Processes live RTSP/HTTP/USB camera streams locally on edge hardware (**AMD Ryzen 5 5600 + NVIDIA GeForce RTX 5060 8 GB GDDR7**) using **YOLO11-Pose** (17 COCO keypoints), **ByteTrack**, **9 Physics Interaction Features** (`0.077 ms/pair`), and **2-Layer BiGRU + Moving Average ($W=7$)** (`1.5 ms` GPU inference, **46–100+ FPS** throughput, **96.79% Accuracy**, **0.8702 Fight F1** on 86,025 test windows with per-pair causal smoothing, **0.9807 AUC-ROC**). Preserves **Privacy by Design** with an in-memory rolling buffer that automatically encodes **~9 s H.264 MP4 evidence clips** (5 s before the alert + 4 s after it) on-premise.
 2. **Tier 2 — Cloudflare Zero-Trust Secure Tunnel:** Establishes an outbound encrypted QUIC / HTTP/2 tunnel (`cloudflared`) with **no router port forwarding** and **no static public IP** (≤ 45 ms RTT).
 3. **Tier 3 — Cloud Backend & Monitoring Dashboard:** Asynchronous **FastAPI** service, **Redis Pub/Sub** event broker (≤ 25 ms WebSocket alert delivery), **MongoDB** incident archive (segregating Live CCTV vs. Test Lab logs), **Multimodal Multilingual CLIP** (`clip-ViT-B-32-multilingual-v1`) natural-language video search, and a responsive **Next.js 16 + React 19 + Tailwind CSS** operational dashboard.
 
@@ -49,7 +49,7 @@ A production-grade **real-time CCTV violence detection and forensic management p
 | `/dashboard` | **Live CCTV Monitoring** | Multi-camera matrix grid, real-time 17-keypoint & bounding box overlay, WebSocket siren alerts | Admin / Viewer |
 | `/cameras` | **Camera Management** | Register/edit RTSP, HTTP MJPEG, 1-click DirectShow USB webcams & per-camera thresholds | Admin |
 | `/incidents` | **Incident Archive** | Segregated Live CCTV vs. Test Lab history, timestamp/camera filters & snapshot cards | Admin / Viewer |
-| `/incidents/[id]` | **Forensic Video Player** | 8–10s MP4 evidence playback, Track ID snapshot inspection & officer audit verification form | Admin / Viewer |
+| `/incidents/[id]` | **Forensic Video Player** | ~9 s H.264 MP4 evidence playback, Track ID snapshot inspection & officer audit verification form | Admin / Viewer |
 | `/search` | **Semantic Video Search** | Thai/English natural-language video retrieval via `clip-ViT-B-32-multilingual-v1` + 15s clip export | Admin / Viewer |
 | `/test` | **AI Video Test Lab** | Drag-and-drop video & live webcam testing with isolated alerts and automatic snapshot gallery | Admin / Viewer |
 | `/settings` | **System & AI Registry** | Hot-swappable AI model registry, hardware telemetry, sensitivity tuning & SMTP email alerts | Admin |
@@ -92,7 +92,8 @@ fight-detection-dashboard/
 ├── docker-compose.yml          # Containerized stack deployment (MongoDB, Redis, Backend, Frontend)
 ├── docker-compose.gpu.yml      # NVIDIA GPU acceleration override
 ├── .env.example                # Sanitized environment configuration template
-├── SITEMAP.md                  # Route & backend endpoint specifications
+├── docs/archive/               # Older design notes (outdated, kept for reference)
+├── EVENT_CLIPPING_AND_EXPORT_GUIDE.md # Evidence clip recording & export
 ├── README.md                   # English documentation
 └── README.th.md                # Thai documentation
 ```
