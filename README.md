@@ -92,7 +92,8 @@ fight-detection-dashboard/
 ├── docker-compose.yml          # Containerized stack deployment (MongoDB, Redis, Backend, Frontend)
 ├── docker-compose.gpu.yml      # NVIDIA GPU acceleration override
 ├── .env.example                # Sanitized environment configuration template
-├── SITEMAP.md                  # Route & backend endpoint specifications
+├── docs/archive/               # Older design notes (outdated, kept for reference)
+├── EVENT_CLIPPING_AND_EXPORT_GUIDE.md # Evidence clip recording & export
 ├── README.md                   # English documentation
 └── README.th.md                # Thai documentation
 ```
