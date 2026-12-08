@@ -142,5 +142,9 @@ NEXT_PUBLIC_DEMO_MODE=true npm run dev
 - Live Interactive Demo: [fight-detection-dashboard.vercel.app](https://fight-detection-dashboard.vercel.app/)
 - Companion ML & Research Repo: [fight-detection-ml-pipeline](https://github.com/jirachotpi/fight-detection-ml-pipeline)
 
-> **Copyright © 2026 Jirachot Pimpalia. All rights reserved.**  
-> This repository is publicly shared strictly for **portfolio showcase, technical evaluation, and academic review purposes**. Unauthorized copying, commercial use, or redistribution without explicit permission is prohibited.
+> **Copyright © 2026 Jirachot Pimpalia.** The source code is released under the [MIT License](LICENSE).
+>
+> The MIT License covers the code only:
+> * **Model weights** (`ai_engine/models/fight_detection_final_BiGRU_BEST_NOW2_gpu.pt`) were trained on research datasets (UBI-Fights, CCTV-Fights, RWF-2000, Kranok-NV) whose terms mostly allow research use only. Use the weights for research and education, and follow each dataset's own license.
+> * **YOLO11-Pose** comes from [Ultralytics](https://github.com/ultralytics/ultralytics), licensed under AGPL-3.0. Software that runs it must also meet the AGPL-3.0 terms (or an Ultralytics Enterprise license).
+> * **Demo videos** in `frontend/public/videos/demo/` are not covered by the MIT License.
