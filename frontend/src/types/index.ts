@@ -145,13 +145,14 @@ export interface SystemHealth {
     pose_model: string;
     tracker: string;
     device: string;
-    estimated_latency_ms: number;
+    estimated_latency_ms: number | null; // measured average per frame; null before any frame
+    latency_source?: string;
     cached_engines: number;
   };
   streaming: {
     active_sessions: number;
     target_fps: number;
-    pipeline_fps: number;
+    pipeline_fps: number | null;
     cameras_online: number;
     cameras_total: number;
   };

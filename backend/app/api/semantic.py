@@ -247,6 +247,10 @@ async def get_index_progress(video_id: str):
     return status
 
 
+# Upper bound on segments scored per search (a 15 s step gives ~5,700 per 24 h of video).
+MAX_SEGMENTS_SCANNED = 20000
+
+
 @router.get("/search")
 async def search_semantic_segments(
     q: Optional[str] = Query("", description="คำค้นหาภาษาธรรมชาติ เช่น 'เสื้อแดง', 'เสื้อดำ', 'กางเกงยีนส์', 'วิ่ง', '2 คน'"),
@@ -265,30 +269,14 @@ async def search_semantic_segments(
         filter_dict["video_id"] = video_id.strip()
 
     if query_text:
-        import re
-        tokens = [t.strip() for t in query_text.replace(",", " ").split() if t.strip()]
-        kw_filter = dict(filter_dict)
-        if tokens:
-            token_regex = "|".join([re.escape(t) for t in tokens])
-            kw_filter["$or"] = [
-                {"tags": {"$regex": token_regex, "$options": "i"}},
-                {"description": {"$regex": token_regex, "$options": "i"}},
-                {"video_title": {"$regex": token_regex, "$options": "i"}}
-            ]
-        
-        cursor = db.semantic_segments.find(kw_filter).limit(limit * 3)
-        raw_results = await cursor.to_list(length=limit * 3)
-
-        if len(raw_results) < limit:
-            broad_cursor = db.semantic_segments.find(filter_dict).limit(limit * 4)
-            broad_results = await broad_cursor.to_list(length=limit * 4)
-            existing_ids = set(str(r["_id"]) for r in raw_results)
-            for r in broad_results:
-                if str(r["_id"]) not in existing_ids:
-                    raw_results.append(r)
+        # Score every indexed segment in scope (not just the first few hundred the
+        # database returns), otherwise a strong match late in a long video is never seen.
+        # Keyword and CLIP scores are both computed below for each segment.
+        cursor = db.semantic_segments.find(filter_dict).limit(MAX_SEGMENTS_SCANNED)
+        raw_results = await cursor.to_list(length=MAX_SEGMENTS_SCANNED)
     else:
-        cursor = db.semantic_segments.find(filter_dict).limit(limit * 5)
-        raw_results = await cursor.to_list(length=limit * 5)
+        cursor = db.semantic_segments.find(filter_dict).sort([("video_id", 1), ("start_sec", 1)]).limit(limit)
+        raw_results = await cursor.to_list(length=limit)
 
     if not raw_results:
         return {"query": query_text, "total_matches": 0, "results": []}

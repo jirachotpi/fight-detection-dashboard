@@ -446,7 +446,7 @@ const translations: Record<Language, Translations> = {
     health_clips_size: "Recorded Clips Size",
     health_uptime: "System Uptime",
     health_sessions_active: "Active Streams",
-    health_pipeline_fps: "Pipeline FPS Target",
+    health_pipeline_fps: "Pipeline FPS",
     health_view_toggle_show: "Show System Health Panel",
     health_view_toggle_hide: "Hide System Health Panel",
 

@@ -29,7 +29,7 @@
 - เมื่อยืนยันเหตุการณ์แล้ว การส่งต่อหลักฐานให้เจ้าหน้าที่ตำรวจจำเป็นต้องมี **ไฟล์วิดีโอ .mp4 สั้นขนาดเล็ก** ที่เปิดดูได้ทันทีทุกอุปกรณ์
 
 ฟังก์ชันนี้จึงถูกออกแบบมาเพื่อแก้ไขปัญหาดังกล่าว โดยแบ่งเป็น 2 รูปแบบการทำงานหลัก:
-1. **Event Video Clipping (กล้องสด Real-time):** บันทึกคลิปวิดีโอช่วงสั้น (8–10 วินาที) อัตโนมัติจาก Rolling Frame Buffer เมื่อ AI ตรวจพบเหตุการณ์ทะเลาะวิวาท
+1. **Event Video Clipping (กล้องสด Real-time):** บันทึกคลิปวิดีโอช่วงสั้น (~9 วินาที: ก่อนแจ้งเตือน 5 วินาที + หลังแจ้งเตือน 4 วินาที) อัตโนมัติจาก Rolling Frame Buffer เมื่อ AI ตรวจพบเหตุการณ์ทะเลาะวิวาท
 2. **Video Segment Export (การสืบค้นเชิงความหมาย):** สไลซ์วิดีโอความยาว 15 วินาทีตรงจุดที่ AI ตรวจพบลักษณะเสื้อผ้า/พฤติกรรมเป้าหมาย ออกมาเป็นไฟล์ `.mp4` ขนาดไม่กี่ร้อย KB ถึง 1-2 MB ให้ดาวน์โหลดได้ทันทีในคลิกเดียว
 
 ---
@@ -39,10 +39,10 @@
 ```mermaid
 flowchart TD
     subgraph Live Stream [1. กล้องสด Real-time Camera]
-        Cam[กล้อง CCTV / RTSP / Stream] --> Buffer[Rolling Frame Buffer\ndeque maxlen=150]
+        Cam[กล้อง CCTV / RTSP / Stream] --> Buffer[Rolling Frame Buffer\n5 s before the alert]
         Buffer --> AI[BiGRU AI Detector]
         AI -- ตรวจพบทะเลาะวิวาท --> Trigger[Trigger Incident Record]
-        Trigger --> Writer[Async cv2.VideoWriter\ncodec: mp4v]
+        Trigger --> Writer[ClipCollector + 4 s after\nwrite_clip: H.264]
         Writer --> Disk1[(backend/clips/\nincident_xxx.mp4)]
         Trigger --> DB[(MongoDB: incidents\nclip_path)]
         Trigger --> WS[WebSocket Event\nclip_url]
@@ -87,11 +87,11 @@ flowchart TD
 ## 4. กลไกการทำงานเบื้องหลัง (Under the Hood)
 
 ### 4.1 กลไกการตัดคลิปจากกล้องสด (Live Stream Rolling Buffer)
-1. ในระหว่างที่กล้องทำการสตรีม ระบบจะจัดเก็บเฟรมภาพล่าสุดไว้ในโครงสร้างข้อมูล `collections.deque(maxlen=150)` (ประมาณ 8–10 วินาที ที่อัตรา 15 FPS)
+1. ในระหว่างที่กล้องทำการสตรีม ระบบจะเก็บเฟรมล่าสุด 5 วินาทีไว้ใน `collections.deque` (ปรับได้ด้วย `CLIP_PRE_SECONDS`)
 2. เมื่อตัวประมวลผล **BiGRU AI** ตรวจพบความน่าจะเป็นของเหตุทะเลาะวิวาทเกินค่าเกณฑ์ (Threshold):
-   - ระบบจะ Clone เฟรมภาพในคิวออกมา (`list(frame_buffer)`)
-   - ส่งต่อไปประมวลผลใน Background Worker ด้วย `asyncio.to_thread(_write_clip_sync, ...)`
-   - ใช้อัลกอริทึมเข้ารหัสของ OpenCV ด้วย FourCC Codec `'mp4v'` ซึ่งเข้ากันได้กับระบบปฏิบัติการ Windows และเว็บเบราว์เซอร์มาตรฐานโดยไม่ต้องพึ่งพา Binary ภายนอก
+   - สร้าง `ClipCollector` (`backend/app/core/clips.py`) ที่เริ่มจากเฟรมก่อนแจ้งเตือน แล้วรับเฟรมต่ออีก 4 วินาที (`CLIP_POST_SECONDS`) หรือจนสตรีมหยุด
+   - เมื่อครบ จึงเขียนไฟล์ใน Background Thread ด้วย `write_clip(...)`
+   - เข้ารหัสเป็น **H.264** ให้เบราว์เซอร์เล่นได้ (OpenCV `avc1` บน Windows หรือ ffmpeg จากแพ็กเกจ `imageio-ffmpeg` บน Linux/WSL) ถ้าไม่มีตัวเข้ารหัส H.264 จะบันทึกเป็น `mp4v` ซึ่งเบราว์เซอร์ส่วนใหญ่เล่นไม่ได้
    - บันทึกชื่อไฟล์รูปแบบ `incident_{uuid12}.mp4` ลงในโฟลเดอร์ `backend/clips/`
    - จัดเก็บข้อมูล `clip_path = "/clips/incident_{uuid12}.mp4"` และ `duration_seconds` ลงในเอกสารเหตุการณ์ของ MongoDB
 
@@ -183,7 +183,7 @@ curl -O -J "http://localhost:8000/api/incidents/clip/incident_a1b2c3d4e5f6.mp4?d
 
 - **โฟลเดอร์จัดเก็บคลิป:** `backend/clips/`
 - **อัตราการใช้พื้นที่ (Disk Usage):**
-  - คลิปเหตุการณ์ความยาว 8–10 วินาที ใช้พื้นที่เฉลี่ยประมาณ **800 KB – 1.5 MB** ต่อคลิป
-  - วิดีโอ 1,000 เหตุการณ์ จะใช้พื้นที่ดิสก์ประมาณ **1 – 1.5 GB** เท่านั้น ซึ่งประหยัดพื้นที่กว่าการเก็บวิดีโอสตรีมทั้งวันหลายร้อยเท่า
+  - คลิปเหตุการณ์ความยาวประมาณ 9 วินาที (ภาพกว้าง 640–800 px) ขนาดขึ้นกับตัวเข้ารหัส: วัดได้ประมาณ **7–8 MB** ต่อคลิปเมื่อใช้ตัวเข้ารหัส H.264 ของ OpenCV บน Windows ส่วน ffmpeg/libx264 (`imageio-ffmpeg`) จะได้ไฟล์เล็กกว่านี้มาก
+  - 1,000 เหตุการณ์ จะใช้พื้นที่ดิสก์ประมาณ **7–8 GB** เมื่อใช้ตัวเข้ารหัสของ OpenCV (น้อยกว่านี้มากเมื่อใช้ ffmpeg) ยังน้อยกว่าการเก็บวิดีโอสตรีมทั้งวันมาก
 - **การล้างไฟล์เก่า (Data Retention):**
   - สามารถตั้ง cron job หรือสคริปต์ล้างคลิปที่มีอายุเกิน 30–90 วันตามนโยบาย PDPA และการรักษาความปลอดภัยของหน่วยงาน
