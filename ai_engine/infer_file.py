@@ -31,7 +31,9 @@ def main():
     parser.add_argument("--video", required=True)
     parser.add_argument("--model", required=True)
     parser.add_argument("--threshold", type=float, default=0.5)
-    parser.add_argument("--frame-stride", type=int, default=2, help="Skip frames for speed optimization")
+    # Kept for old callers only. Every frame is tracked and every event is kept;
+    # the engine itself predicts once per 32 frames per pair, as in training.
+    parser.add_argument("--frame-stride", type=int, default=1, help="Ignored")
     parser.add_argument("--output-json", action="store_true")
     parser.add_argument("--output-video", default=None)
     args = parser.parse_args()
@@ -82,12 +84,6 @@ def main():
         # H-09 Fix: Track ทุกเฟรมเพื่อให้ physics features (velocity, acceleration) ถูกต้อง
         # แต่ Predict เฉพาะทุก N เฟรม เพื่อลดภาระ GPU
         fight_events = engine.process_frame(frame)
-
-        # บันทึกผลเฉพาะทุก stride เฟรม (ลดภาระการ predict ซ้ำ)
-        if args.frame_stride > 1 and (frame_idx % args.frame_stride != 0):
-            if writer:
-                writer.write(frame)
-            continue
 
         if fight_events:
             time_sec = frame_idx / fps

@@ -17,6 +17,7 @@ import cv2
 import json
 import logging
 import os
+import time
 from collections import deque
 from datetime import datetime, timezone
 from typing import Optional
@@ -133,12 +134,13 @@ class FightDetectionEngine:
         self.api_url = api_url.rstrip("/")
         self.api_key = api_key
 
-        self.track_history: dict[int, deque] = {}
-        self.kp_history: dict[int, deque] = {}
-        self.prob_history: dict[str, deque] = {}  # pair_key -> deque for Moving Average Temporal Smoothing
-        self.smoothing_window: int = int(os.getenv("SMOOTHING_WINDOW", "7"))
-        self.fight_cooldown: dict[str, int] = {}  # pair → frames remaining debounce
-        self.lost_track_counts: dict[int, int] = {}  # tid → frames missed (occlusion grace period)
+        # Per-pair state. Each entry only holds frames where BOTH people were tracked,
+        # exactly like the training windows (step 4 used the frames common to both tracks).
+        self.pair_states: dict[str, dict] = {}
+        self.smoothing_window: int = max(1, int(os.getenv("SMOOTHING_WINDOW", "7")))
+        self.frame_index = 0
+        self.active_alerts: dict[str, dict] = {}  # pair_key -> last alert event, for drawing
+        self.frame_times_ms: deque = deque(maxlen=120)  # measured time per processed frame
         self._last_results = None
 
         logger.info(f"[{camera_id}] Loading YOLO: {yolo_model_path}")
@@ -198,193 +200,172 @@ class FightDetectionEngine:
             import tensorflow as tf
             tf.keras.backend.clear_session()
         self._load_fight_model(new_model_path)
+        self.reset_state()  # histories/scores from the old model are not comparable
         logger.info(f"[{self.camera_id}] [ENGINE] Model reloaded")
 
     def reset_state(self):
-        """ล้างประวัติ track เพื่อความสดใหม่ของวิดีโอ"""
-        self.track_history.clear()
-        self.kp_history.clear()
-        self.fight_cooldown.clear()
-        self.lost_track_counts.clear()
+        """Forget all tracks, pair histories, scores and alerts (call when a new video starts)."""
+        self.pair_states.clear()
+        self.active_alerts.clear()
+        self.frame_index = 0
         self._last_results = None
+
+    # How many frames to wait between two predictions for the same pair.
+    # The 9-feature BiGRU was trained on 64-frame windows taken every 32 frames, and its
+    # moving average (W=7) was evaluated over consecutive windows, so it predicts every 32 frames.
+    @property
+    def prediction_stride(self) -> int:
+        default = "32" if self.num_features == 9 else "1"
+        return max(1, int(os.getenv("PREDICTION_STRIDE", default)))
+
+    @staticmethod
+    def _torso_centroid(kp_norm: np.ndarray) -> Optional[np.ndarray]:
+        """Mean of shoulders and hips (COCO 5, 6, 11, 12) in 0-1 coordinates, as in training.
+
+        Keypoints with confidence < 0.5 are treated as not visible. Falls back to all
+        visible keypoints; returns None if nothing is visible.
+        """
+        xy = kp_norm[:, :2]
+        visible = kp_norm[:, 2] >= 0.5 if kp_norm.shape[1] > 2 else ~np.all(xy == 0, axis=1)
+        visible &= ~np.all(xy == 0, axis=1)
+        torso = [xy[i] for i in (5, 6, 11, 12) if visible[i]]
+        if torso:
+            return np.mean(torso, axis=0)
+        if visible.any():
+            return xy[visible].mean(axis=0)
+        return None
 
     def process_frame(self, frame: np.ndarray) -> list[dict]:
         """
-        ประมวลผล 1 เฟรม
-        Returns: list of fight events (empty if no fight detected)
+        Process one frame.
+
+        Returns a fight event for every pair whose score was updated on THIS frame and whose
+        smoothed score is at or above the threshold. During an ongoing fight that is about one
+        event per prediction stride (32 frames), so callers can report events as they come.
         """
+        t_start = time.perf_counter()
+        try:
+            return self._process_frame(frame)
+        finally:
+            self.frame_times_ms.append((time.perf_counter() - t_start) * 1000.0)
+
+    def _process_frame(self, frame: np.ndarray) -> list[dict]:
+        self.frame_index += 1
         h, w = frame.shape[:2]
         with torch.inference_mode():
             results = self.yolo.track(frame, tracker="bytetrack.yaml", persist=True, verbose=False)[0]
         self._last_results = results
 
-        if results.boxes is None or results.boxes.id is None:
+        people: dict[int, dict] = {}
+        if results.boxes is not None and results.boxes.id is not None and results.keypoints is not None:
+            boxes = results.boxes.xyxy.cpu().numpy()
+            track_ids = results.boxes.id.int().cpu().numpy()
+            keypoints_data = results.keypoints.data.cpu().numpy()  # (N, 17, 3) pixels + confidence
+            scale = np.array([w, h, 1.0], dtype=np.float64)
+            for box, tid, kp in zip(boxes, track_ids, keypoints_data):
+                kp_norm = kp.astype(np.float64) / scale
+                torso = self._torso_centroid(kp_norm)
+                if torso is None:
+                    continue
+                people[int(tid)] = {
+                    "torso": torso,
+                    "box_center": np.array([(box[0] + box[2]) / 2 / w, (box[1] + box[3]) / 2 / h]),
+                    "height": (box[3] - box[1]) / h,
+                    "kp": kp_norm,
+                }
+
+        seq_len = self.sequence_length
+        stride = self.prediction_stride
+        due: list[str] = []
+        ids = sorted(people)
+        for i in range(len(ids)):
+            for j in range(i + 1, len(ids)):
+                a, b = people[ids[i]], people[ids[j]]
+                pair_key = f"{ids[i]}-{ids[j]}"
+                state = self.pair_states.get(pair_key)
+                if state is None:
+                    # Only start following people who stand close to each other
+                    # (training pairs: distance < 2.5 x person height).
+                    if np.linalg.norm(a["torso"] - b["torso"]) > 2.5 * max(a["height"], b["height"]):
+                        continue
+                    state = self.pair_states[pair_key] = {
+                        "ids": (ids[i], ids[j]),
+                        "frames": deque(maxlen=seq_len),
+                        "scores": deque(maxlen=self.smoothing_window),
+                        "since_pred": 0,
+                        "last_seen": 0,
+                    }
+                state["frames"].append((a, b))
+                state["last_seen"] = self.frame_index
+                state["since_pred"] += 1
+                if len(state["frames"]) == seq_len and (not state["scores"] or state["since_pred"] >= stride):
+                    due.append(pair_key)
+
+        # Forget pairs that have not been seen together for a full window.
+        for key in [k for k, st in self.pair_states.items() if self.frame_index - st["last_seen"] > seq_len]:
+            del self.pair_states[key]
+            self.active_alerts.pop(key, None)
+        for key in [k for k, ev in self.active_alerts.items()
+                    if not all(t in people for t in ev["track_ids"])]:
+            self.active_alerts.pop(key, None)
+
+        if not due:
             return []
 
-        boxes = results.boxes.xyxy.cpu().numpy()
-        track_ids = results.boxes.id.int().cpu().numpy()
-        keypoints_data = results.keypoints.data.cpu().numpy()  # (N, 17, 3)
+        batch = np.stack([self._pair_features(self.pair_states[k]) for k in due]).astype(np.float32)
+        probs = self._predict(batch)
 
-        # อัปเดต track history และ keypoints (Normalized coordinates)
-        norm_factor = np.array([w, h], dtype=np.float32)
-        norm_kp_factor = np.array([w, h, 1.0], dtype=np.float32)
-        
-        for i, tid in enumerate(track_ids):
-            self.lost_track_counts[tid] = 0  # รีเซ็ตตัวนับเฟรมที่หายไป
-            box = boxes[i]
-            centroid = np.array([(box[0] + box[2]) / 2, (box[1] + box[3]) / 2], dtype=np.float32) / norm_factor
-            norm_kp = keypoints_data[i] / norm_kp_factor
-            
-            if tid not in self.track_history:
-                self.track_history[tid] = deque(maxlen=self.sequence_length)
-                self.kp_history[tid] = deque(maxlen=self.sequence_length)
-                
-            self.track_history[tid].append(centroid)
-            self.kp_history[tid].append(norm_kp)
-
-        # จัดการ stale track IDs โดยให้ grace period 15 เฟรม (~0.5 วินาที) ก่อนลบ
-        # ป้องกันไม่ให้ประวัติการเคลื่อนไหวหลุดเมื่อเกิดการบดบัง (Occlusion) เพียง 1-3 เฟรม
-        current_ids = set(track_ids)
-        for tid in list(self.track_history.keys()):
-            if tid not in current_ids:
-                self.lost_track_counts[tid] = self.lost_track_counts.get(tid, 0) + 1
-                if self.lost_track_counts[tid] > 15:
-                    self.track_history.pop(tid, None)
-                    self.kp_history.pop(tid, None)
-                    self.lost_track_counts.pop(tid, None)
-
-        for pkey in list(self.prob_history.keys()):
-            p_parts = pkey.split("-")
-            if len(p_parts) == 2:
-                try:
-                    if int(p_parts[0]) not in current_ids and int(p_parts[1]) not in current_ids:
-                        del self.prob_history[pkey]
-                except ValueError:
-                    pass
-
-        # ลด cooldown
-        for key in list(self.fight_cooldown.keys()):
-            self.fight_cooldown[key] -= 1
-            if self.fight_cooldown[key] <= 0:
-                del self.fight_cooldown[key]
-
-        # Pairwise fight detection (Batched High-Speed Inference)
         fight_events = []
-        min_frames = 12 if (getattr(self, 'is_pytorch', False) and not getattr(self, 'is_bigru_gpu', False)) else 16
-        active_ids = [tid for tid in track_ids if len(self.track_history.get(tid, [])) >= min_frames]
-
-        candidate_pairs = []
-        candidate_tensors = []
-
-        for i in range(len(active_ids)):
-            for j in range(i + 1, len(active_ids)):
-                id1, id2 = int(active_ids[i]), int(active_ids[j])
-                pair_key = f"{min(id1, id2)}-{max(id1, id2)}"
-
-                # Skip if in cooldown
-                if pair_key in self.fight_cooldown:
-                    continue
-
-                # Performance Optimization: ข้ามคู่ที่อยู่ห่างกันเกินไปในจอ (ระยะห่าง > 0.45)
-                ca_last = self.track_history[id1][-1]
-                cb_last = self.track_history[id2][-1]
-                if np.linalg.norm(ca_last - cb_last) > 0.45:
-                    continue
-
-                if getattr(self, 'is_bigru_gpu', False):
-                    seq1 = self._pad_sequence(np.array(self.track_history[id1]))
-                    seq2 = self._pad_sequence(np.array(self.track_history[id2]))
-                    feat = self._compute_features(seq1, seq2)
-                    candidate_pairs.append((id1, id2, pair_key))
-                    candidate_tensors.append(feat[0])
-                elif self.is_pytorch:
-                    kp_seq_a = np.array(self.kp_history[id1])
-                    kp_seq_b = np.array(self.kp_history[id2])
-                    ca = np.array(self.track_history[id1])
-                    cb = np.array(self.track_history[id2])
-                    feat = self._compute_57_features(kp_seq_a, kp_seq_b, ca, cb, target_len=self.sequence_length)
-                    candidate_pairs.append((id1, id2, pair_key))
-                    candidate_tensors.append(feat[0])
-                else:
-                    seq1 = self._pad_sequence(np.array(self.track_history[id1]))
-                    seq2 = self._pad_sequence(np.array(self.track_history[id2]))
-                    feat = self._compute_features(seq1, seq2)
-                    candidate_pairs.append((id1, id2, pair_key))
-                    candidate_tensors.append(feat[0])
-
-        # ยิงเข้าโมเดลเพียงรอบเดียวสำหรับทุกคู่ (Single Batch Forward Pass < 0.5ms)
-        if candidate_tensors:
-            if getattr(self, 'is_bigru_gpu', False):
-                batch_tensor = torch.tensor(np.array(candidate_tensors), dtype=torch.float32, device=self.device)
-                with torch.inference_mode():
-                    probs = self.fight_model(batch_tensor).cpu().numpy().flatten()
-                for idx, (id1, id2, pair_key) in enumerate(candidate_pairs):
-                    raw_prob = float(probs[idx])
-                    if self.smoothing_window > 1:
-                        if pair_key not in self.prob_history:
-                            self.prob_history[pair_key] = deque(maxlen=self.smoothing_window)
-                        self.prob_history[pair_key].append(raw_prob)
-                        prob = float(np.mean(self.prob_history[pair_key]))
-                    else:
-                        prob = raw_prob
-                    if prob > self.conf_threshold:
-                        fight_events.append({
-                            "track_ids": [id1, id2],
-                            "confidence": round(prob, 4),
-                            "model_used": self.model_name
-                        })
-                        self.fight_cooldown[pair_key] = 30
-            elif self.is_pytorch:
-                batch_tensor = torch.tensor(np.array(candidate_tensors), dtype=torch.float32, device=self.device)
-                with torch.inference_mode():
-                    logits = self.fight_model(batch_tensor)
-                    probs = F.softmax(logits, dim=-1)[:, 1].cpu().numpy()
-                for idx, (id1, id2, pair_key) in enumerate(candidate_pairs):
-                    raw_prob = float(probs[idx])
-                    if self.smoothing_window > 1:
-                        if pair_key not in self.prob_history:
-                            self.prob_history[pair_key] = deque(maxlen=self.smoothing_window)
-                        self.prob_history[pair_key].append(raw_prob)
-                        prob = float(np.mean(self.prob_history[pair_key]))
-                    else:
-                        prob = raw_prob
-                    if prob > self.conf_threshold:
-                        fight_events.append({
-                            "track_ids": [id1, id2],
-                            "confidence": round(prob, 4),
-                            "model_used": self.model_name
-                        })
-                        self.fight_cooldown[pair_key] = 30
+        for key, raw_prob in zip(due, probs):
+            state = self.pair_states[key]
+            state["scores"].append(float(raw_prob))
+            state["since_pred"] = 0
+            prob = float(np.mean(state["scores"]))  # causal moving average over window scores
+            if prob >= self.conf_threshold:
+                event = {
+                    "track_ids": list(state["ids"]),
+                    "confidence": round(prob, 4),
+                    "model_used": self.model_name,
+                }
+                fight_events.append(event)
+                self.active_alerts[key] = event
             else:
-                batch_in = np.array(candidate_tensors, dtype=np.float32)
-                try:
-                    batch_preds = self.fight_model(batch_in, training=False).numpy()
-                except Exception:
-                    batch_preds = self.fight_model.predict(batch_in, verbose=0)
-                for idx, (id1, id2, pair_key) in enumerate(candidate_pairs):
-                    raw_prob = float(batch_preds[idx][0])
-                    if self.smoothing_window > 1:
-                        if pair_key not in self.prob_history:
-                            self.prob_history[pair_key] = deque(maxlen=self.smoothing_window)
-                        self.prob_history[pair_key].append(raw_prob)
-                        prob = float(np.mean(self.prob_history[pair_key]))
-                    else:
-                        prob = raw_prob
-                    if prob > self.conf_threshold:
-                        fight_events.append({
-                            "track_ids": [id1, id2],
-                            "confidence": round(prob, 4),
-                            "model_used": self.model_name
-                        })
-                        self.fight_cooldown[pair_key] = 30
-
+                self.active_alerts.pop(key, None)
         return fight_events
+
+    def _pair_features(self, state: dict) -> np.ndarray:
+        frames = list(state["frames"])
+        if self.num_features == 9:
+            ca = np.array([f[0]["torso"] for f in frames])
+            cb = np.array([f[1]["torso"] for f in frames])
+            return self._compute_features(ca, cb)[0]
+        # 57-feature BiLSTM-Attention model: keeps its original inputs (box centres + keypoints).
+        ca = np.array([f[0]["box_center"] for f in frames])
+        cb = np.array([f[1]["box_center"] for f in frames])
+        kp_a = np.array([f[0]["kp"] for f in frames])
+        kp_b = np.array([f[1]["kp"] for f in frames])
+        return self._compute_57_features(kp_a, kp_b, ca, cb, target_len=self.sequence_length)[0]
+
+    def _predict(self, batch: np.ndarray) -> np.ndarray:
+        if self.is_pytorch:
+            tensor = torch.tensor(batch, dtype=torch.float32, device=self.device)
+            with torch.inference_mode():
+                out = self.fight_model(tensor)
+                if not getattr(self, "is_bigru_gpu", False):
+                    out = F.softmax(out, dim=-1)[:, 1]
+            return out.cpu().numpy().reshape(-1)
+        try:
+            return self.fight_model(batch, training=False).numpy().reshape(-1)
+        except Exception:
+            return self.fight_model.predict(batch, verbose=0).reshape(-1)
 
     def annotate_frame(self, frame: np.ndarray, fight_events: list[dict], results=None) -> np.ndarray:
         """วาด bounding box, skeleton และสถานะบนเฟรมด้วยความเร็วสูงพิเศษ (1ms vs 70ms)"""
         if results is None:
             results = self._last_results
 
+        # Pairs that are in alert stay red between predictions (a new score comes every 32 frames).
+        fight_events = list(fight_events) + [ev for ev in self.active_alerts.values() if ev not in fight_events]
         fight_ids = set()
         for ev in fight_events:
             fight_ids.update(ev["track_ids"])
