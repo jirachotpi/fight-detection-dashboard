@@ -75,12 +75,12 @@ flowchart TD
 
 | ส่วนของระบบ | ไฟล์ที่พัฒนา | บทบาทและสิ่งที่เพิ่มเข้าไป |
 | :--- | :--- | :--- |
-| **Backend API** | [`backend/app/api/stream.py`](file:///D:/fight_detection_dashboard/backend/app/api/stream.py) | ปรับปรุง `_record_stream_incident` ให้รับเฟรมจาก Rolling Frame Buffer และบันทึกไฟล์ `.mp4` ลง `backend/clips/` ผ่าน Background Thread |
-| **Backend API** | [`backend/app/api/semantic.py`](file:///D:/fight_detection_dashboard/backend/app/api/semantic.py) | เพิ่ม Endpoint `GET /api/semantic/export-clip` สำหรับสไลซ์วิดีโอ 15 วินาที พร้อมระบบแคชในตัว |
-| **Backend API** | [`backend/app/api/incidents.py`](file:///D:/fight_detection_dashboard/backend/app/api/incidents.py) | เพิ่ม Endpoint `GET /api/incidents/clip/{filename}` เพื่อให้บริการสตรีมมิ่งและดาวน์โหลดไฟล์ `.mp4` พร้อมระบบป้องกัน Path Traversal |
-| **Frontend API** | [`frontend/src/lib/api.ts`](file:///D:/fight_detection_dashboard/frontend/src/lib/api.ts) | เพิ่ม `API_BASE_URL`, เมธอด `api.incidents.getClipUrl()`, และ `api.semantic.getExportClipUrl()` |
-| **Frontend UI** | [`frontend/src/app/search/page.tsx`](file:///D:/fight_detection_dashboard/frontend/src/app/search/page.tsx) | เพิ่มปุ่มดาวน์โหลดคลิป `.mp4` บนการ์ดผลลัพธ์การค้นหา และบนการ์ด Active Segment Insight |
-| **Frontend UI** | [`frontend/src/app/incidents/[id]/page.tsx`](file:///D:/fight_detection_dashboard/frontend/src/app/incidents/[id]/page.tsx) | เพิ่มเครื่องเล่นวิดีโอ HTML5, แท็บสลับมุมมองวิดีโอ/ภาพนิ่ง, ปุ่มดาวน์โหลดคลิปเหตุการณ์ และข้อมูลคลิปในตาราง Metadata |
+| **Backend API** | [`backend/app/api/stream.py`](backend/app/api/stream.py) | ปรับปรุง `_record_stream_incident` ให้รับเฟรมจาก Rolling Frame Buffer และบันทึกไฟล์ `.mp4` ลง `backend/clips/` ผ่าน Background Thread |
+| **Backend API** | [`backend/app/api/semantic.py`](backend/app/api/semantic.py) | เพิ่ม Endpoint `GET /api/semantic/export-clip` สำหรับสไลซ์วิดีโอ 15 วินาที พร้อมระบบแคชในตัว |
+| **Backend API** | [`backend/app/api/incidents.py`](backend/app/api/incidents.py) | เพิ่ม Endpoint `GET /api/incidents/clip/{filename}` เพื่อให้บริการสตรีมมิ่งและดาวน์โหลดไฟล์ `.mp4` พร้อมระบบป้องกัน Path Traversal |
+| **Frontend API** | [`frontend/src/lib/api.ts`](frontend/src/lib/api.ts) | เพิ่ม `API_BASE_URL`, เมธอด `api.incidents.getClipUrl()`, และ `api.semantic.getExportClipUrl()` |
+| **Frontend UI** | [`frontend/src/app/search/page.tsx`](frontend/src/app/search/page.tsx) | เพิ่มปุ่มดาวน์โหลดคลิป `.mp4` บนการ์ดผลลัพธ์การค้นหา และบนการ์ด Active Segment Insight |
+| **Frontend UI** | [`frontend/src/app/incidents/[id]/page.tsx`](frontend/src/app/incidents/%5Bid%5D/page.tsx) | เพิ่มเครื่องเล่นวิดีโอ HTML5, แท็บสลับมุมมองวิดีโอ/ภาพนิ่ง, ปุ่มดาวน์โหลดคลิปเหตุการณ์ และข้อมูลคลิปในตาราง Metadata |
 
 ---
 
